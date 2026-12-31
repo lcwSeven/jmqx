@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="jmqx-logo-title">
   <title id="jmqx-logo-title">JMQX</title>
   <defs>
-    <linearGradient id="jmqx-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#4f46e5"/>
-      <stop offset="55%" stop-color="#2563eb"/>
+    <linearGradient id="jmqx-em-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00b173"/>
+      <stop offset="52%" stop-color="#00c49a"/>
       <stop offset="100%" stop-color="#06b6d4"/>
     </linearGradient>
-    <linearGradient id="jmqx-bolt" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="jmqx-core" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#e0f2fe"/>
+      <stop offset="100%" stop-color="#d1fae5"/>
     </linearGradient>
   </defs>
-  <path d="M32 4 56 17.5v29L32 60 8 46.5v-29L32 4Z" fill="url(#jmqx-grad)"/>
-  <path d="M32 10.5 50 20.8v22.4L32 53.5 14 43.2V20.8L32 10.5Z" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.75"/>
-  <circle cx="20" cy="24" r="3" fill="#e0f2fe"/>
-  <circle cx="44" cy="24" r="3" fill="#e0f2fe"/>
-  <circle cx="32" cy="46" r="3" fill="#e0f2fe"/>
-  <path d="M22.5 25.5 32 32l9.5-6.5M32 32v11.5" fill="none" stroke="rgba(224,242,254,0.8)" stroke-width="2" stroke-linecap="round"/>
-  <path d="M35.5 16.5 25.5 32h7l-3.8 14.5L39.5 29h-7l3-12.5Z" fill="url(#jmqx-bolt)"/>
+  <path d="M32 3 57 17.5v29L32 61 7 46.5v-29L32 3Z" fill="url(#jmqx-em-grad)"/>
+  <path d="M32 9.5 51 20.5v23L32 54.5 13 43.5v-23L32 9.5Z" fill="rgba(5,12,24,0.22)" stroke="rgba(255,255,255,0.3)" stroke-width="1.5"/>
+  <circle cx="20" cy="24" r="2.8" fill="#ecfdf5"/>
+  <circle cx="44" cy="24" r="2.8" fill="#ecfdf5"/>
+  <circle cx="32" cy="46.5" r="2.8" fill="#ecfdf5"/>
+  <path d="M22.5 25.5 32 32l9.5-6.5M32 32v11.8" fill="none" stroke="rgba(209,250,229,0.85)" stroke-width="2" stroke-linecap="round"/>
+  <path d="M35.6 15.5 25 32h7.2l-3.8 15 11-18h-7.2l3.4-13.5Z" fill="url(#jmqx-core)"/>
 </svg>

@@ -10,11 +10,11 @@
     } catch {}
   </script>
   <title>JMQX v2 — Java 25 高性能分布式 MQTT 3.1.1 &amp; 5.0 Broker</title>
-  <meta name="description" content="JMQX v2 是基于 Java 25 LTS 与 Netty 4.2 原生传输（io_uring / Epoll / KQueue）的高性能分布式 MQTT 3.1.1 &amp; 5.0 Broker，内置统一 9 列族 RocksDB、Multi-Raft 共识集群、SQL 规则引擎与 Prometheus 可观测性。">
+  <meta name="description" content="JMQX v2 是面向物联网与实时数据流的 Java 25 LTS 分布式 MQTT 3.1.1 &amp; 5.0 Broker，采用 Netty 4.2 原生传输、Multi-Raft 分片共识、统一 9 列族 RocksDB 与 SQL 规则引擎。">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://lcwseven.github.io/jmqx/">
-  <meta property="og:title" content="JMQX v2 — 高性能分布式 MQTT 3.1.1 &amp; 5.0 Broker">
-  <meta property="og:description" content="基于 Java 25 LTS + Netty 4.2 + Multi-Raft + 统一 9 列族 RocksDB，对标 EMQX 5.x 的云原生 MQTT Broker。">
+  <meta property="og:title" content="JMQX v2 — 高性能分布式 MQTT Broker">
+  <meta property="og:description" content="面向百万级连接与亚毫秒级延迟的 Java 25 LTS + Netty 4.2 + Multi-Raft 分布式 MQTT Broker。">
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
   <link rel="stylesheet" href="assets/styles.css">
   <script type="module" src="assets/app.js"></script>
@@ -22,6 +22,7 @@
 <body>
   <a class="skip-link" href="#main" data-i18n="skip">跳转到正文</a>
 
+  <!-- Sticky Glass Navigation Bar -->
   <header class="site-header" id="site-header">
     <div class="container header-inner">
       <a class="site-logo" href="#top">
@@ -46,12 +47,12 @@
           </button>
 
           <ul id="site-menu" class="site-menu" popover="auto">
-            <li><a href="#features" data-i18n="nav.features">核心特性</a></li>
-            <li><a href="#architecture" data-i18n="nav.architecture">架构设计</a></li>
-            <li><a href="#rules" data-i18n="nav.rules">SQL 规则引擎</a></li>
+            <li><a href="#features" data-i18n="nav.features">核心能力</a></li>
+            <li><a href="#solutions" data-i18n="nav.solutions">场景方案</a></li>
+            <li><a href="#architecture" data-i18n="nav.architecture">架构</a></li>
+            <li><a href="#integrations" data-i18n="nav.integrations">集成生态</a></li>
             <li><a href="#comparison" data-i18n="nav.comparison">对比</a></li>
             <li><a href="#quickstart" data-i18n="nav.quickstart">快速开始</a></li>
-            <li><a href="#docs" data-i18n="nav.docs">文档</a></li>
           </ul>
         </nav>
 
@@ -78,62 +79,181 @@
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"/>
             </svg>
-            <span>GitHub</span>
           </a>
+          <a class="nav-cta" href="#quickstart" data-i18n="nav.deploy">立即部署</a>
         </div>
       </div>
     </div>
   </header>
 
   <main id="main">
-    <!-- Hero -->
+    <!-- Hero Section + Live Animated Data-Flow Console -->
     <section class="hero" id="top">
       <div class="container">
-        <div class="eyebrow">
-          <span class="eyebrow-dot" aria-hidden="true"></span>
-          <span data-i18n="hero.eyebrow">Java 25 LTS · Netty 4.2 io_uring · MQTT 3.1.1 &amp; 5.0</span>
-        </div>
-        <h1>
-          <span data-i18n="hero.title1">面向云原生时代的</span>
-          <span class="gradient-text" data-i18n="hero.title2">高性能分布式 MQTT Broker</span>
-        </h1>
-        <p class="hero-lead" data-i18n="hero.lead">
-          JMQX v2 以 Java 25 虚拟线程、Generational ZGC、Netty 4.2 原生传输、Multi-Raft 分片共识与统一 9 列族 RocksDB 重构核心路径，提供 EMQX 风格 SQL 规则引擎、Prometheus 可观测与零中断优雅排水。
-        </p>
-        <div class="cta-group">
-          <a class="btn btn-primary" href="#quickstart" data-i18n="hero.ctaStart">快速开始</a>
-          <a class="btn btn-secondary" href="https://github.com/lcwSeven/jmqx" target="_blank" rel="noreferrer noopener" data-i18n="hero.ctaGithub">查看源码</a>
-          <a class="btn btn-secondary" href="https://github.com/lcwSeven/jmqx/blob/master/docs/10-v2-architecture-design.md" target="_blank" rel="noreferrer noopener" data-i18n="hero.ctaArch">架构白皮书</a>
+        <div class="hero-top">
+          <div class="announcement-pill">
+            <span class="pill-tag">v2.2</span>
+            <span data-i18n="hero.pill">Java 25 LTS · Netty 4.2 io_uring · SQL Rule Engine</span>
+          </div>
+          <h1>
+            <span data-i18n="hero.title1">面向物联网与实时数据流的</span>
+            <span class="hero-gradient" data-i18n="hero.title2">统一分布式 MQTT 平台</span>
+          </h1>
+          <p class="hero-lead" data-i18n="hero.lead">
+            以 Java 25 虚拟线程、Generational ZGC、Netty 4.2 原生传输、Multi-Raft 分片共识与统一 9 列族 RocksDB 构建高性能 MQTT 3.1.1 &amp; 5.0 Broker，内置 EMQX 风格 SQL 规则引擎与云原生可观测体系。
+          </p>
+          <div class="cta-group">
+            <a class="btn btn-emerald" href="#quickstart" data-i18n="hero.ctaStart">立即部署</a>
+            <a class="btn btn-hero-ghost" href="https://github.com/lcwSeven/jmqx" target="_blank" rel="noreferrer noopener" data-i18n="hero.ctaGithub">查看 GitHub 源码</a>
+            <a class="btn btn-hero-ghost" href="https://github.com/lcwSeven/jmqx/blob/master/docs/10-v2-architecture-design.md" target="_blank" rel="noreferrer noopener" data-i18n="hero.ctaArch">架构设计白皮书</a>
+          </div>
         </div>
 
-        <div class="stats-strip" role="list">
-          <div class="stat-card" role="listitem">
-            <div class="stat-value">Java 25 + ZGC</div>
-            <div class="stat-label" data-i18n="stat.runtime">分代 ZGC + Compact Object Headers + 无 Pinning 虚拟线程</div>
+        <!-- EMQX-style Dark Live Flow Showcase with WCAG Pause/Play Control -->
+        <div class="hero-showcase" id="hero-showcase">
+          <div class="showcase-bar">
+            <div class="window-dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <div class="showcase-title">jmqx-cluster · core-0..2 (Multi-Raft) + replicant-hpa</div>
+            <button type="button" class="motion-toggle" id="flow-motion-toggle" data-i18n="flow.pause">暂停动画</button>
           </div>
-          <div class="stat-card" role="listitem">
-            <div class="stat-value">Netty 4.2.5</div>
-            <div class="stat-label" data-i18n="stat.transport">自动探测 io_uring / Epoll / KQueue / NIO 与零拷贝 ByteBuf</div>
+          <div class="flow-svg-wrap">
+            <svg class="flow-svg" viewBox="0 0 980 265" role="img" aria-labelledby="hero-flow-title">
+              <title id="hero-flow-title">JMQX v2 Realtime MQTT Data Flow</title>
+              <defs>
+                <linearGradient id="emerald-line" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#00d68f"/>
+                  <stop offset="100%" stop-color="#38bdf8"/>
+                </linearGradient>
+                <linearGradient id="violet-line" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#38bdf8"/>
+                  <stop offset="100%" stop-color="#a78bfa"/>
+                </linearGradient>
+              </defs>
+
+              <!-- Animated Data Flow Lines -->
+              <g fill="none" stroke-width="2.4" stroke-linecap="round">
+                <path class="flow-line" d="M210 64 C285 64, 295 130, 358 130" stroke="url(#emerald-line)"/>
+                <path class="flow-line" d="M210 132 L358 132" stroke="url(#emerald-line)"/>
+                <path class="flow-line" d="M210 200 C285 200, 295 134, 358 134" stroke="url(#emerald-line)"/>
+                <path class="flow-line" d="M622 130 C685 130, 695 64, 770 64" stroke="url(#violet-line)"/>
+                <path class="flow-line" d="M622 132 L770 132" stroke="url(#violet-line)"/>
+                <path class="flow-line" d="M622 134 C685 134, 695 200, 770 200" stroke="url(#violet-line)"/>
+              </g>
+
+              <!-- Left: Devices -->
+              <g>
+                <rect x="20" y="34" width="190" height="56" rx="11" fill="#0d1729" stroke="rgba(0,214,143,0.38)"/>
+                <text x="42" y="59" fill="#f8fafc" font-size="13" font-weight="700">Connected Vehicles</text>
+                <text x="42" y="77" fill="#6ee7b7" font-size="10.5" font-family="monospace">MQTT 5.0 · TLS :8883</text>
+
+                <rect x="20" y="104" width="190" height="56" rx="11" fill="#0d1729" stroke="rgba(0,214,143,0.38)"/>
+                <text x="42" y="129" fill="#f8fafc" font-size="13" font-weight="700">Industrial IIoT Edge</text>
+                <text x="42" y="147" fill="#6ee7b7" font-size="10.5" font-family="monospace">TCP :1883 · Topic Alias</text>
+
+                <rect x="20" y="174" width="190" height="56" rx="11" fill="#0d1729" stroke="rgba(0,214,143,0.38)"/>
+                <text x="42" y="199" fill="#f8fafc" font-size="13" font-weight="700">Web &amp; Mobile Apps</text>
+                <text x="42" y="217" fill="#6ee7b7" font-size="10.5" font-family="monospace">WS :8083 · WSS :8084</text>
+              </g>
+
+              <!-- Center: JMQX Cluster Core -->
+              <rect x="358" y="22" width="264" height="220" rx="16" fill="#0a1628" stroke="#00d68f" stroke-width="1.8"/>
+              <text x="490" y="50" text-anchor="middle" fill="#34e3a5" font-size="14" font-weight="800">JMQX v2.2 Broker Cluster</text>
+              <text x="490" y="68" text-anchor="middle" fill="#8fa2bc" font-size="10.5" font-family="monospace">Netty 4.2 io_uring · Gen ZGC</text>
+
+              <rect x="380" y="84" width="220" height="40" rx="8" fill="#112038" stroke="rgba(56,189,248,0.35)"/>
+              <text x="490" y="101" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700">Two-Tier Router &amp; $share</text>
+              <text x="490" y="116" text-anchor="middle" fill="#93c5fd" font-size="9.5" font-family="monospace">O(1) Exact · Zero-Copy ByteBuf</text>
+
+              <rect x="380" y="134" width="220" height="40" rx="8" fill="#112038" stroke="rgba(0,214,143,0.35)"/>
+              <text x="490" y="151" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700">SQL Rule Engine (jmqx-rule)</text>
+              <text x="490" y="166" text-anchor="middle" fill="#6ee7b7" font-size="9.5" font-family="monospace">Compiled AST · admin.rules sync</text>
+
+              <rect x="380" y="184" width="220" height="40" rx="8" fill="#112038" stroke="rgba(167,139,250,0.35)"/>
+              <text x="490" y="201" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700">Multi-Raft + 9-CF RocksDB</text>
+              <text x="490" y="216" text-anchor="middle" fill="#c4b5fd" font-size="9.5" font-family="monospace">cf_mqueue · cf_session · cf_admin</text>
+
+              <!-- Right: Integrations & Cloud -->
+              <g>
+                <rect x="770" y="34" width="190" height="56" rx="11" fill="#0d1729" stroke="rgba(56,189,248,0.4)"/>
+                <text x="792" y="59" fill="#f8fafc" font-size="13" font-weight="700">Kafka &amp; RocketMQ</text>
+                <text x="792" y="77" fill="#7dd3fc" font-size="10.5" font-family="monospace">Batched Stream Bridge</text>
+
+                <rect x="770" y="104" width="190" height="56" rx="11" fill="#0d1729" stroke="rgba(167,139,250,0.4)"/>
+                <text x="792" y="129" fill="#f8fafc" font-size="13" font-weight="700">MySQL / PG / Redis</text>
+                <text x="792" y="147" fill="#c4b5fd" font-size="10.5" font-family="monospace">JDBC Batch · Lettuce MGET</text>
+
+                <rect x="770" y="174" width="190" height="56" rx="11" fill="#0d1729" stroke="rgba(56,189,248,0.4)"/>
+                <text x="792" y="199" fill="#f8fafc" font-size="13" font-weight="700">Prometheus &amp; K8s</text>
+                <text x="792" y="217" fill="#7dd3fc" font-size="10.5" font-family="monospace">/metrics · 0x8B Drain</text>
+              </g>
+            </svg>
           </div>
-          <div class="stat-card" role="listitem">
-            <div class="stat-value">9-CF RocksDB</div>
-            <div class="stat-label" data-i18n="stat.storage">单实例统一缓存，持久化 MQueue、Session、Retained 与规则</div>
-          </div>
-          <div class="stat-card" role="listitem">
-            <div class="stat-value">Multi-Raft</div>
-            <div class="stat-label" data-i18n="stat.cluster">ConsensusEngine SPI 分片共识 + K8s dns:// 动态成员发现</div>
+          <div class="showcase-metrics">
+            <div class="showcase-stat">
+              <strong>Java 25 + ZGC</strong>
+              <span data-i18n="stat.runtime">分代 ZGC + Compact Headers + 虚拟线程</span>
+            </div>
+            <div class="showcase-stat">
+              <strong>Netty 4.2.5</strong>
+              <span data-i18n="stat.transport">io_uring / Epoll / KQueue 原生传输</span>
+            </div>
+            <div class="showcase-stat">
+              <strong>9-CF RocksDB</strong>
+              <span data-i18n="stat.storage">统一 64 MB 缓存 · MQueue / Session 持久化</span>
+            </div>
+            <div class="showcase-stat">
+              <strong>Multi-Raft</strong>
+              <span data-i18n="stat.cluster">分片共识 · K8s dns:// 动态成员发现</span>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
+    <!-- Ecosystem Tech Ribbon -->
+    <div class="tech-ribbon">
+      <div class="container ribbon-inner">
+        <span class="ribbon-label" data-i18n="ribbon.label">技术底座</span>
+        <span class="ribbon-item">Java 25 LTS</span>
+        <span class="ribbon-item">Netty 4.2</span>
+        <span class="ribbon-item">SOFAJRaft 1.4</span>
+        <span class="ribbon-item">RocksDB 9.2</span>
+        <span class="ribbon-item">Caffeine 3.2</span>
+        <span class="ribbon-item">Lettuce Redis</span>
+        <span class="ribbon-item">Apache Kafka</span>
+        <span class="ribbon-item">Prometheus</span>
+        <span class="ribbon-item">Kubernetes</span>
+      </div>
+    </div>
+
     <!-- Core Capabilities -->
     <section class="section" id="features">
       <div class="container">
-        <div class="section-header">
-          <p class="section-kicker" data-i18n="features.kicker">Core Architecture</p>
-          <h2 data-i18n="features.title">为百万级连接与亚毫秒级延迟而重构</h2>
-          <p data-i18n="features.subtitle">从网络传输、路由索引到存储与集群协议，全链路消除锁竞争与不必要的对象分配。</p>
+        <div class="section-header centered">
+          <p class="section-kicker" data-i18n="features.kicker">CORE CAPABILITIES</p>
+          <h2 data-i18n="features.title">为大规模物联网连接打造的核心能力</h2>
+          <p data-i18n="features.subtitle">对标 EMQX 5.x 架构设计，在 Java 25 生态内打通传输、路由、存储、集群与规则引擎全链路。</p>
+        </div>
+
+        <div class="pillar-grid">
+          <div class="pillar-card reveal-card">
+            <strong>9 CFs</strong>
+            <span data-i18n="p1.desc">单 RocksDB 实例统一管理全部持久化列族</span>
+          </div>
+          <div class="pillar-card reveal-card">
+            <strong>O(1)</strong>
+            <span data-i18n="p2.desc">双层路由精确主题零集合分配直达</span>
+          </div>
+          <div class="pillar-card reveal-card">
+            <strong>5 Sinks</strong>
+            <span data-i18n="p3.desc">Republish / Kafka / JDBC / Webhook / Log</span>
+          </div>
+          <div class="pillar-card reveal-card">
+            <strong>0x8B</strong>
+            <span data-i18n="p4.desc">MQTT 5.0 优雅排水支持零中断滚动发布</span>
+          </div>
         </div>
 
         <div class="features-grid">
@@ -151,11 +271,11 @@
           </article>
 
           <article class="feature-card reveal-card">
-            <div class="feature-icon" aria-hidden="true">
+            <div class="feature-icon cyan" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5v4M12 11.5 5 16.5M12 11.5l7 5"/></svg>
             </div>
             <h3 data-i18n="f2.title">双层路由与无锁共享订阅</h3>
-            <p data-i18n="f2.desc">精确主题走 O(1) 哈希表（单订阅者零集合分配），通配符走懒初始化无正则 Trie；SharedSubscriptionManager 使用不可变快照数组实现读路径零锁零拷贝。</p>
+            <p data-i18n="f2.desc">精确主题走 O(1) 哈希表，通配符走懒初始化无正则 Trie；SharedSubscriptionManager 基于不可变快照数组实现读路径零锁零拷贝。</p>
             <div class="feature-tags">
               <span class="tag">O(1) exact</span>
               <span class="tag">zero-regex Trie</span>
@@ -164,11 +284,11 @@
           </article>
 
           <article class="feature-card reveal-card">
-            <div class="feature-icon" aria-hidden="true">
+            <div class="feature-icon violet" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
             </div>
-            <h3 data-i18n="f3.title">统一 9 列族 RocksDB 引擎</h3>
-            <p data-i18n="f3.desc">收敛 9 个列族共享 64 MB LRUCache、WriteBufferManager、Bloom Filter 与 LZ4 压缩；RetainedTopicIndex 消除全表扫描，cf_mqueue 与 cf_session 重启自动恢复。</p>
+            <h3 data-i18n="f3.title">统一 9 列族 RocksDB 存储</h3>
+            <p data-i18n="f3.desc">共享 64 MB LRUCache、WriteBufferManager、Bloom Filter 与 LZ4 压缩；RetainedTopicIndex 消除全表扫描，cf_mqueue 与 cf_session 重启自动恢复。</p>
             <div class="feature-tags">
               <span class="tag">cf_mqueue</span>
               <span class="tag">cf_session</span>
@@ -181,7 +301,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6M7 17h4"/></svg>
             </div>
             <h3 data-i18n="f4.title">MQTT 3.1.1 &amp; 5.0 核心对齐</h3>
-            <p data-i18n="f4.desc">完整支持 Topic Alias、Receive Maximum 流控、Maximum Packet Size、Will Delay Interval、Subscription Identifier、No Local、Retain As Published、Retain Handling 0/1/2 与消息过期。</p>
+            <p data-i18n="f4.desc">完整支持 Topic Alias、Receive Maximum 流控、Maximum Packet Size、Will Delay Interval、Subscription Identifier、No Local、Retain As Published 与消息过期。</p>
             <div class="feature-tags">
               <span class="tag">Topic Alias</span>
               <span class="tag">Receive Max</span>
@@ -190,7 +310,7 @@
           </article>
 
           <article class="feature-card reveal-card">
-            <div class="feature-icon" aria-hidden="true">
+            <div class="feature-icon cyan" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="8.5" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4M6.5 10l3.5 4M17.5 10 14 14"/></svg>
             </div>
             <h3 data-i18n="f5.title">Cluster 2.0 多分片共识</h3>
@@ -203,110 +323,247 @@
           </article>
 
           <article class="feature-card reveal-card">
-            <div class="feature-icon" aria-hidden="true">
+            <div class="feature-icon violet" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
             </div>
-            <h3 data-i18n="f6.title">虚拟线程安全舱壁与云原生运维</h3>
-            <p data-i18n="f6.desc">Auth/ACL 快路径零切换 + 虚拟线程 Bulkhead 隔离 + Caffeine 有界缓存 + Lettuce 单连接 MGET；内置 /metrics、/healthz、/readyz、REST API v2 与 DISCONNECT(0x8B) 优雅排水。</p>
+            <h3 data-i18n="f6.title">虚拟线程安全舱壁与运维</h3>
+            <p data-i18n="f6.desc">Auth/ACL 快路径零切换 + 虚拟线程 Bulkhead 隔离 + Caffeine 有界缓存 + Lettuce 单连接 MGET；内置 Prometheus /metrics、/readyz、REST API v2 与 Vue 3 控制台。</p>
             <div class="feature-tags">
               <span class="tag">Caffeine</span>
               <span class="tag">Prometheus</span>
-              <span class="tag">0x8B drain</span>
+              <span class="tag">REST API v2</span>
             </div>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- Architecture Diagram -->
+    <!-- Solutions & SQL Rule Engine -->
+    <section class="section section-alt" id="solutions">
+      <div class="container">
+        <div class="section-header centered">
+          <p class="section-kicker" data-i18n="sol.kicker">SOLUTIONS &amp; SQL RULE ENGINE</p>
+          <h2 data-i18n="sol.title">覆盖关键物联网场景，实时 SQL 路由与分发</h2>
+          <p data-i18n="sol.subtitle">通过零反射编译期 SQL AST 与 Multi-Raft 规则同步（admin.rules），一条规则即可打通海量终端与下游数据系统。</p>
+        </div>
+
+        <div class="tabs" data-tabs="solutions">
+          <div class="tablist" focusgroup="tablist nomemory" aria-label="Industry solutions and SQL rules">
+            <button type="button" id="sol-tab-iov" aria-selected="true" focusgroupstart data-i18n="sol.tab.iov">车联网 IoV</button>
+            <button type="button" id="sol-tab-iiot" data-i18n="sol.tab.iiot">工业物联网 IIoT</button>
+            <button type="button" id="sol-tab-energy" data-i18n="sol.tab.energy">智能能源与告警</button>
+            <button type="button" id="sol-tab-webhook" data-i18n="sol.tab.webhook">实时事件与 Webhook</button>
+          </div>
+          <div class="tabpanel-stack">
+            <div role="tabpanel" aria-labelledby="sol-tab-iov" tabindex="0">
+              <div class="tabpanel-body">
+                <div class="solution-layout">
+                  <div class="solution-copy">
+                    <h3 data-i18n="sol.iov.t">车联网海量长连接与轨迹流</h3>
+                    <p data-i18n="sol.iov.d">利用持久化离线 MQueue（cf_mqueue）与会话订阅快照（cf_session）应对隧道弱网重连，结合 Kafka 微批 Sink 将车辆 telemetry 高吞吐导入实时数仓。</p>
+                    <ul class="check-list">
+                      <li data-i18n="sol.iov.c1">MQTT 5.0 Topic Alias 大幅压缩蜂窝网络报文头</li>
+                      <li data-i18n="sol.iov.c2">Receive Maximum 与有界 MQueue 保护慢消费终端</li>
+                      <li data-i18n="sol.iov.c3">KafkaBatchedRuleSink 支持 LZ4 压缩与动态主题模板</li>
+                    </ul>
+                  </div>
+                  <div class="code-block">
+                    <div class="code-head"><span>KafkaBatchedRuleSink</span><button type="button" class="copy-btn" data-copy data-i18n="btn.copy">复制</button></div>
+                    <pre><code>{
+  "id": "iov_telemetry_kafka",
+  "sql": "SELECT clientid, topic, payload.lat AS lat, payload.lng AS lng FROM \"vehicles/+/gps\"",
+  "enabled": true,
+  "sinks": [{
+    "id": "k1",
+    "type": "kafka",
+    "bootstrapServers": "127.0.0.1:9092",
+    "topic": "iov-gps-${clientid}",
+    "keyField": "clientid",
+    "compressionType": "lz4"
+  }]
+}</code></pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div role="tabpanel" aria-labelledby="sol-tab-iiot" hidden="until-found">
+              <div class="tabpanel-body">
+                <div class="solution-layout">
+                  <div class="solution-copy">
+                    <h3 data-i18n="sol.iiot.t">工业设备数据采集与批量入库</h3>
+                    <p data-i18n="sol.iiot.d">产线 PLC 与网关毫秒级上报指标，规则引擎在虚拟线程中完成过滤与字段提取，通过 HikariCP + JDBC executeBatch 高效批量落库。</p>
+                    <ul class="check-list">
+                      <li data-i18n="sol.iiot.c1">隔离微批队列 + 指数退避重试 + 死信计数</li>
+                      <li data-i18n="sol.iiot.c2">支持 _json 整包透传或任意字段参数绑定</li>
+                      <li data-i18n="sol.iiot.c3">单节点故障由 Multi-Raft 多数派自动接管</li>
+                    </ul>
+                  </div>
+                  <div class="code-block">
+                    <div class="code-head"><span>JdbcBatchedRuleSink</span><button type="button" class="copy-btn" data-copy data-i18n="btn.copy">复制</button></div>
+                    <pre><code>{
+  "id": "iiot_mysql_batch",
+  "sql": "SELECT clientid, payload.temp AS temp FROM \"factory/+/metrics\" WHERE payload.temp &gt; 80",
+  "enabled": true,
+  "sinks": [{
+    "id": "db1",
+    "type": "jdbc",
+    "jdbcUrl": "jdbc:mysql://127.0.0.1:3306/jmqx",
+    "username": "root",
+    "password": "",
+    "sql": "INSERT INTO mqtt_alerts(client_id, temp, raw_json) VALUES (?, ?, ?)",
+    "paramFields": ["clientid", "temp", "_json"],
+    "maxPoolSize": 4
+  }]
+}</code></pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div role="tabpanel" aria-labelledby="sol-tab-energy" hidden="until-found">
+              <div class="tabpanel-body">
+                <div class="solution-layout">
+                  <div class="solution-copy">
+                    <h3 data-i18n="sol.energy.t">智能能源实时告警与重发布</h3>
+                    <p data-i18n="sol.energy.d">直接在 Broker 内部用 SQL 表达式筛选异常读数，使用 RepublishRuleSink 自动派发至告警主题并防循环投递。</p>
+                    <ul class="check-list">
+                      <li data-i18n="sol.energy.c1">内置 upper / lower / trim / coalesce / regex_match 等函数</li>
+                      <li data-i18n="sol.energy.c2">通过 REST API v2 热更新，无需重启节点</li>
+                      <li data-i18n="sol.energy.c3">规则自动经 admin.rules 复制到全部集群节点</li>
+                    </ul>
+                  </div>
+                  <div class="code-block">
+                    <div class="code-head"><span>POST /api/v2/rules</span><button type="button" class="copy-btn" data-copy data-i18n="btn.copy">复制</button></div>
+                    <pre><code>curl -u admin:public -X POST http://127.0.0.1:18081/api/v2/rules \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "id": "high_temp_alert",
+    "sql": "SELECT clientid, payload.temp AS temp FROM \"sensors/+/data\" WHERE payload.temp &gt; 80",
+    "enabled": true,
+    "sinks": [{"id": "s1", "type": "republish", "topic": "alerts/${clientid}", "qos": 1}]
+  }'</code></pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div role="tabpanel" aria-labelledby="sol-tab-webhook" hidden="until-found">
+              <div class="tabpanel-body">
+                <div class="solution-layout">
+                  <div class="solution-copy">
+                    <h3 data-i18n="sol.wh.t">声明式 rules.yaml 与 Webhook 回调</h3>
+                    <p data-i18n="sol.wh.d">支持 GitOps 声明式配置管理，启动时自动加载默认规则并通过 WebhookSink 推送给业务微服务或 AI 推理服务。</p>
+                    <ul class="check-list">
+                      <li data-i18n="sol.wh.c1">支持通过 -Djmqx.rules.file 挂载 ConfigMap</li>
+                      <li data-i18n="sol.wh.c2">RocksDB 持久化变更优先级高于静态 YAML 默认</li>
+                      <li data-i18n="sol.wh.c3">Vue 3 管理控制台提供可视化规则与统计指标</li>
+                    </ul>
+                  </div>
+                  <div class="code-block">
+                    <div class="code-head"><span>config/rules.yaml</span><button type="button" class="copy-btn" data-copy data-i18n="btn.copy">复制</button></div>
+                    <pre><code>jmqx:
+  rules:
+    enabled: true
+    definitions:
+      - id: webhook_alert
+        sql: SELECT clientid, topic, payload.code AS code FROM "devices/+/error"
+        enabled: true
+        sinks:
+          - id: wh1
+            type: webhook
+            url: http://127.0.0.1:9000/hook
+            timeoutMs: 3000</code></pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture Topology -->
     <section class="section" id="architecture">
       <div class="container">
-        <div class="section-header">
-          <p class="section-kicker" data-i18n="arch.kicker">System Topology</p>
-          <h2 data-i18n="arch.title">控制面与数据面分离的分布式架构</h2>
-          <p data-i18n="arch.subtitle">Core 节点承载 Multi-Raft 分片共识，Replicant 节点无状态水平扩容并实时同步增量路由。</p>
+        <div class="section-header centered">
+          <p class="section-kicker" data-i18n="arch.kicker">ARCHITECTURE</p>
+          <h2 data-i18n="arch.title">控制面与数据面分离的云原生架构</h2>
+          <p data-i18n="arch.subtitle">Core 节点运行 Multi-Raft 分片共识，Replicant 节点无状态按连接数弹性扩缩容。</p>
         </div>
 
         <div class="arch-card reveal-card">
           <div class="arch-svg-wrap">
-            <svg class="arch-svg" viewBox="0 0 920 340" role="img" aria-labelledby="arch-svg-title arch-svg-desc">
-              <title id="arch-svg-title">JMQX v2 Architecture Diagram</title>
-              <desc id="arch-svg-desc">MQTT clients connect through Netty 4.2 native transport into virtual-thread security bulkhead, two-tier publish router, and SQL rule engine, backed by Multi-Raft Core shards and unified 9-column-family RocksDB storage, exporting to Kafka, JDBC, Webhook, and Prometheus.</desc>
+            <svg class="arch-svg" viewBox="0 0 920 330" role="img" aria-labelledby="arch-svg-title">
+              <title id="arch-svg-title">JMQX v2 Distributed Architecture</title>
               <defs>
-                <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M0 1 10 5 0 9z" fill="currentColor" opacity="0.65"/>
+                <marker id="arr-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M0 1 10 5 0 9z" fill="var(--brand)"/>
                 </marker>
               </defs>
 
-              <!-- Column 1: Clients -->
-              <rect x="20" y="75" width="145" height="190" rx="12" fill="var(--surface-alt)" stroke="var(--border-strong)" stroke-width="1.5"/>
-              <text x="92" y="108" text-anchor="middle" fill="var(--ink-strong)" font-size="13" font-weight="700">IoT Clients</text>
-              <text x="92" y="138" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="monospace">MQTT :1883</text>
-              <text x="92" y="164" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="monospace">MQTTS :8883</text>
-              <text x="92" y="190" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="monospace">WS :8083</text>
-              <text x="92" y="216" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="monospace">WSS :8084</text>
-              <text x="92" y="246" text-anchor="middle" fill="var(--accent)" font-size="10.5" font-weight="600">3.1.1 &amp; 5.0</text>
+              <rect x="18" y="62" width="150" height="206" rx="14" fill="var(--surface-alt)" stroke="var(--border-strong)" stroke-width="1.5"/>
+              <text x="93" y="96" text-anchor="middle" fill="var(--ink-strong)" font-size="13" font-weight="700">IoT Clients</text>
+              <text x="93" y="130" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="monospace">MQTT :1883</text>
+              <text x="93" y="156" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="monospace">MQTTS :8883</text>
+              <text x="93" y="182" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="monospace">WS :8083</text>
+              <text x="93" y="208" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="monospace">WSS :8084</text>
+              <text x="93" y="242" text-anchor="middle" fill="var(--brand)" font-size="10.5" font-weight="700">3.1.1 &amp; 5.0</text>
 
-              <!-- Column 2: Transport + Pipeline -->
-              <rect x="205" y="30" width="235" height="280" rx="12" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
-              <text x="322" y="58" text-anchor="middle" fill="var(--accent)" font-size="13" font-weight="700">Netty 4.2 Native Transport</text>
-              <text x="322" y="76" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="monospace">io_uring / epoll / kqueue / nio</text>
+              <rect x="208" y="24" width="236" height="282" rx="14" fill="var(--brand-soft)" stroke="var(--brand)" stroke-width="1.6"/>
+              <text x="326" y="54" text-anchor="middle" fill="var(--brand)" font-size="13" font-weight="800">Netty 4.2 Native Transport</text>
+              <text x="326" y="72" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="monospace">io_uring / epoll / kqueue / nio</text>
 
-              <rect x="225" y="96" width="195" height="50" rx="8" fill="var(--surface)" stroke="var(--border-strong)"/>
-              <text x="322" y="118" text-anchor="middle" fill="var(--ink-strong)" font-size="11.5" font-weight="700">Auth / ACL Bulkhead</text>
-              <text x="322" y="135" text-anchor="middle" fill="var(--muted)" font-size="10">Virtual Threads · Caffeine · Lettuce</text>
+              <rect x="228" y="92" width="196" height="52" rx="9" fill="var(--surface)" stroke="var(--border-strong)"/>
+              <text x="326" y="114" text-anchor="middle" fill="var(--ink-strong)" font-size="11.5" font-weight="700">Auth / ACL Bulkhead</text>
+              <text x="326" y="131" text-anchor="middle" fill="var(--muted)" font-size="10">Virtual Threads · Caffeine · Lettuce</text>
 
-              <rect x="225" y="160" width="195" height="58" rx="8" fill="var(--surface)" stroke="var(--border-strong)"/>
-              <text x="322" y="182" text-anchor="middle" fill="var(--ink-strong)" font-size="11.5" font-weight="700">Two-Tier PublishRouter</text>
-              <text x="322" y="199" text-anchor="middle" fill="var(--muted)" font-size="10">O(1) Exact + Wildcard Trie</text>
-              <text x="322" y="211" text-anchor="middle" fill="var(--muted)" font-size="9.5">Zero-Copy ByteBuf · Lock-free $share</text>
+              <rect x="228" y="158" width="196" height="60" rx="9" fill="var(--surface)" stroke="var(--border-strong)"/>
+              <text x="326" y="181" text-anchor="middle" fill="var(--ink-strong)" font-size="11.5" font-weight="700">Two-Tier PublishRouter</text>
+              <text x="326" y="197" text-anchor="middle" fill="var(--muted)" font-size="10">O(1) Exact + Wildcard Trie</text>
+              <text x="326" y="210" text-anchor="middle" fill="var(--muted)" font-size="9.5">Zero-Copy ByteBuf · Lock-free $share</text>
 
-              <rect x="225" y="232" width="195" height="58" rx="8" fill="var(--surface)" stroke="var(--border-strong)"/>
-              <text x="322" y="254" text-anchor="middle" fill="var(--ink-strong)" font-size="11.5" font-weight="700">jmqx-rule SQL Engine</text>
-              <text x="322" y="271" text-anchor="middle" fill="var(--muted)" font-size="10">Compiled AST · SELECT / WHERE</text>
-              <text x="322" y="283" text-anchor="middle" fill="var(--muted)" font-size="9.5">Isolated Batched Virtual-Thread Sinks</text>
+              <rect x="228" y="232" width="196" height="56" rx="9" fill="var(--surface)" stroke="var(--border-strong)"/>
+              <text x="326" y="254" text-anchor="middle" fill="var(--ink-strong)" font-size="11.5" font-weight="700">jmqx-rule SQL Engine</text>
+              <text x="326" y="271" text-anchor="middle" fill="var(--muted)" font-size="10">Compiled AST · Isolated Sinks</text>
 
-              <!-- Column 3: Cluster 2.0 + Unified Storage -->
-              <rect x="485" y="30" width="215" height="128" rx="12" fill="var(--accent-2-soft)" stroke="var(--accent-2)" stroke-width="1.5"/>
-              <text x="592" y="58" text-anchor="middle" fill="var(--accent-2)" font-size="13" font-weight="700">Cluster 2.0 (Core)</text>
-              <text x="592" y="81" text-anchor="middle" fill="var(--ink-strong)" font-size="11">SOFAJRaft Multi-Raft Shards</text>
-              <text x="592" y="100" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">control · route-N · session-N</text>
-              <text x="592" y="122" text-anchor="middle" fill="var(--muted)" font-size="10">Multiplexed RPC :7800 · TLV :7900</text>
-              <text x="592" y="140" text-anchor="middle" fill="var(--muted)" font-size="10">K8s dns:// Lease Discovery</text>
+              <rect x="486" y="24" width="214" height="132" rx="14" fill="var(--accent-cyan-soft)" stroke="var(--accent-cyan)" stroke-width="1.6"/>
+              <text x="593" y="54" text-anchor="middle" fill="var(--accent-cyan)" font-size="13" font-weight="800">Cluster 2.0 (Core)</text>
+              <text x="593" y="79" text-anchor="middle" fill="var(--ink-strong)" font-size="11">SOFAJRaft Multi-Raft Shards</text>
+              <text x="593" y="99" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">control · route-N · session-N</text>
+              <text x="593" y="121" text-anchor="middle" fill="var(--muted)" font-size="10">Multiplexed RPC :7800 · TLV :7900</text>
+              <text x="593" y="139" text-anchor="middle" fill="var(--muted)" font-size="10">K8s dns:// Lease Discovery</text>
 
-              <rect x="485" y="182" width="215" height="128" rx="12" fill="var(--success-soft)" stroke="var(--success)" stroke-width="1.5"/>
-              <text x="592" y="210" text-anchor="middle" fill="var(--success)" font-size="13" font-weight="700">Unified RocksDB (9 CFs)</text>
-              <text x="592" y="233" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">cf_retained · cf_qos1 · cf_qos2</text>
-              <text x="592" y="252" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">cf_will · cf_mqueue · cf_session</text>
-              <text x="592" y="271" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">cf_admin · cf_builtin_auth</text>
-              <text x="592" y="294" text-anchor="middle" fill="var(--ink-strong)" font-size="10">64 MB Cache · Bloom · LZ4</text>
+              <rect x="486" y="174" width="214" height="132" rx="14" fill="var(--accent-violet-soft)" stroke="var(--accent-violet)" stroke-width="1.6"/>
+              <text x="593" y="204" text-anchor="middle" fill="var(--accent-violet)" font-size="13" font-weight="800">Unified RocksDB (9 CFs)</text>
+              <text x="593" y="229" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">cf_retained · cf_qos1 · cf_qos2</text>
+              <text x="593" y="248" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">cf_will · cf_mqueue · cf_session</text>
+              <text x="593" y="267" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="monospace">cf_admin · cf_builtin_auth</text>
+              <text x="593" y="289" text-anchor="middle" fill="var(--ink-strong)" font-size="10">64 MB Cache · Bloom · LZ4</text>
 
-              <!-- Column 4: Integrations & Ops -->
-              <rect x="740" y="30" width="160" height="128" rx="12" fill="var(--surface-alt)" stroke="var(--border-strong)" stroke-width="1.5"/>
-              <text x="820" y="58" text-anchor="middle" fill="var(--ink-strong)" font-size="12.5" font-weight="700">Observability &amp; API</text>
-              <text x="820" y="84" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="monospace">GET /metrics</text>
-              <text x="820" y="104" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="monospace">/healthz · /readyz</text>
-              <text x="820" y="124" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="monospace">/api/v2/* · :18081</text>
-              <text x="820" y="144" text-anchor="middle" fill="var(--accent)" font-size="10" font-weight="600">Vue 3 Admin Console</text>
+              <rect x="742" y="24" width="160" height="132" rx="14" fill="var(--surface-alt)" stroke="var(--border-strong)" stroke-width="1.5"/>
+              <text x="822" y="54" text-anchor="middle" fill="var(--ink-strong)" font-size="12.5" font-weight="700">Observability</text>
+              <text x="822" y="81" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="monospace">GET /metrics</text>
+              <text x="822" y="102" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="monospace">/healthz · /readyz</text>
+              <text x="822" y="123" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="monospace">/api/v2/* :18081</text>
+              <text x="822" y="143" text-anchor="middle" fill="var(--brand)" font-size="10" font-weight="700">Vue 3 Console</text>
 
-              <rect x="740" y="182" width="160" height="128" rx="12" fill="var(--surface-alt)" stroke="var(--border-strong)" stroke-width="1.5"/>
-              <text x="820" y="210" text-anchor="middle" fill="var(--ink-strong)" font-size="12.5" font-weight="700">Batched Sinks</text>
-              <text x="820" y="236" text-anchor="middle" fill="var(--muted)" font-size="10.5">Kafka Producer</text>
-              <text x="820" y="256" text-anchor="middle" fill="var(--muted)" font-size="10.5">JDBC / HikariCP</text>
-              <text x="820" y="276" text-anchor="middle" fill="var(--muted)" font-size="10.5">HTTP Webhook</text>
-              <text x="820" y="296" text-anchor="middle" fill="var(--muted)" font-size="10.5">MQTT Republish / Log</text>
+              <rect x="742" y="174" width="160" height="132" rx="14" fill="var(--surface-alt)" stroke="var(--border-strong)" stroke-width="1.5"/>
+              <text x="822" y="204" text-anchor="middle" fill="var(--ink-strong)" font-size="12.5" font-weight="700">Batched Sinks</text>
+              <text x="822" y="230" text-anchor="middle" fill="var(--muted)" font-size="10.5">Kafka Producer</text>
+              <text x="822" y="250" text-anchor="middle" fill="var(--muted)" font-size="10.5">JDBC / HikariCP</text>
+              <text x="822" y="270" text-anchor="middle" fill="var(--muted)" font-size="10.5">HTTP Webhook</text>
+              <text x="822" y="290" text-anchor="middle" fill="var(--muted)" font-size="10.5">Republish / Log</text>
 
-              <!-- Arrows -->
-              <g stroke="var(--ink)" stroke-width="1.6" stroke-opacity="0.55" fill="none" marker-end="url(#arrow)">
-                <path d="M165 170h38"/>
-                <path d="M440 120h43"/>
-                <path d="M440 245h43"/>
-                <path d="M700 94h38"/>
-                <path d="M700 246h38"/>
+              <g stroke="var(--brand)" stroke-width="1.8" fill="none" marker-end="url(#arr-em)">
+                <path d="M168 165h36"/>
+                <path d="M444 102h38"/>
+                <path d="M444 240h38"/>
+                <path d="M700 90h38"/>
+                <path d="M700 240h38"/>
               </g>
             </svg>
           </div>
-
           <div class="arch-pillars">
             <div>
               <h3 data-i18n="arch.p1.title">Core 共识节点（StatefulSet）</h3>
@@ -325,127 +582,48 @@
       </div>
     </section>
 
-    <!-- SQL Rule Engine Showcase -->
-    <section class="section" id="rules">
+    <!-- Integrations Ecosystem -->
+    <section class="section section-alt" id="integrations">
       <div class="container">
-        <div class="section-header">
-          <p class="section-kicker" data-i18n="rules.kicker">SQL Rule Engine</p>
-          <h2 data-i18n="rules.title">EMQX 风格 SQL 规则引擎，零反射热编译</h2>
-          <p data-i18n="rules.subtitle">通过 REST API v2 或声明式 rules.yaml 下发，自动经 Multi-Raft 同步至全集群并持久化于 cf_admin 列族。</p>
+        <div class="section-header centered">
+          <p class="section-kicker" data-i18n="int.kicker">INTEGRATIONS ECOSYSTEM</p>
+          <h2 data-i18n="int.title">无缝连接主流消息队列、数据库与云原生生态</h2>
+          <p data-i18n="int.subtitle">通过插件 SPI 与隔离微批规则 Sink，将设备数据安全高效地接入现有后端系统。</p>
         </div>
 
-        <div class="tabs" data-tabs="rules">
-          <div class="tablist" focusgroup="tablist nomemory" aria-label="SQL rule sink examples">
-            <button type="button" id="rule-tab-republish" aria-selected="true" focusgroupstart data-i18n="rules.tab.republish">Republish 告警</button>
-            <button type="button" id="rule-tab-kafka" data-i18n="rules.tab.kafka">Kafka 实时流</button>
-            <button type="button" id="rule-tab-jdbc" data-i18n="rules.tab.jdbc">JDBC 批量入库</button>
-            <button type="button" id="rule-tab-webhook" data-i18n="rules.tab.webhook">Webhook 回调</button>
+        <div class="integrations-grid">
+          <div class="integration-card reveal-card">
+            <h3 data-i18n="int.c1.t">消息与流式引擎</h3>
+            <p data-i18n="int.c1.d">内置异步批量生产者与主题模板渲染，支持 LZ4 压缩与退避重试。</p>
+            <div class="badge-wall">
+              <span class="eco-badge">Apache Kafka</span>
+              <span class="eco-badge">RocketMQ 5</span>
+              <span class="eco-badge">MQTT Republish</span>
+              <span class="eco-badge">HTTP Webhook</span>
+            </div>
           </div>
-          <div class="tabpanel-stack">
-            <div role="tabpanel" aria-labelledby="rule-tab-republish" tabindex="0">
-              <div class="tabpanel-body">
-                <div class="rule-grid">
-                  <div class="code-block">
-                    <div class="code-head"><span>SQL</span><button type="button" class="copy-btn" data-copy data-i18n="btn.copy">复制</button></div>
-                    <pre><code>SELECT
-  clientid,
-  topic,
-  payload.temp AS temp,
-  upper(payload.unit) AS unit
-FROM "sensors/+/data"
-WHERE payload.temp &gt; 80</code></pre>
-                  </div>
-                  <div class="code-block">
-                    <div class="code-head"><span>POST /api/v2/rules</span><button type="button" class="copy-btn" data-copy data-i18n="btn.copy">复制</button></div>
-                    <pre><code>curl -u admin:public -X POST http://127.0.0.1:18081/api/v2/rules \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "id": "high_temp_alert",
-    "sql": "SELECT clientid, payload.temp AS temp FROM \"sensors/+/data\" WHERE payload.temp &gt; 80",
-    "enabled": true,
-    "sinks": [{"id": "s1", "type": "republish", "topic": "alerts/${clientid}", "qos": 1}]
-  }'</code></pre>
-                  </div>
-                </div>
-              </div>
+
+          <div class="integration-card reveal-card">
+            <h3 data-i18n="int.c2.t">认证鉴权与数据库</h3>
+            <p data-i18n="int.c2.d">支持 Caffeine 有界缓存、Lettuce 单连接 MGET 与 HikariCP 连接池。</p>
+            <div class="badge-wall">
+              <span class="eco-badge">MySQL 8</span>
+              <span class="eco-badge">PostgreSQL</span>
+              <span class="eco-badge">Redis (Lettuce)</span>
+              <span class="eco-badge">Built-in RocksDB</span>
+              <span class="eco-badge">HTTP Auth/ACL</span>
             </div>
+          </div>
 
-            <div role="tabpanel" aria-labelledby="rule-tab-kafka" hidden="until-found">
-              <div class="tabpanel-body">
-                <div class="rule-grid">
-                  <div class="code-block">
-                    <div class="code-head"><span>KafkaBatchedRuleSink</span><button type="button" class="copy-btn" data-copy data-i18n="btn.copy">复制</button></div>
-                    <pre><code>{
-  "id": "kafka_telemetry",
-  "sql": "SELECT clientid, topic, payload.temp AS temp FROM \"factory/+/telemetry\"",
-  "enabled": true,
-  "sinks": [{
-    "id": "k1",
-    "type": "kafka",
-    "bootstrapServers": "127.0.0.1:9092",
-    "topic": "iot-telemetry-${clientid}",
-    "keyField": "clientid",
-    "compressionType": "lz4"
-  }]
-}</code></pre>
-                  </div>
-                  <div class="code-block">
-                    <div class="code-head"><span>Inbound MQTT JSON</span><button type="button" class="copy-btn" data-copy data-i18n="btn.copy">复制</button></div>
-                    <pre><code>// Topic: factory/line-a/telemetry
-{
-  "temp": 87.4,
-  "humidity": 42,
-  "unit": "c"
-}
-
-// Output -> Kafka topic: iot-telemetry-dev-01
-{"clientid":"dev-01","topic":"factory/line-a/telemetry","temp":87.4}</code></pre>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div role="tabpanel" aria-labelledby="rule-tab-jdbc" hidden="until-found">
-              <div class="tabpanel-body">
-                <div class="code-block">
-                  <div class="code-head"><span>JdbcBatchedRuleSink (HikariCP + executeBatch)</span><button type="button" class="copy-btn" data-copy data-i18n="btn.copy">复制</button></div>
-                  <pre><code>{
-  "id": "mysql_alerts",
-  "sql": "SELECT clientid, payload.temp AS temp FROM \"sensors/+/data\" WHERE payload.temp &gt; 80",
-  "enabled": true,
-  "sinks": [{
-    "id": "db1",
-    "type": "jdbc",
-    "jdbcUrl": "jdbc:mysql://127.0.0.1:3306/jmqx",
-    "username": "root",
-    "password": "",
-    "sql": "INSERT INTO mqtt_alerts(client_id, temp, raw_json) VALUES (?, ?, ?)",
-    "paramFields": ["clientid", "temp", "_json"],
-    "maxPoolSize": 4
-  }]
-}</code></pre>
-                </div>
-              </div>
-            </div>
-
-            <div role="tabpanel" aria-labelledby="rule-tab-webhook" hidden="until-found">
-              <div class="tabpanel-body">
-                <div class="code-block">
-                  <div class="code-head"><span>config/rules.yaml (-Djmqx.rules.file)</span><button type="button" class="copy-btn" data-copy data-i18n="btn.copy">复制</button></div>
-                  <pre><code>jmqx:
-  rules:
-    enabled: true
-    definitions:
-      - id: webhook_alert
-        sql: SELECT clientid, topic, payload.code AS code FROM "devices/+/error"
-        enabled: true
-        sinks:
-          - id: wh1
-            type: webhook
-            url: http://127.0.0.1:9000/hook
-            timeoutMs: 3000</code></pre>
-                </div>
-              </div>
+          <div class="integration-card reveal-card">
+            <h3 data-i18n="int.c3.t">可观测性与云原生</h3>
+            <p data-i18n="int.c3.d">开箱即用的 Kubernetes 部署清单、Prometheus 指标与 Grafana 监控大盘。</p>
+            <div class="badge-wall">
+              <span class="eco-badge">Kubernetes HPA</span>
+              <span class="eco-badge">Prometheus</span>
+              <span class="eco-badge">Grafana</span>
+              <span class="eco-badge">Docker</span>
+              <span class="eco-badge">GitHub Actions</span>
             </div>
           </div>
         </div>
@@ -455,10 +633,10 @@ WHERE payload.temp &gt; 80</code></pre>
     <!-- Comparison Table -->
     <section class="section" id="comparison">
       <div class="container">
-        <div class="section-header">
-          <p class="section-kicker" data-i18n="cmp.kicker">Comparison</p>
+        <div class="section-header centered">
+          <p class="section-kicker" data-i18n="cmp.kicker">COMPARISON</p>
           <h2 data-i18n="cmp.title">技术选型一览</h2>
-          <p data-i18n="cmp.subtitle">在 JVM 生态内带来接近 Erlang/OTP 级别的高并发吞吐与工程可维护性。</p>
+          <p data-i18n="cmp.subtitle">在 JVM 生态内提供接近 Erlang/OTP 级别的高并发吞吐与工程可维护性。</p>
         </div>
 
         <div tabindex="0" role="region" aria-labelledby="comparison-caption" class="table-wrapper reveal-card">
@@ -515,11 +693,11 @@ WHERE payload.temp &gt; 80</code></pre>
       </div>
     </section>
 
-    <!-- Quick Start -->
-    <section class="section" id="quickstart">
+    <!-- Developer Quick Start -->
+    <section class="section section-alt" id="quickstart">
       <div class="container">
-        <div class="section-header">
-          <p class="section-kicker" data-i18n="qs.kicker">Quick Start</p>
+        <div class="section-header centered">
+          <p class="section-kicker" data-i18n="qs.kicker">QUICK START</p>
           <h2 data-i18n="qs.title">一分钟启动你的 JMQX v2 集群</h2>
           <p data-i18n="qs.subtitle">支持 Docker 单机体验、JDK 25 Fat JAR 生产启动与 Kubernetes Core/Replicant 部署。</p>
         </div>
@@ -601,53 +779,68 @@ curl -u admin:public -X POST http://127.0.0.1:18081/api/v2/node/drain \
       </div>
     </section>
 
-    <!-- Documentation Hub -->
-    <section class="section" id="docs">
+    <!-- Closing CTA Banner -->
+    <section class="section">
       <div class="container">
-        <div class="section-header">
-          <p class="section-kicker" data-i18n="docs.kicker">Documentation</p>
-          <h2 data-i18n="docs.title">文档与工程清单</h2>
-          <p data-i18n="docs.subtitle">所有文档、Kubernetes 清单与 CI 配置均与源码仓库保持同步。</p>
-        </div>
-
-        <div class="docs-grid">
-          <a class="doc-link" href="https://github.com/lcwSeven/jmqx/blob/master/docs/10-v2-architecture-design.md" target="_blank" rel="noreferrer noopener">
-            <strong data-i18n="doc1.t">v2 架构重设计方案</strong>
-            <span data-i18n="doc1.d">ADR-01~04、Multi-Raft 与性能路径详解</span>
-          </a>
-          <a class="doc-link" href="https://github.com/lcwSeven/jmqx/blob/master/docs/02-deployment-and-operations.md" target="_blank" rel="noreferrer noopener">
-            <strong data-i18n="doc2.t">部署与运维手册</strong>
-            <span data-i18n="doc2.d">生产参数、集群拓扑与常见问题排查</span>
-          </a>
-          <a class="doc-link" href="https://github.com/lcwSeven/jmqx/blob/master/docs/04-configuration-reference.md" target="_blank" rel="noreferrer noopener">
-            <strong data-i18n="doc3.t">配置项完整参考</strong>
-            <span data-i18n="doc3.d">broker / cluster / retained / rules 配置说明</span>
-          </a>
-          <a class="doc-link" href="https://github.com/lcwSeven/jmqx/blob/master/docs/05-cluster-failure-drill.md" target="_blank" rel="noreferrer noopener">
-            <strong data-i18n="doc4.t">集群故障演练手册</strong>
-            <span data-i18n="doc4.d">脑裂、断链与 Replicant 恢复演练</span>
-          </a>
-          <a class="doc-link" href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener">
-            <strong data-i18n="doc5.t">Kubernetes 部署包</strong>
-            <span data-i18n="doc5.d">Core StatefulSet、Replicant HPA 与 preStop 排水</span>
-          </a>
-          <a class="doc-link" href="https://github.com/lcwSeven/jmqx/tree/master/deploy/monitoring" target="_blank" rel="noreferrer noopener">
-            <strong data-i18n="doc6.t">Prometheus &amp; Grafana</strong>
-            <span data-i18n="doc6.d">ServiceMonitor 与开箱即用监控大盘 JSON</span>
-          </a>
+        <div class="cta-banner reveal-card">
+          <h2 data-i18n="cta.title">准备好用 Java 25 构建下一代 MQTT 基础设施了吗？</h2>
+          <p data-i18n="cta.desc">完整开源、单 JAR 启动、Kubernetes 原生支持，立即体验 JMQX v2.2 的高性能与简洁运维。</p>
+          <div class="cta-group">
+            <a class="btn btn-emerald" href="#quickstart" data-i18n="cta.start">立即部署</a>
+            <a class="btn btn-hero-ghost" href="https://github.com/lcwSeven/jmqx" target="_blank" rel="noreferrer noopener" data-i18n="cta.star">Star on GitHub</a>
+            <a class="btn btn-hero-ghost" href="https://github.com/lcwSeven/jmqx/blob/master/docs/10-v2-architecture-design.md" target="_blank" rel="noreferrer noopener" data-i18n="hero.ctaArch">架构设计白皮书</a>
+          </div>
         </div>
       </div>
     </section>
   </main>
 
+  <!-- Multi-Column Enterprise Footer -->
   <footer class="site-footer">
-    <div class="container footer-inner">
-      <div>© 2026 JMQX · <span data-i18n="footer.sub">基于 Java 25 LTS &amp; Netty 4.2 构建</span></div>
-      <div class="footer-links">
-        <a href="https://github.com/lcwSeven/jmqx" target="_blank" rel="noreferrer noopener">GitHub</a>
-        <a href="https://github.com/lcwSeven/jmqx/blob/master/README.md" target="_blank" rel="noreferrer noopener">README</a>
-        <a href="https://github.com/lcwSeven/jmqx/blob/master/.github/workflows/ci.yml" target="_blank" rel="noreferrer noopener">CI</a>
-        <a href="https://github.com/lcwSeven/jmqx/blob/master/LICENSE" target="_blank" rel="noreferrer noopener">License</a>
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="footer-brand" href="#top">
+            <img src="assets/logo.svg" alt="" width="32" height="32">
+            <span>JMQX</span>
+          </a>
+          <p data-i18n="footer.desc">基于 Java 25 LTS、Netty 4.2、SOFAJRaft Multi-Raft 与 RocksDB 的高性能分布式 MQTT 3.1.1 &amp; 5.0 Broker。</p>
+        </div>
+
+        <div class="footer-col">
+          <h3 data-i18n="footer.c1">核心能力</h3>
+          <ul>
+            <li><a href="#features" data-i18n="f1.title">原生传输与零拷贝扇出</a></li>
+            <li><a href="#features" data-i18n="f3.title">统一 9 列族 RocksDB 存储</a></li>
+            <li><a href="#solutions" data-i18n="sol.kicker">SQL 规则引擎</a></li>
+            <li><a href="#architecture" data-i18n="nav.architecture">架构</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3 data-i18n="footer.c2">开发者文档</h3>
+          <ul>
+            <li><a href="https://github.com/lcwSeven/jmqx/blob/master/docs/10-v2-architecture-design.md" target="_blank" rel="noreferrer noopener" data-i18n="doc1.t">v2 架构重设计方案</a></li>
+            <li><a href="https://github.com/lcwSeven/jmqx/blob/master/docs/02-deployment-and-operations.md" target="_blank" rel="noreferrer noopener" data-i18n="doc2.t">部署与运维手册</a></li>
+            <li><a href="https://github.com/lcwSeven/jmqx/blob/master/docs/04-configuration-reference.md" target="_blank" rel="noreferrer noopener" data-i18n="doc3.t">配置项完整参考</a></li>
+            <li><a href="https://github.com/lcwSeven/jmqx/blob/master/docs/05-cluster-failure-drill.md" target="_blank" rel="noreferrer noopener" data-i18n="doc4.t">集群故障演练手册</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3 data-i18n="footer.c3">部署与社区</h3>
+          <ul>
+            <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener" data-i18n="doc5.t">Kubernetes 部署包</a></li>
+            <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/monitoring" target="_blank" rel="noreferrer noopener" data-i18n="doc6.t">Prometheus &amp; Grafana</a></li>
+            <li><a href="https://github.com/lcwSeven/jmqx/blob/master/.github/workflows/ci.yml" target="_blank" rel="noreferrer noopener">GitHub Actions CI</a></li>
+            <li><a href="https://github.com/lcwSeven/jmqx" target="_blank" rel="noreferrer noopener">GitHub Repository</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <div>© 2026 JMQX · <span data-i18n="footer.sub">基于 Java 25 LTS &amp; Netty 4.2 构建</span></div>
+        <div><a href="https://github.com/lcwSeven/jmqx/blob/master/LICENSE" target="_blank" rel="noreferrer noopener">License</a></div>
       </div>
     </div>
   </footer>
