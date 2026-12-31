@@ -8,7 +8,7 @@ CLUSTER_ROOT="${CLUSTER_ROOT:-/tmp/jmqx-local}"
 MAVEN_BIN="${MAVEN_BIN:-}"
 JAVA_BIN="${JAVA_BIN:-java}"
 MAVEN_REPO_LOCAL="${MAVEN_REPO_LOCAL:-/tmp/jmqx-m2}"
-JMQX_JAVA_OPTS="${JMQX_JAVA_OPTS:---add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED}"
+JMQX_JAVA_OPTS="${JMQX_JAVA_OPTS:--XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED}"
 
 CLUSTER_ID="${CLUSTER_ID:-local-lab}"
 ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"

@@ -3,13 +3,13 @@ package com.jmqx.transport;
 import com.jmqx.common.BrokerProperties;
 import com.jmqx.protocol.BrokerMessageHandler;
 import io.netty.bootstrap.ServerBootstrap;
+import io.netty.buffer.PooledByteBufAllocator;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.EventLoopGroup;
-import io.netty.channel.nio.NioEventLoopGroup;
+import io.netty.channel.WriteBufferWaterMark;
 import io.netty.channel.socket.SocketChannel;
-import io.netty.channel.socket.nio.NioServerSocketChannel;
 import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpServerCodec;
 import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolHandler;
@@ -32,6 +32,9 @@ public class NettyMqttEndpointServer {
     private static final Logger LOG = Logger.getLogger(NettyMqttEndpointServer.class.getName());
     private static final int MAX_MQTT_MESSAGE_SIZE = 256 * 1024;
     private static final int FLUSH_CONSOLIDATION_EXPLICIT_FLUSH_AFTER = 256;
+    private static final int DEFAULT_SO_BACKLOG = 65_535;
+    private static final int WRITE_BUFFER_LOW_WATER_MARK = 32 * 1024;
+    private static final int WRITE_BUFFER_HIGH_WATER_MARK = 64 * 1024;
     private static final String WS_SUB_PROTOCOLS = "mqtt,mqttv3.1,mqttv3.1.1";
     private static final AttributeKey<String> CONNECTION_TYPE = AttributeKey.valueOf("jmqx.connectionType");
 
@@ -39,6 +42,9 @@ public class NettyMqttEndpointServer {
     private final BrokerMessageHandler brokerMessageHandler;
     private final ConnectionMetrics connectionMetrics;
     private final EndpointSpec endpointSpec;
+    private final EventLoopGroup sharedBossGroup;
+    private final EventLoopGroup sharedWorkerGroup;
+    private final boolean ownsEventLoops;
 
     private EventLoopGroup bossGroup;
     private EventLoopGroup workerGroup;
@@ -50,10 +56,24 @@ public class NettyMqttEndpointServer {
         ConnectionMetrics connectionMetrics,
         EndpointSpec endpointSpec
     ) {
+        this(properties, brokerMessageHandler, connectionMetrics, endpointSpec, null, null);
+    }
+
+    public NettyMqttEndpointServer(
+        BrokerProperties properties,
+        BrokerMessageHandler brokerMessageHandler,
+        ConnectionMetrics connectionMetrics,
+        EndpointSpec endpointSpec,
+        EventLoopGroup sharedBossGroup,
+        EventLoopGroup sharedWorkerGroup
+    ) {
         this.properties = properties;
         this.brokerMessageHandler = brokerMessageHandler;
         this.connectionMetrics = connectionMetrics;
         this.endpointSpec = endpointSpec;
+        this.sharedBossGroup = sharedBossGroup;
+        this.sharedWorkerGroup = sharedWorkerGroup;
+        this.ownsEventLoops = (sharedBossGroup == null || sharedWorkerGroup == null);
     }
 
     public synchronized void start() throws InterruptedException {
@@ -69,17 +89,32 @@ public class NettyMqttEndpointServer {
             sslContext = TlsSslContextProvider.buildServerSslContext(properties);
         }
 
-        bossGroup = new NioEventLoopGroup(properties.getBossThreads());
-        int workerThreads = Math.max(properties.getWorkerThreads(), 0);
+        NettyTransportSupport.TransportMode transportMode = NettyTransportSupport.resolveMode();
+        if (ownsEventLoops) {
+            int workerThreads = Math.max(properties.getWorkerThreads(), 0);
+            String prefix = "jmqx-" + endpointSpec.connectionType();
+            bossGroup = NettyTransportSupport.newEventLoopGroup(transportMode, properties.getBossThreads(), prefix + "-boss");
+            workerGroup = NettyTransportSupport.newEventLoopGroup(transportMode, workerThreads, prefix + "-io");
+        } else {
+            bossGroup = sharedBossGroup;
+            workerGroup = sharedWorkerGroup;
+        }
         int readerIdleSeconds = Math.max(properties.getReaderIdleSeconds(), 0);
-        workerGroup = new NioEventLoopGroup(workerThreads);
 
         String wsPath = endpointSpec.websocket() ? normalizePath(endpointSpec.websocketPath()) : null;
         SslContext finalSslContext = sslContext;
         ServerBootstrap bootstrap = new ServerBootstrap()
             .group(bossGroup, workerGroup)
-            .channel(NioServerSocketChannel.class)
+            .channel(NettyTransportSupport.serverSocketChannelClass(transportMode))
+            .option(ChannelOption.SO_BACKLOG, DEFAULT_SO_BACKLOG)
+            .option(ChannelOption.SO_REUSEADDR, true)
+            .childOption(ChannelOption.TCP_NODELAY, true)
             .childOption(ChannelOption.SO_KEEPALIVE, true)
+            .childOption(ChannelOption.ALLOCATOR, PooledByteBufAllocator.DEFAULT)
+            .childOption(
+                ChannelOption.WRITE_BUFFER_WATER_MARK,
+                new WriteBufferWaterMark(WRITE_BUFFER_LOW_WATER_MARK, WRITE_BUFFER_HIGH_WATER_MARK)
+            )
             .childHandler(new ChannelInitializer<SocketChannel>() {
                 @Override
                 protected void initChannel(SocketChannel ch) {
@@ -121,6 +156,8 @@ public class NettyMqttEndpointServer {
         serverChannel = bootstrap.bind(endpointSpec.host(), endpointSpec.port()).sync().channel();
         LOG.info(() -> "[" + endpointSpec.logName() + "] started on " + endpointSpec.host() + ":" + endpointSpec.port()
             + (endpointSpec.websocket() ? ", path=" + wsPath : "")
+            + ", transport=" + transportMode
+            + ", sharedEventLoop=" + (!ownsEventLoops)
             + ", readerIdleSeconds=" + readerIdleSeconds);
     }
 
@@ -130,16 +167,18 @@ public class NettyMqttEndpointServer {
             serverChannel = null;
             LOG.info("[" + endpointSpec.logName() + "] channel closed");
         }
-        if (workerGroup != null) {
-            workerGroup.shutdownGracefully();
-            workerGroup = null;
-            LOG.info("[" + endpointSpec.logName() + "] worker group stopped");
+        if (ownsEventLoops) {
+            if (workerGroup != null) {
+                workerGroup.shutdownGracefully();
+                LOG.info("[" + endpointSpec.logName() + "] worker group stopped");
+            }
+            if (bossGroup != null) {
+                bossGroup.shutdownGracefully();
+                LOG.info("[" + endpointSpec.logName() + "] boss group stopped");
+            }
         }
-        if (bossGroup != null) {
-            bossGroup.shutdownGracefully();
-            bossGroup = null;
-            LOG.info("[" + endpointSpec.logName() + "] boss group stopped");
-        }
+        workerGroup = null;
+        bossGroup = null;
     }
 
     private String normalizePath(String path) {

@@ -1,6 +1,7 @@
 <configuration>
     <property name="JMQX_LOG_LEVEL" value="${JMQX_LOG_LEVEL:-INFO}"/>
     <property name="JMQX_NETTY_LOG_LEVEL" value="${JMQX_NETTY_LOG_LEVEL:-INFO}"/>
+    <property name="JMQX_LOG_ASYNC_QUEUE_SIZE" value="${JMQX_LOG_ASYNC_QUEUE_SIZE:-8192}"/>
 
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
@@ -8,11 +9,18 @@
         </encoder>
     </appender>
 
+    <appender name="ASYNC_CONSOLE" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>${JMQX_LOG_ASYNC_QUEUE_SIZE}</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <neverBlock>true</neverBlock>
+        <appender-ref ref="CONSOLE"/>
+    </appender>
+
     <logger name="io.netty" level="${JMQX_NETTY_LOG_LEVEL}"/>
     <logger name="org.rocksdb" level="WARN"/>
     <logger name="com.alipay.sofa.jraft" level="INFO"/>
 
     <root level="${JMQX_LOG_LEVEL}">
-        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="ASYNC_CONSOLE"/>
     </root>
 </configuration>

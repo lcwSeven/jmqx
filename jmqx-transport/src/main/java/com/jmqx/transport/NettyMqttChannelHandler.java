@@ -5,6 +5,8 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.handler.codec.mqtt.MqttMessage;
 import io.netty.handler.codec.mqtt.MqttPublishMessage;
+import io.netty.handler.timeout.IdleState;
+import io.netty.handler.timeout.IdleStateEvent;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -27,7 +29,7 @@ public class NettyMqttChannelHandler extends SimpleChannelInboundHandler<MqttMes
     @Override
     public void channelActive(ChannelHandlerContext ctx) {
         connectionMetrics.onConnected();
-        LOG.info(() -> "[CONNECT] accepted remote=" + ctx.channel().remoteAddress());
+        LOG.fine(() -> "[CONNECT] accepted remote=" + ctx.channel().remoteAddress());
     }
 
     @Override
@@ -35,14 +37,24 @@ public class NettyMqttChannelHandler extends SimpleChannelInboundHandler<MqttMes
         if (message instanceof MqttPublishMessage publishMessage) {
             connectionMetrics.addInboundBytes(publishMessage.payload().readableBytes());
         }
-        LOG.info(() -> "[RECV] remote=" + ctx.channel().remoteAddress() + ", type=" + message.fixedHeader().messageType());
+        LOG.fine(() -> "[RECV] remote=" + ctx.channel().remoteAddress() + ", type=" + message.fixedHeader().messageType());
         brokerMessageHandler.onMessage(ctx, message);
+    }
+
+    @Override
+    public void userEventTriggered(ChannelHandlerContext ctx, Object evt) throws Exception {
+        if (evt instanceof IdleStateEvent idleEvent && idleEvent.state() == IdleState.READER_IDLE) {
+            LOG.fine(() -> "[KEEPALIVE] reader idle timeout, closing remote=" + ctx.channel().remoteAddress());
+            ctx.close();
+            return;
+        }
+        super.userEventTriggered(ctx, evt);
     }
 
     @Override
     public void channelInactive(ChannelHandlerContext ctx) {
         connectionMetrics.onDisconnected();
-        LOG.info(() -> "[DISCONNECT] remote=" + ctx.channel().remoteAddress());
+        LOG.fine(() -> "[DISCONNECT] remote=" + ctx.channel().remoteAddress());
         brokerMessageHandler.onDisconnect(ctx.channel());
     }
 

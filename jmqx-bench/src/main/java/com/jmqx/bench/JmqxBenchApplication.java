@@ -4,14 +4,17 @@ import com.jmqx.common.logging.Loggers;
 import com.jmqx.common.logging.LoggingBootstrap;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.PooledByteBufAllocator;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelOption;
+import io.netty.channel.EventLoopGroup;
+import io.netty.channel.MultiThreadIoEventLoopGroup;
 import io.netty.channel.SimpleChannelInboundHandler;
-import io.netty.channel.nio.NioEventLoopGroup;
+import io.netty.channel.nio.NioIoHandler;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.handler.codec.mqtt.MqttConnAckMessage;
@@ -52,7 +55,7 @@ public class JmqxBenchApplication {
 
     private final BenchConfig config;
     private final BenchMetrics metrics = new BenchMetrics();
-    private final NioEventLoopGroup ioGroup;
+    private final EventLoopGroup ioGroup;
     private final ScheduledExecutorService scheduler;
     private final Map<String, Channel> activeChannels = new ConcurrentHashMap<>();
     private final AtomicInteger packetId = new AtomicInteger(1);
@@ -65,7 +68,7 @@ public class JmqxBenchApplication {
 
     public JmqxBenchApplication(BenchConfig config) {
         this.config = config;
-        this.ioGroup = new NioEventLoopGroup(Math.max(config.ioThreads, 1));
+        this.ioGroup = new MultiThreadIoEventLoopGroup(Math.max(config.ioThreads, 1), NioIoHandler.newFactory());
         this.scheduler = Executors.newScheduledThreadPool(3, new NamedThreadFactory("jmqx-bench-scheduler"));
         this.publishPayload = buildPayload(config.payloadBytes);
         this.subscribeFilter = config.topicPrefix + "/#";
@@ -99,6 +102,8 @@ public class JmqxBenchApplication {
         bootstrap = new Bootstrap()
             .group(ioGroup)
             .channel(NioSocketChannel.class)
+            .option(ChannelOption.ALLOCATOR, PooledByteBufAllocator.DEFAULT)
+            .option(ChannelOption.TCP_NODELAY, true)
             .option(ChannelOption.SO_KEEPALIVE, true)
             .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, config.connectTimeoutMs)
             .handler(new ChannelInitializer<SocketChannel>() {

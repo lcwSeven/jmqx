@@ -24,6 +24,11 @@
         </dependency>
         <dependency>
             <groupId>com.jmqx</groupId>
+            <artifactId>jmqx-rule</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.jmqx</groupId>
             <artifactId>jmqx-plugin</artifactId>
             <version>${project.version}</version>
         </dependency>
