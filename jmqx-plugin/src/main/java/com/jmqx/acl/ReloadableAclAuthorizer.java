@@ -27,6 +27,11 @@ public class ReloadableAclAuthorizer implements AclAuthorizer {
     }
 
     @Override
+    public AclDecision tryAuthorizeFast(AclRequest request) {
+        return delegate.tryAuthorizeFast(request);
+    }
+
+    @Override
     public CompletableFuture<AclDecision> authorizeAsync(AclRequest request) {
         return delegate.authorizeAsync(request);
     }

@@ -35,6 +35,11 @@ public class FileAclAuthorizer implements AclAuthorizer {
         return AclDecision.NOT_FOUND;
     }
 
+    @Override
+    public AclDecision tryAuthorizeFast(AclRequest request) {
+        return authorize(request);
+    }
+
     private List<AclRule> loadRules(Path path) {
         List<AclRule> loadedRules = new ArrayList<>();
         if (!Files.exists(path)) {

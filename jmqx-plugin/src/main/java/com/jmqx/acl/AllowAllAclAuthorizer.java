@@ -13,6 +13,11 @@ public class AllowAllAclAuthorizer implements AclAuthorizer {
     }
 
     @Override
+    public AclDecision tryAuthorizeFast(AclRequest request) {
+        return AclDecision.ALLOW;
+    }
+
+    @Override
     public CompletableFuture<AclDecision> authorizeAsync(AclRequest request) {
         return CompletableFuture.completedFuture(AclDecision.ALLOW);
     }

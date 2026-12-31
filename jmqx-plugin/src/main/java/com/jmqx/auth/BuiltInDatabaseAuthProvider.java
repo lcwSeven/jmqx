@@ -1,45 +1,67 @@
 package com.jmqx.auth;
 
 import com.jmqx.protocol.AuthResult;
-import org.rocksdb.Options;
-import org.rocksdb.RocksDB;
-import org.rocksdb.RocksDBException;
 import org.mindrot.jbcrypt.BCrypt;
 
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基于 RocksDB 的内置数据库认证。
+ * 基于持久化 RocksDB 句柄（及可选 UnifiedRocksDbEngine 列族）的内置数据库认证。
+ * 支持无线程切换快路径：plain/md5/sha/sha256/sha512 在读穿透缓存命中时可直接于 EventLoop 返回，
+ * bcrypt/pbkdf2 等慢哈希自动回退至异步认证线程池。
  *
  * @author liucaiwen
  * @since 2026/4/13
  */
 public class BuiltInDatabaseAuthProvider implements AuthProvider {
-    static {
-        RocksDB.loadLibrary();
-    }
-
     private static final Logger LOG = Logger.getLogger(BuiltInDatabaseAuthProvider.class.getName());
 
-    private final String dbPath;
+    private final BuiltInUserStore store;
     private final String accountType;
     private final String passwordHashAlgorithm;
     private final String saltPosition;
+    private final boolean fastHashAlgorithm;
 
     public BuiltInDatabaseAuthProvider(AuthProperties properties) {
-        this.dbPath = properties.getBuiltInDatabasePath();
-        this.accountType = normalize(properties.getBuiltInDatabaseAccountType(), "username");
-        this.passwordHashAlgorithm = normalize(properties.getBuiltInDatabasePasswordHashAlgorithm(), "plain");
-        this.saltPosition = normalize(properties.getBuiltInDatabaseSaltPosition(), "disable");
-        ensureParentDirectory(dbPath);
+        this(
+                BuiltInUserStoreRegistry.getOrOpen(properties.getBuiltInDatabasePath()),
+                properties.getBuiltInDatabaseAccountType(),
+                properties.getBuiltInDatabasePasswordHashAlgorithm(),
+                properties.getBuiltInDatabaseSaltPosition()
+        );
+    }
+
+    public BuiltInDatabaseAuthProvider(
+            BuiltInUserStore store,
+            String accountType,
+            String passwordHashAlgorithm,
+            String saltPosition
+    ) {
+        if (store == null) {
+            throw new IllegalArgumentException("store must not be null");
+        }
+        this.store = store;
+        this.accountType = normalize(accountType, "username");
+        this.passwordHashAlgorithm = normalize(passwordHashAlgorithm, "plain");
+        this.saltPosition = normalize(saltPosition, "disable");
+        this.fastHashAlgorithm = switch (this.passwordHashAlgorithm) {
+            case "plain", "md5", "sha", "sha256", "sha512" -> true;
+            default -> false;
+        };
+    }
+
+    @Override
+    public AuthResult tryAuthenticateFast(AuthRequest request) {
+        if (!fastHashAlgorithm) {
+            return null;
+        }
+        return authenticateResult(request);
     }
 
     @Override
@@ -48,20 +70,14 @@ public class BuiltInDatabaseAuthProvider implements AuthProvider {
         if (principal == null || principal.isBlank()) {
             return AuthResult.deny();
         }
-        try (Options options = new Options().setCreateIfMissing(true);
-             RocksDB db = RocksDB.openReadOnly(options, dbPath)) {
-            byte[] raw = db.get(principal.getBytes(StandardCharsets.UTF_8));
-            if (raw == null) {
-                return AuthResult.notFound();
-            }
-            StoredCredential credential = StoredCredential.parse(new String(raw, StandardCharsets.UTF_8));
-            return verifyCredential(request.getPassword(), credential)
-                    ? AuthResult.allow(credential.superuser())
-                    : AuthResult.deny();
-        } catch (RocksDBException exception) {
-            LOG.log(Level.WARNING, "Built-in database auth failed: " + exception.getMessage(), exception);
-            return AuthResult.deny();
+        String raw = store.get(principal);
+        if (raw == null) {
+            return AuthResult.notFound();
         }
+        StoredCredential credential = StoredCredential.parse(raw);
+        return verifyCredential(request.getPassword(), credential)
+                ? AuthResult.allow(credential.superuser())
+                : AuthResult.deny();
     }
 
     private String resolvePrincipal(AuthRequest request) {
@@ -76,30 +92,24 @@ public class BuiltInDatabaseAuthProvider implements AuthProvider {
             return false;
         }
         String passwordWithSalt = applySalt(rawPassword, credential.salt());
-        switch (passwordHashAlgorithm) {
-            case "plain":
-                return passwordWithSalt.equals(credential.passwordHash());
-            case "md5":
-                return digestHex("MD5", passwordWithSalt).equalsIgnoreCase(credential.passwordHash());
-            case "sha":
-                return digestHex("SHA-1", passwordWithSalt).equalsIgnoreCase(credential.passwordHash());
-            case "sha256":
-                return digestHex("SHA-256", passwordWithSalt).equalsIgnoreCase(credential.passwordHash());
-            case "sha512":
-                return digestHex("SHA-512", passwordWithSalt).equalsIgnoreCase(credential.passwordHash());
-            case "bcrypt":
+        return switch (passwordHashAlgorithm) {
+            case "plain" -> passwordWithSalt.equals(credential.passwordHash());
+            case "md5" -> digestHex("MD5", passwordWithSalt).equalsIgnoreCase(credential.passwordHash());
+            case "sha" -> digestHex("SHA-1", passwordWithSalt).equalsIgnoreCase(credential.passwordHash());
+            case "sha256" -> digestHex("SHA-256", passwordWithSalt).equalsIgnoreCase(credential.passwordHash());
+            case "sha512" -> digestHex("SHA-512", passwordWithSalt).equalsIgnoreCase(credential.passwordHash());
+            case "bcrypt" -> {
                 try {
-                    return BCrypt.checkpw(passwordWithSalt, credential.passwordHash());
+                    yield BCrypt.checkpw(passwordWithSalt, credential.passwordHash());
                 } catch (Exception exception) {
                     LOG.log(Level.WARNING, "Verify bcrypt password failed", exception);
-                    return false;
+                    yield false;
                 }
-            case "pbkdf2":
-                return pbkdf2Hex(passwordWithSalt, credential.salt(), credential.iterations())
-                        .equalsIgnoreCase(credential.passwordHash());
-            default:
-                return false;
-        }
+            }
+            case "pbkdf2" -> pbkdf2Hex(passwordWithSalt, credential.salt(), credential.iterations())
+                    .equalsIgnoreCase(credential.passwordHash());
+            default -> false;
+        };
     }
 
     private String applySalt(String rawPassword, String salt) {
@@ -146,21 +156,6 @@ public class BuiltInDatabaseAuthProvider implements AuthProvider {
             builder.append(String.format("%02x", aByte));
         }
         return builder.toString();
-    }
-
-    private static void ensureParentDirectory(String rawPath) {
-        if (rawPath == null || rawPath.isBlank()) {
-            return;
-        }
-        try {
-            Path path = Path.of(rawPath).toAbsolutePath();
-            Path parent = path.getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-        } catch (Exception exception) {
-            LOG.log(Level.WARNING, "Prepare built-in auth db path failed: " + rawPath, exception);
-        }
     }
 
     private static String normalize(String value, String defaultValue) {

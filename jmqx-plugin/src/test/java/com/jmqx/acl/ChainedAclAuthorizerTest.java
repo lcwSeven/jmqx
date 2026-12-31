@@ -7,6 +7,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class ChainedAclAuthorizerTest {
     @Test
@@ -49,6 +50,21 @@ class ChainedAclAuthorizerTest {
         assertEquals(AclDecision.ALLOW, decision);
         assertEquals(1, first.asyncCalls.get());
         assertEquals(1, second.asyncCalls.get());
+    }
+
+    @Test
+    void shouldResolveFastPathOnlyWhenVisitedAuthorizersAreNonBlocking() {
+        ChainedAclAuthorizer fastChain = new ChainedAclAuthorizer(List.of(new AllowAllAclAuthorizer()), false);
+        assertEquals(
+            AclDecision.ALLOW,
+            fastChain.tryAuthorizeFast(new AclRequest("client-1", "user", "sensor/temp", AclAction.PUBLISH))
+        );
+
+        ChainedAclAuthorizer blockingChain = new ChainedAclAuthorizer(
+            List.of(new CountingAclAuthorizer(AclDecision.ALLOW)),
+            false
+        );
+        assertNull(blockingChain.tryAuthorizeFast(new AclRequest("client-1", "user", "sensor/temp", AclAction.PUBLISH)));
     }
 
     private static class CountingAclAuthorizer implements AclAuthorizer {

@@ -144,7 +144,7 @@ public class HttpAuthProvider implements AuthProvider {
         if ("PUT".equals(method)) {
             return builder.put(requestBody).build();
         }
-        LOG.info("[AUTH-HTTP] request method={}" + method);
+        LOG.fine(() -> "[AUTH-HTTP] request method=" + method);
         return builder.post(requestBody).build();
     }
 

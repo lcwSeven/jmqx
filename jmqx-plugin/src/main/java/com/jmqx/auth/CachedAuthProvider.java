@@ -1,141 +1,115 @@
 package com.jmqx.auth;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.jmqx.protocol.AuthResult;
 
-import java.util.Objects;
+import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
+ * 基于 Caffeine 有界 W-TinyLFU 缓存的认证包装器（防止海量客户端导致内存无界增长）。
+ *
  * @author liucaiwen
  * @date 2026/4/4
  */
 public class CachedAuthProvider implements AuthProvider {
+    public static final long DEFAULT_MAX_SIZE = 200_000L;
+
     private final AuthProvider delegate;
     private final long ttlMillis;
-    private final ConcurrentMap<CacheKey, CacheValue> cache = new ConcurrentHashMap<>();
-    private final AtomicInteger accessCounter = new AtomicInteger();
+    private final Cache<String, AuthResult> cache;
 
     public CachedAuthProvider(AuthProvider delegate, int ttlMillis) {
+        this(delegate, ttlMillis, DEFAULT_MAX_SIZE);
+    }
+
+    public CachedAuthProvider(AuthProvider delegate, int ttlMillis, long maxSize) {
         this.delegate = delegate;
         this.ttlMillis = Math.max(ttlMillis, 0);
+        long effectiveMaxSize = Math.max(1L, maxSize);
+        this.cache = this.ttlMillis > 0
+                ? Caffeine.newBuilder()
+                        .maximumSize(effectiveMaxSize)
+                        .expireAfterWrite(Duration.ofMillis(this.ttlMillis))
+                        .build()
+                : null;
     }
 
     @Override
     public AuthResult authenticateResult(AuthRequest request) {
-        if (ttlMillis <= 0) {
+        if (cache == null) {
             return delegate.authenticateResult(request);
         }
-        long now = System.currentTimeMillis();
-        CacheKey key = new CacheKey(request);
-        CacheValue cached = cache.get(key);
-        if (isValid(cached, now)) {
-            return cached.result;
+        String key = normalizeKey(request.getClientId());
+        AuthResult cached = cache.getIfPresent(key);
+        if (cached != null) {
+            return cached;
         }
-
         AuthResult result = delegate.authenticateResult(request);
-        putCacheValue(key, result, now);
+        if (result != null) {
+            cache.put(key, result);
+        }
         return result;
     }
 
     @Override
+    public AuthResult tryAuthenticateFast(AuthRequest request) {
+        if (cache == null) {
+            return delegate.tryAuthenticateFast(request);
+        }
+        String key = normalizeKey(request.getClientId());
+        AuthResult cached = cache.getIfPresent(key);
+        if (cached != null) {
+            return cached;
+        }
+        AuthResult fastResult = delegate.tryAuthenticateFast(request);
+        if (fastResult != null) {
+            cache.put(key, fastResult);
+        }
+        return fastResult;
+    }
+
+    @Override
     public CompletableFuture<AuthResult> authenticateAsync(AuthRequest request) {
-        if (ttlMillis <= 0) {
+        if (cache == null) {
             return delegate.authenticateAsync(request);
         }
-        long now = System.currentTimeMillis();
-        CacheKey key = new CacheKey(request);
-        CacheValue cached = cache.get(key);
-        if (isValid(cached, now)) {
-            return CompletableFuture.completedFuture(cached.result);
+        String key = normalizeKey(request.getClientId());
+        AuthResult cached = cache.getIfPresent(key);
+        if (cached != null) {
+            return CompletableFuture.completedFuture(cached);
         }
         return delegate.authenticateAsync(request).thenApply(result -> {
-            putCacheValue(key, result, System.currentTimeMillis());
+            if (result != null) {
+                cache.put(key, result);
+            }
             return result;
         });
     }
 
-    private boolean isValid(CacheValue value, long now) {
-        return value != null && value.expireAt >= now;
-    }
-
-    private void putCacheValue(CacheKey key, AuthResult result, long now) {
-        cache.put(key, new CacheValue(result, now + ttlMillis));
-        if ((accessCounter.incrementAndGet() & 0xFF) == 0) {
-            cleanup(now);
-        }
-    }
-
-    private void cleanup(long now) {
-        cache.entrySet().removeIf(entry -> entry.getValue().expireAt < now);
+    public long estimatedCacheSize() {
+        return cache == null ? 0L : cache.estimatedSize();
     }
 
     @Override
     public void evictCache(String clientId, String username) {
-        String normalizedClientId = CacheKey.normalize(clientId);
-        if (normalizedClientId.isEmpty()) {
-            return;
+        String key = normalizeKey(clientId);
+        if (cache != null && !key.isEmpty()) {
+            cache.invalidate(key);
         }
-        cache.remove(new CacheKey(normalizedClientId));
         delegate.evictCache(clientId, username);
     }
 
     @Override
     public void close() {
-        cache.clear();
+        if (cache != null) {
+            cache.invalidateAll();
+        }
         delegate.close();
     }
 
-    /**
-     * @author liucaiwen
-     * @date 2026/4/4
-     */
-    private static class CacheKey {
-        private final String clientId;
-
-        private CacheKey(AuthRequest request) {
-            this(normalize(request.getClientId()));
-        }
-
-        private CacheKey(String clientId) {
-            this.clientId = normalize(clientId);
-        }
-
-        private static String normalize(String v) {
-            return v == null ? "" : v;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) {
-                return true;
-            }
-            if (!(o instanceof CacheKey)) {
-                return false;
-            }
-            CacheKey cacheKey = (CacheKey) o;
-            return Objects.equals(clientId, cacheKey.clientId);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(clientId);
-        }
-    }
-
-    /**
-     * @author liucaiwen
-     * @date 2026/4/4
-     */
-    private static class CacheValue {
-        private final AuthResult result;
-        private final long expireAt;
-
-        private CacheValue(AuthResult result, long expireAt) {
-            this.result = result;
-            this.expireAt = expireAt;
-        }
+    private static String normalizeKey(String value) {
+        return value == null ? "" : value;
     }
 }

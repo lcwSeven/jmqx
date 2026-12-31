@@ -36,6 +36,29 @@ public class ChainedAuthProvider implements AuthProvider {
     }
 
     @Override
+    public AuthResult tryAuthenticateFast(AuthRequest request) {
+        if (chain.isEmpty()) {
+            return AuthResult.deny();
+        }
+        for (AuthProvider provider : chain) {
+            if (provider == null) {
+                continue;
+            }
+            AuthResult result = provider.tryAuthenticateFast(request);
+            if (result == null) {
+                return null;
+            }
+            if (result.decision() == AuthDecision.ALLOW) {
+                return result;
+            }
+            if (result.decision() == AuthDecision.DENY) {
+                return AuthResult.deny();
+            }
+        }
+        return AuthResult.deny();
+    }
+
+    @Override
     public CompletableFuture<AuthResult> authenticateAsync(AuthRequest request) {
         CompletableFuture<AuthResult> future = new CompletableFuture<>();
         authenticateAsync(request, 0, future);

@@ -29,6 +29,11 @@ public class ReloadableAuthProvider implements AuthProvider {
     }
 
     @Override
+    public AuthResult tryAuthenticateFast(AuthRequest request) {
+        return delegate.tryAuthenticateFast(request);
+    }
+
+    @Override
     public CompletableFuture<AuthResult> authenticateAsync(AuthRequest request) {
         return delegate.authenticateAsync(request);
     }

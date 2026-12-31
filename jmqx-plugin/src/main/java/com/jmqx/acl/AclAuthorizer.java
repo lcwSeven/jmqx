@@ -9,6 +9,14 @@ import java.util.concurrent.CompletableFuture;
 public interface AclAuthorizer {
     AclDecision authorize(AclRequest request);
 
+    /**
+     * Non-blocking fast-path authorization suitable for running directly on the I/O thread.
+     * Returns {@code null} when authorization may perform I/O and must be offloaded.
+     */
+    default AclDecision tryAuthorizeFast(AclRequest request) {
+        return null;
+    }
+
     default CompletableFuture<AclDecision> authorizeAsync(AclRequest request) {
         return CompletableFuture.completedFuture(authorize(request));
     }

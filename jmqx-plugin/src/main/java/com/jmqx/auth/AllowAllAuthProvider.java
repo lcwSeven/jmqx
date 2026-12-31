@@ -15,6 +15,11 @@ public class AllowAllAuthProvider implements AuthProvider {
     }
 
     @Override
+    public AuthResult tryAuthenticateFast(AuthRequest request) {
+        return AuthResult.allow();
+    }
+
+    @Override
     public CompletableFuture<AuthResult> authenticateAsync(AuthRequest request) {
         return CompletableFuture.completedFuture(AuthResult.allow());
     }

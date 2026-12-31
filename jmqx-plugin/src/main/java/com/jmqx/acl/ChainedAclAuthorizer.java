@@ -29,6 +29,23 @@ public class ChainedAclAuthorizer implements AclAuthorizer {
     }
 
     @Override
+    public AclDecision tryAuthorizeFast(AclRequest request) {
+        for (AclAuthorizer authorizer : chain) {
+            if (authorizer == null) {
+                continue;
+            }
+            AclDecision decision = authorizer.tryAuthorizeFast(request);
+            if (decision == null) {
+                return null;
+            }
+            if (decision == AclDecision.ALLOW || decision == AclDecision.DENY) {
+                return decision;
+            }
+        }
+        return defaultAllow ? AclDecision.ALLOW : AclDecision.DENY;
+    }
+
+    @Override
     public CompletableFuture<AclDecision> authorizeAsync(AclRequest request) {
         CompletableFuture<AclDecision> future = new CompletableFuture<>();
         authorizeAsync(request, 0, future);
