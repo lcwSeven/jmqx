@@ -3,6 +3,7 @@ package com.jmqx.store.rocksdb;
 import com.jmqx.store.qos.Qos1InflightMessage;
 import com.jmqx.store.qos.Qos1InflightStore;
 
+import org.rocksdb.ColumnFamilyHandle;
 import org.rocksdb.Options;
 import org.rocksdb.RocksDB;
 import org.rocksdb.RocksDBException;
@@ -32,11 +33,29 @@ public class RocksDbQos1InflightStore implements Qos1InflightStore {
 
     private static final Logger LOG = Logger.getLogger(RocksDbQos1InflightStore.class.getName());
 
+    private final UnifiedRocksDbEngine unifiedEngine;
+    private final ColumnFamilyHandle columnFamily;
+    private final boolean ownsDb;
     private final Options options;
     private final WriteOptions writeOptions;
     private final RocksDB db;
 
+    public RocksDbQos1InflightStore(UnifiedRocksDbEngine engine) {
+        if (engine == null) {
+            throw new IllegalArgumentException("unifiedEngine must not be null");
+        }
+        this.unifiedEngine = engine;
+        this.columnFamily = engine.cfQos1();
+        this.ownsDb = false;
+        this.options = null;
+        this.writeOptions = null;
+        this.db = null;
+    }
+
     public RocksDbQos1InflightStore(String dbPath) {
+        this.unifiedEngine = null;
+        this.columnFamily = null;
+        this.ownsDb = true;
         String path = normalizePath(dbPath);
         ensureParentDirectory(path);
         try {
@@ -54,7 +73,13 @@ public class RocksDbQos1InflightStore implements Qos1InflightStore {
             return;
         }
         try {
-            db.put(buildKey(clientId, message.packetId()), encode(message));
+            byte[] key = buildKey(clientId, message.packetId());
+            byte[] value = encode(message);
+            if (ownsDb) {
+                db.put(key, value);
+            } else {
+                unifiedEngine.put(columnFamily, key, value);
+            }
         } catch (RocksDBException exception) {
             LOG.log(Level.WARNING, "[QOS1][STORE] save failed clientId=" + clientId
                 + ", packetId=" + message.packetId() + ", error=" + exception.getMessage(), exception);
@@ -67,7 +92,12 @@ public class RocksDbQos1InflightStore implements Qos1InflightStore {
             return;
         }
         try {
-            db.delete(buildKey(clientId, packetId));
+            byte[] key = buildKey(clientId, packetId);
+            if (ownsDb) {
+                db.delete(key);
+            } else {
+                unifiedEngine.delete(columnFamily, key);
+            }
         } catch (RocksDBException exception) {
             LOG.log(Level.WARNING, "[QOS1][STORE] remove failed clientId=" + clientId
                 + ", packetId=" + packetId + ", error=" + exception.getMessage(), exception);
@@ -81,7 +111,7 @@ public class RocksDbQos1InflightStore implements Qos1InflightStore {
         }
         byte[] prefix = clientPrefix(clientId);
         List<byte[]> keys = new ArrayList<>();
-        try (RocksIterator iterator = db.newIterator()) {
+        try (RocksIterator iterator = newIterator()) {
             for (iterator.seek(prefix); iterator.isValid(); iterator.next()) {
                 byte[] key = iterator.key();
                 if (!startsWith(key, prefix)) {
@@ -95,9 +125,17 @@ public class RocksDbQos1InflightStore implements Qos1InflightStore {
         }
         try (WriteBatch batch = new WriteBatch()) {
             for (byte[] key : keys) {
-                batch.delete(key);
+                if (ownsDb) {
+                    batch.delete(key);
+                } else {
+                    batch.delete(columnFamily, key);
+                }
             }
-            db.write(writeOptions, batch);
+            if (ownsDb) {
+                db.write(writeOptions, batch);
+            } else {
+                unifiedEngine.write(batch);
+            }
         } catch (RocksDBException exception) {
             LOG.log(Level.WARNING, "[QOS1][STORE] remove client batch failed clientId=" + clientId, exception);
         }
@@ -110,7 +148,7 @@ public class RocksDbQos1InflightStore implements Qos1InflightStore {
             return result;
         }
         byte[] prefix = clientPrefix(clientId);
-        try (RocksIterator iterator = db.newIterator()) {
+        try (RocksIterator iterator = newIterator()) {
             for (iterator.seek(prefix); iterator.isValid(); iterator.next()) {
                 byte[] key = iterator.key();
                 if (!startsWith(key, prefix)) {
@@ -127,10 +165,23 @@ public class RocksDbQos1InflightStore implements Qos1InflightStore {
 
     @Override
     public int maxPacketId(String clientId) {
+        if (clientId == null || clientId.isBlank()) {
+            return 0;
+        }
+        byte[] prefix = clientPrefix(clientId);
         int max = 0;
-        for (Qos1InflightMessage message : listByClient(clientId)) {
-            if (message.packetId() > max) {
-                max = message.packetId();
+        try (RocksIterator iterator = newIterator()) {
+            for (iterator.seek(prefix); iterator.isValid(); iterator.next()) {
+                byte[] key = iterator.key();
+                if (!startsWith(key, prefix)) {
+                    break;
+                }
+                if (key.length >= prefix.length + 4) {
+                    int packetId = ByteBuffer.wrap(key, prefix.length, 4).getInt();
+                    if (packetId > max) {
+                        max = packetId;
+                    }
+                }
             }
         }
         return max;
@@ -138,9 +189,15 @@ public class RocksDbQos1InflightStore implements Qos1InflightStore {
 
     @Override
     public void close() {
-        db.close();
-        writeOptions.close();
-        options.close();
+        if (ownsDb) {
+            db.close();
+            writeOptions.close();
+            options.close();
+        }
+    }
+
+    private RocksIterator newIterator() {
+        return ownsDb ? db.newIterator() : unifiedEngine.newIterator(columnFamily);
     }
 
     private static byte[] buildKey(String clientId, int packetId) {

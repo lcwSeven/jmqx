@@ -4,29 +4,29 @@ import com.jmqx.session.ClientSession;
 import com.jmqx.session.SessionRegistry;
 import io.netty.channel.Channel;
 
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 
 /**
- * 共享订阅管理器。
+ * 共享订阅管理器（无锁读路径）。
  *
- * 功能：
+ * <p>功能：
  * 1. 限制每个共享组的最大订阅成员数
- * 2. 轮询负载均衡并跳过 inactive session
- * 3. 识别慢消费者并从共享组中剔除
+ * 2. 基于不可变快照数组实现零锁轮询负载均衡，跳过 inactive session
+ * 3. 识别慢消费者并从共享组中剔除</p>
  *
  * @author liucaiwen
  * @date 2026/4/7
  */
 public class SharedSubscriptionManager {
     private static final Logger LOG = Logger.getLogger(SharedSubscriptionManager.class.getName());
+    private static final String[] EMPTY_MEMBERS = new String[0];
 
     private volatile int maxSubscribersPerGroup;
     private volatile int slowConsumerStrikeThreshold;
@@ -61,17 +61,28 @@ public class SharedSubscriptionManager {
             return true;
         }
 
-        SharedGroupState state = groupStates.computeIfAbsent(group, ignored -> new SharedGroupState());
-        synchronized (state) {
-            if (state.members.contains(clientId)) {
-                return true;
+        while (true) {
+            SharedGroupState state = groupStates.computeIfAbsent(group, ignored -> new SharedGroupState());
+            synchronized (state) {
+                if (state.removed) {
+                    continue;
+                }
+                String[] current = state.members;
+                for (String member : current) {
+                    if (clientId.equals(member)) {
+                        return true;
+                    }
+                }
+                if (current.length >= maxSubscribersPerGroup) {
+                    LOG.warning("[SHARED] group is full, reject subscribe group=" + group
+                        + ", clientId=" + clientId + ", limit=" + maxSubscribersPerGroup);
+                    return false;
+                }
+                String[] next = Arrays.copyOf(current, current.length + 1);
+                next[current.length] = clientId;
+                state.members = next;
+                break;
             }
-            if (state.members.size() >= maxSubscribersPerGroup) {
-                LOG.warning("[SHARED] group is full, reject subscribe group=" + group
-                    + ", clientId=" + clientId + ", limit=" + maxSubscribersPerGroup);
-                return false;
-            }
-            state.members.add(clientId);
         }
 
         groupsByClient.computeIfAbsent(clientId, ignored -> ConcurrentHashMap.newKeySet()).add(group);
@@ -83,13 +94,22 @@ public class SharedSubscriptionManager {
             return;
         }
         SharedGroupState state = groupStates.get(group);
-        if (state == null) {
-            return;
-        }
-        synchronized (state) {
-            state.members.remove(clientId);
-            if (state.members.isEmpty()) {
-                groupStates.remove(group, state);
+        if (state != null) {
+            synchronized (state) {
+                String[] current = state.members;
+                int index = indexOf(current, clientId);
+                if (index >= 0) {
+                    if (current.length == 1) {
+                        state.members = EMPTY_MEMBERS;
+                        state.removed = true;
+                        groupStates.remove(group, state);
+                    } else {
+                        String[] next = new String[current.length - 1];
+                        System.arraycopy(current, 0, next, 0, index);
+                        System.arraycopy(current, index + 1, next, index, current.length - index - 1);
+                        state.members = next;
+                    }
+                }
             }
         }
         Set<String> groups = groupsByClient.get(clientId);
@@ -115,7 +135,7 @@ public class SharedSubscriptionManager {
     }
 
     /**
-     * 选择共享组内一个可用订阅者。
+     * 选择共享组内一个可用订阅者（完全无锁、零拷贝快照）。
      * 会跳过 inactive session，并对慢消费者做剔除。
      */
     public String selectSubscriber(String group, Set<String> candidates, SessionRegistry sessionRegistry) {
@@ -128,18 +148,15 @@ public class SharedSubscriptionManager {
             return null;
         }
 
-        List<String> snapshot;
-        int start;
-        synchronized (state) {
-            if (state.members.isEmpty()) {
-                return null;
-            }
-            snapshot = new ArrayList<>(state.members);
-            start = Math.floorMod(state.nextIndex.getAndIncrement(), snapshot.size());
+        String[] snapshot = state.members;
+        int len = snapshot.length;
+        if (len == 0) {
+            return null;
         }
+        int start = Math.floorMod(state.nextIndex.getAndIncrement(), len);
 
-        for (int i = 0; i < snapshot.size(); i++) {
-            String clientId = snapshot.get((start + i) % snapshot.size());
+        for (int i = 0; i < len; i++) {
+            String clientId = snapshot[(start + i) % len];
             if (!candidates.contains(clientId)) {
                 continue;
             }
@@ -177,11 +194,22 @@ public class SharedSubscriptionManager {
         if (state == null) {
             return Collections.emptyList();
         }
-        return List.copyOf(state.members);
+        String[] snapshot = state.members;
+        return snapshot.length == 0 ? Collections.emptyList() : List.of(snapshot);
+    }
+
+    private static int indexOf(String[] array, String target) {
+        for (int i = 0; i < array.length; i++) {
+            if (target.equals(array[i])) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static final class SharedGroupState {
-        private final CopyOnWriteArrayList<String> members = new CopyOnWriteArrayList<>();
+        private volatile String[] members = EMPTY_MEMBERS;
+        private boolean removed;
         private final AtomicInteger nextIndex = new AtomicInteger(0);
     }
 }

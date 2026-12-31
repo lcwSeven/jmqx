@@ -2,6 +2,7 @@ package com.jmqx.store.rocksdb;
 
 import com.jmqx.broker.core.WillMessage;
 import com.jmqx.store.will.WillMessageStore;
+import org.rocksdb.ColumnFamilyHandle;
 import org.rocksdb.Options;
 import org.rocksdb.RocksDB;
 import org.rocksdb.RocksDBException;
@@ -16,6 +17,7 @@ import java.util.logging.Logger;
 
 /**
  * 基于 RocksDB 的遗嘱消息持久化存储。
+ * 支持共享 UnifiedRocksDbEngine（cf_will 列族）或独立 RocksDB 实例，兼容 v1/v2 记录格式（含 MQTT 5.0 willDelay/messageExpiry）。
  *
  * @author liucaiwen
  * @date 2026/4/13
@@ -26,11 +28,30 @@ public class RocksDbWillMessageStore implements WillMessageStore {
     }
 
     private static final Logger LOG = Logger.getLogger(RocksDbWillMessageStore.class.getName());
+    private static final byte RECORD_V1 = 1;
+    private static final byte RECORD_V2 = 2;
 
+    private final UnifiedRocksDbEngine unifiedEngine;
+    private final ColumnFamilyHandle columnFamily;
+    private final boolean ownsDb;
     private final Options options;
     private final RocksDB db;
 
+    public RocksDbWillMessageStore(UnifiedRocksDbEngine engine) {
+        if (engine == null) {
+            throw new IllegalArgumentException("unifiedEngine must not be null");
+        }
+        this.unifiedEngine = engine;
+        this.columnFamily = engine.cfWill();
+        this.ownsDb = false;
+        this.options = null;
+        this.db = null;
+    }
+
     public RocksDbWillMessageStore(String dbPath) {
+        this.unifiedEngine = null;
+        this.columnFamily = null;
+        this.ownsDb = true;
         String path = normalizePath(dbPath);
         ensureParentDirectory(path);
         try {
@@ -47,7 +68,13 @@ public class RocksDbWillMessageStore implements WillMessageStore {
             return;
         }
         try {
-            db.put(key(clientId), encode(willMessage));
+            byte[] k = key(clientId);
+            byte[] v = encode(willMessage);
+            if (ownsDb) {
+                db.put(k, v);
+            } else {
+                unifiedEngine.put(columnFamily, k, v);
+            }
         } catch (RocksDBException exception) {
             LOG.log(Level.WARNING, "[WILL][STORE] save failed clientId=" + clientId
                 + ", error=" + exception.getMessage(), exception);
@@ -60,7 +87,7 @@ public class RocksDbWillMessageStore implements WillMessageStore {
             return Optional.empty();
         }
         try {
-            byte[] raw = db.get(key(clientId));
+            byte[] raw = ownsDb ? db.get(key(clientId)) : unifiedEngine.get(columnFamily, key(clientId));
             return Optional.ofNullable(decode(raw));
         } catch (RocksDBException exception) {
             LOG.log(Level.WARNING, "[WILL][STORE] get failed clientId=" + clientId
@@ -75,7 +102,11 @@ public class RocksDbWillMessageStore implements WillMessageStore {
             return;
         }
         try {
-            db.delete(key(clientId));
+            if (ownsDb) {
+                db.delete(key(clientId));
+            } else {
+                unifiedEngine.delete(columnFamily, key(clientId));
+            }
         } catch (RocksDBException exception) {
             LOG.log(Level.WARNING, "[WILL][STORE] remove failed clientId=" + clientId
                 + ", error=" + exception.getMessage(), exception);
@@ -84,8 +115,10 @@ public class RocksDbWillMessageStore implements WillMessageStore {
 
     @Override
     public void close() {
-        db.close();
-        options.close();
+        if (ownsDb) {
+            db.close();
+            options.close();
+        }
     }
 
     private static byte[] key(String clientId) {
@@ -95,10 +128,12 @@ public class RocksDbWillMessageStore implements WillMessageStore {
     private static byte[] encode(WillMessage willMessage) {
         byte[] topicBytes = willMessage.topic().getBytes(StandardCharsets.UTF_8);
         byte[] payloadBytes = willMessage.payload() == null ? new byte[0] : willMessage.payload();
-        ByteBuffer buffer = ByteBuffer.allocate(1 + 1 + 1 + 4 + topicBytes.length + 4 + payloadBytes.length);
-        buffer.put((byte) 1);
+        ByteBuffer buffer = ByteBuffer.allocate(1 + 1 + 1 + 8 + 8 + 4 + topicBytes.length + 4 + payloadBytes.length);
+        buffer.put(RECORD_V2);
         buffer.put((byte) willMessage.qos());
         buffer.put((byte) (willMessage.retain() ? 1 : 0));
+        buffer.putLong(Math.max(0L, willMessage.willDelayIntervalSeconds()));
+        buffer.putLong(Math.max(0L, willMessage.messageExpiryIntervalSeconds()));
         buffer.putInt(topicBytes.length);
         buffer.put(topicBytes);
         buffer.putInt(payloadBytes.length);
@@ -113,11 +148,13 @@ public class RocksDbWillMessageStore implements WillMessageStore {
         try {
             ByteBuffer buffer = ByteBuffer.wrap(raw);
             byte version = buffer.get();
-            if (version != 1) {
+            if (version != RECORD_V1 && version != RECORD_V2) {
                 return null;
             }
             int qos = Byte.toUnsignedInt(buffer.get());
             boolean retain = buffer.get() == 1;
+            long willDelay = version == RECORD_V2 ? buffer.getLong() : 0L;
+            long messageExpiry = version == RECORD_V2 ? buffer.getLong() : 0L;
             int topicLength = buffer.getInt();
             if (topicLength < 0 || topicLength > buffer.remaining()) {
                 return null;
@@ -134,7 +171,9 @@ public class RocksDbWillMessageStore implements WillMessageStore {
                 new String(topicBytes, StandardCharsets.UTF_8),
                 payloadBytes,
                 qos,
-                retain
+                retain,
+                willDelay,
+                messageExpiry
             );
         } catch (Exception ignored) {
             return null;

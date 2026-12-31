@@ -4,27 +4,40 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Generic trie node for topic trie implementations.
+ * Generic trie node with lazy-allocated literal child map to minimize heap footprint.
  *
  * @author liucaiwen
  * @date 2026/4/9
  */
 public class GenericTopicTrieNode<V> {
-    private final Map<String, GenericTopicTrieNode<V>> literalChildren = new HashMap<>();
+    private Map<String, GenericTopicTrieNode<V>> literalChildren;
     private GenericTopicTrieNode<V> wildcardChild;
     private V terminalValue;
     private V hashValue;
 
     public GenericTopicTrieNode<V> getOrCreateLiteralChild(String level) {
+        if (literalChildren == null) {
+            literalChildren = new HashMap<>(4);
+        }
         return literalChildren.computeIfAbsent(level, ignored -> new GenericTopicTrieNode<>());
     }
 
     public GenericTopicTrieNode<V> getLiteralChild(String level) {
-        return literalChildren.get(level);
+        return literalChildren == null ? null : literalChildren.get(level);
+    }
+
+    public boolean hasLiteralChildren() {
+        return literalChildren != null && !literalChildren.isEmpty();
     }
 
     public void removeLiteralChild(String level, GenericTopicTrieNode<V> expected) {
+        if (literalChildren == null) {
+            return;
+        }
         literalChildren.remove(level, expected);
+        if (literalChildren.isEmpty()) {
+            literalChildren = null;
+        }
     }
 
     public GenericTopicTrieNode<V> getOrCreateWildcardChild() {
@@ -61,11 +74,14 @@ public class GenericTopicTrieNode<V> {
     }
 
     public boolean isEmpty() {
-        return literalChildren.isEmpty() && wildcardChild == null && terminalValue == null && hashValue == null;
+        return (literalChildren == null || literalChildren.isEmpty())
+            && wildcardChild == null
+            && terminalValue == null
+            && hashValue == null;
     }
 
     public void clear() {
-        literalChildren.clear();
+        literalChildren = null;
         wildcardChild = null;
         terminalValue = null;
         hashValue = null;

@@ -1,0 +1,190 @@
+package com.jmqx.store.retained;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.locks.StampedLock;
+
+/**
+ * 轻量级内存 Retained Topic 前缀索引树。
+ * 仅索引 topic 字符串（不缓存 payload），使通配符订阅查询从 RocksDB 全表扫描降级为 Trie 定向匹配。
+ */
+public final class RetainedTopicIndex {
+    private static final int MAX_LEVEL_SEGMENTS = 128;
+
+    private final StampedLock lock = new StampedLock();
+    private final Node root = new Node();
+
+    public void add(String topic) {
+        if (topic == null || topic.isBlank()) {
+            return;
+        }
+        long stamp = lock.writeLock();
+        try {
+            Node current = root;
+            int start = 0;
+            int len = topic.length();
+            while (true) {
+                int slash = topic.indexOf('/', start);
+                String segment = slash < 0 ? topic.substring(start) : topic.substring(start, slash);
+                current = current.getOrCreateChild(segment);
+                if (slash < 0) {
+                    current.fullTopic = topic;
+                    return;
+                }
+                start = slash + 1;
+                if (start > len) {
+                    current.fullTopic = topic;
+                    return;
+                }
+            }
+        } finally {
+            lock.unlockWrite(stamp);
+        }
+    }
+
+    public void remove(String topic) {
+        if (topic == null || topic.isBlank()) {
+            return;
+        }
+        long stamp = lock.writeLock();
+        try {
+            removeRecursive(root, topic, 0);
+        } finally {
+            lock.unlockWrite(stamp);
+        }
+    }
+
+    public void clear() {
+        long stamp = lock.writeLock();
+        try {
+            root.children = null;
+            root.fullTopic = null;
+        } finally {
+            lock.unlockWrite(stamp);
+        }
+    }
+
+    public List<String> findMatchingTopics(String topicFilter) {
+        if (topicFilter == null || topicFilter.isBlank()) {
+            return List.of();
+        }
+        String[] filterSegments = splitSegments(topicFilter);
+        List<String> result = new ArrayList<>();
+        long stamp = lock.readLock();
+        try {
+            collectMatching(root, filterSegments, 0, result);
+        } finally {
+            lock.unlockRead(stamp);
+        }
+        return result;
+    }
+
+    private boolean removeRecursive(Node node, String topic, int start) {
+        int slash = topic.indexOf('/', start);
+        String segment = slash < 0 ? topic.substring(start) : topic.substring(start, slash);
+        if (node.children == null) {
+            return false;
+        }
+        Node child = node.children.get(segment);
+        if (child == null) {
+            return false;
+        }
+        if (slash < 0) {
+            child.fullTopic = null;
+        } else {
+            removeRecursive(child, topic, slash + 1);
+        }
+        if (child.isEmpty()) {
+            node.children.remove(segment);
+            if (node.children.isEmpty()) {
+                node.children = null;
+            }
+        }
+        return true;
+    }
+
+    private void collectMatching(Node node, String[] filterSegments, int index, List<String> out) {
+        if (node == null) {
+            return;
+        }
+        if (index >= filterSegments.length) {
+            if (node.fullTopic != null) {
+                out.add(node.fullTopic);
+            }
+            return;
+        }
+        String seg = filterSegments[index];
+        if ("#".equals(seg)) {
+            collectAll(node, out);
+            return;
+        }
+        if (node.children == null) {
+            return;
+        }
+        if ("+".equals(seg)) {
+            boolean nextIsHash = index + 1 < filterSegments.length && "#".equals(filterSegments[index + 1]);
+            for (Node child : node.children.values()) {
+                if (nextIsHash) {
+                    collectAll(child, out);
+                } else {
+                    collectMatching(child, filterSegments, index + 1, out);
+                }
+            }
+            return;
+        }
+        Node exact = node.children.get(seg);
+        if (exact != null) {
+            if (index + 1 < filterSegments.length && "#".equals(filterSegments[index + 1])) {
+                // MQTT 规则：sensor/# 同样匹配 sensor
+                collectAll(exact, out);
+            } else {
+                collectMatching(exact, filterSegments, index + 1, out);
+            }
+        }
+    }
+
+    private void collectAll(Node node, List<String> out) {
+        if (node.fullTopic != null) {
+            out.add(node.fullTopic);
+        }
+        if (node.children == null) {
+            return;
+        }
+        for (Node child : node.children.values()) {
+            collectAll(child, out);
+        }
+    }
+
+    private static String[] splitSegments(String topic) {
+        List<String> segments = new ArrayList<>(8);
+        int start = 0;
+        while (segments.size() < MAX_LEVEL_SEGMENTS) {
+            int slash = topic.indexOf('/', start);
+            if (slash < 0) {
+                segments.add(topic.substring(start));
+                break;
+            }
+            segments.add(topic.substring(start, slash));
+            start = slash + 1;
+        }
+        return segments.toArray(new String[0]);
+    }
+
+    private static final class Node {
+        private Map<String, Node> children;
+        private String fullTopic;
+
+        private Node getOrCreateChild(String segment) {
+            if (children == null) {
+                children = new HashMap<>(4);
+            }
+            return children.computeIfAbsent(segment, ignored -> new Node());
+        }
+
+        private boolean isEmpty() {
+            return fullTopic == null && (children == null || children.isEmpty());
+        }
+    }
+}

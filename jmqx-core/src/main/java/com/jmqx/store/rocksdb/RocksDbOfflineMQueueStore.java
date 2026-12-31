@@ -1,0 +1,226 @@
+package com.jmqx.store.rocksdb;
+
+import com.jmqx.session.QueuedPublish;
+import com.jmqx.store.mqueue.OfflineMQueueStore;
+import io.netty.handler.codec.mqtt.MqttProperties;
+import org.rocksdb.ColumnFamilyHandle;
+import org.rocksdb.RocksDBException;
+import org.rocksdb.RocksIterator;
+import org.rocksdb.WriteBatch;
+
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+/**
+ * 基于 {@link UnifiedRocksDbEngine} {@code cf_mqueue} 列族的持久化离线会话消息队列存储。
+ * Key 格式：{@code UTF-8(clientId) + 0x00 + 8-byte big-endian seq}，按客户端前缀有序扫描。
+ */
+public final class RocksDbOfflineMQueueStore implements OfflineMQueueStore {
+    private static final Logger LOG = Logger.getLogger(RocksDbOfflineMQueueStore.class.getName());
+    private static final byte RECORD_V1 = 1;
+    private static final byte KEY_SEPARATOR = 0;
+
+    private final UnifiedRocksDbEngine engine;
+    private final ColumnFamilyHandle columnFamily;
+    private final AtomicLong seqGenerator = new AtomicLong(Math.max(1L, System.currentTimeMillis() << 20));
+
+    public RocksDbOfflineMQueueStore(UnifiedRocksDbEngine engine) {
+        if (engine == null) {
+            throw new IllegalArgumentException("unifiedEngine must not be null");
+        }
+        this.engine = engine;
+        this.columnFamily = engine.cfMqueue();
+    }
+
+    @Override
+    public long append(String clientId, QueuedPublish publish) {
+        if (isBlank(clientId) || publish == null || isBlank(publish.topic())) {
+            return 0L;
+        }
+        long seq = seqGenerator.incrementAndGet();
+        try {
+            engine.put(columnFamily, buildKey(clientId, seq), encode(publish));
+            return seq;
+        } catch (RocksDBException exception) {
+            LOG.log(Level.WARNING, "[MQUEUE][STORE] append failed clientId=" + clientId
+                    + ", error=" + exception.getMessage(), exception);
+            return 0L;
+        }
+    }
+
+    @Override
+    public List<StoredQueuedPublish> loadAll(String clientId) {
+        if (isBlank(clientId)) {
+            return List.of();
+        }
+        byte[] prefix = buildPrefix(clientId);
+        long nowMs = System.currentTimeMillis();
+        List<StoredQueuedPublish> result = new ArrayList<>();
+        List<byte[]> expiredKeys = new ArrayList<>();
+        try (RocksIterator iterator = engine.newIterator(columnFamily)) {
+            for (iterator.seek(prefix); iterator.isValid(); iterator.next()) {
+                byte[] key = iterator.key();
+                if (!startsWith(key, prefix)) {
+                    break;
+                }
+                if (key.length != prefix.length + Long.BYTES) {
+                    expiredKeys.add(Arrays.copyOf(key, key.length));
+                    continue;
+                }
+                long seq = ByteBuffer.wrap(key, prefix.length, Long.BYTES).getLong();
+                QueuedPublish publish = decode(iterator.value());
+                if (publish == null || publish.isExpired(nowMs)) {
+                    expiredKeys.add(Arrays.copyOf(key, key.length));
+                    continue;
+                }
+                result.add(new StoredQueuedPublish(seq, publish.withStorageSeq(seq)));
+            }
+        }
+        if (!expiredKeys.isEmpty()) {
+            try (WriteBatch batch = new WriteBatch()) {
+                for (byte[] key : expiredKeys) {
+                    batch.delete(columnFamily, key);
+                }
+                engine.write(batch);
+            } catch (RocksDBException exception) {
+                LOG.log(Level.WARNING, "[MQUEUE][STORE] cleanup expired failed clientId=" + clientId
+                        + ", error=" + exception.getMessage(), exception);
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public void delete(String clientId, long seq) {
+        if (isBlank(clientId) || seq <= 0L) {
+            return;
+        }
+        try {
+            engine.delete(columnFamily, buildKey(clientId, seq));
+        } catch (RocksDBException exception) {
+            LOG.log(Level.WARNING, "[MQUEUE][STORE] delete failed clientId=" + clientId
+                    + ", seq=" + seq + ", error=" + exception.getMessage(), exception);
+        }
+    }
+
+    @Override
+    public void removeClient(String clientId) {
+        if (isBlank(clientId)) {
+            return;
+        }
+        byte[] prefix = buildPrefix(clientId);
+        List<byte[]> keysToDelete = new ArrayList<>();
+        try (RocksIterator iterator = engine.newIterator(columnFamily)) {
+            for (iterator.seek(prefix); iterator.isValid(); iterator.next()) {
+                byte[] key = iterator.key();
+                if (!startsWith(key, prefix)) {
+                    break;
+                }
+                keysToDelete.add(Arrays.copyOf(key, key.length));
+            }
+        }
+        if (keysToDelete.isEmpty()) {
+            return;
+        }
+        try (WriteBatch batch = new WriteBatch()) {
+            for (byte[] key : keysToDelete) {
+                batch.delete(columnFamily, key);
+            }
+            engine.write(batch);
+        } catch (RocksDBException exception) {
+            LOG.log(Level.WARNING, "[MQUEUE][STORE] removeClient failed clientId=" + clientId
+                    + ", error=" + exception.getMessage(), exception);
+        }
+    }
+
+    private static byte[] buildPrefix(String clientId) {
+        byte[] clientBytes = clientId.getBytes(StandardCharsets.UTF_8);
+        byte[] prefix = new byte[clientBytes.length + 1];
+        System.arraycopy(clientBytes, 0, prefix, 0, clientBytes.length);
+        prefix[clientBytes.length] = KEY_SEPARATOR;
+        return prefix;
+    }
+
+    private static byte[] buildKey(String clientId, long seq) {
+        byte[] clientBytes = clientId.getBytes(StandardCharsets.UTF_8);
+        ByteBuffer buffer = ByteBuffer.allocate(clientBytes.length + 1 + Long.BYTES);
+        buffer.put(clientBytes);
+        buffer.put(KEY_SEPARATOR);
+        buffer.putLong(seq);
+        return buffer.array();
+    }
+
+    private static boolean startsWith(byte[] value, byte[] prefix) {
+        if (value.length < prefix.length) {
+            return false;
+        }
+        for (int i = 0; i < prefix.length; i++) {
+            if (value[i] != prefix[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static byte[] encode(QueuedPublish publish) {
+        byte[] topicBytes = publish.topic().getBytes(StandardCharsets.UTF_8);
+        byte[] payloadBytes = publish.payload() == null ? new byte[0] : publish.payload();
+        int totalSize = Byte.BYTES
+                + Integer.BYTES + topicBytes.length
+                + Integer.BYTES + payloadBytes.length
+                + Byte.BYTES
+                + Byte.BYTES
+                + Long.BYTES
+                + Integer.BYTES;
+        ByteBuffer buffer = ByteBuffer.allocate(totalSize);
+        buffer.put(RECORD_V1);
+        buffer.putInt(topicBytes.length);
+        buffer.put(topicBytes);
+        buffer.putInt(payloadBytes.length);
+        buffer.put(payloadBytes);
+        buffer.put((byte) publish.qos());
+        buffer.put((byte) (publish.retain() ? 1 : 0));
+        buffer.putLong(publish.expireAtMs());
+        buffer.putInt(publish.subscriptionId());
+        return buffer.array();
+    }
+
+    private static QueuedPublish decode(byte[] raw) {
+        if (raw == null || raw.length < 1 + Integer.BYTES) {
+            return null;
+        }
+        ByteBuffer buffer = ByteBuffer.wrap(raw);
+        byte version = buffer.get();
+        if (version != RECORD_V1) {
+            return null;
+        }
+        int topicLen = buffer.getInt();
+        if (topicLen < 0 || buffer.remaining() < topicLen + Integer.BYTES) {
+            return null;
+        }
+        byte[] topicBytes = new byte[topicLen];
+        buffer.get(topicBytes);
+        int payloadLen = buffer.getInt();
+        if (payloadLen < 0 || buffer.remaining() < payloadLen + Byte.BYTES + Byte.BYTES + Long.BYTES + Integer.BYTES) {
+            return null;
+        }
+        byte[] payloadBytes = new byte[payloadLen];
+        buffer.get(payloadBytes);
+        int qos = buffer.get();
+        boolean retain = buffer.get() != 0;
+        long expireAtMs = buffer.getLong();
+        int subscriptionId = buffer.getInt();
+        String topic = new String(topicBytes, StandardCharsets.UTF_8);
+        return new QueuedPublish(topic, payloadBytes, qos, retain, expireAtMs, MqttProperties.NO_PROPERTIES, subscriptionId, 0L);
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+}

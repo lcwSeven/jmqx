@@ -1,11 +1,12 @@
 package com.jmqx.store.rocksdb;
 
-import com.jmqx.common.TopicMatcher;
 import com.jmqx.store.retained.RetainedMessage;
 import com.jmqx.store.retained.RetainedMessageStore;
 import com.jmqx.store.retained.RetainedOverflowStrategy;
 import com.jmqx.store.retained.RetainedStoreMetrics;
 import com.jmqx.store.retained.RetainedStoreProperties;
+import com.jmqx.store.retained.RetainedTopicIndex;
+import org.rocksdb.ColumnFamilyHandle;
 import org.rocksdb.Options;
 import org.rocksdb.RocksDB;
 import org.rocksdb.RocksDBException;
@@ -26,7 +27,8 @@ import java.util.logging.Logger;
 
 /**
  * 基于 RocksDB 的 Retained 存储实现。
- * 数据全量落盘，内存仅维护受控热缓存，避免 retained 数据增长导致堆内存爆炸。
+ * 支持共享 UnifiedRocksDbEngine（cf_retained 列族）或独立 RocksDB 实例；
+ * 内存维护轻量级 topic 前缀索引树与受控热缓存，通配符查询无需全表扫描，并支持 MQTT 5.0 过期时间 (TTL)。
  *
  * @author liucaiwen
  * @date 2026/4/7
@@ -38,10 +40,16 @@ public class RocksDbRetainedMessageStore implements RetainedMessageStore {
 
     private static final Logger LOG = Logger.getLogger(RocksDbRetainedMessageStore.class.getName());
     private static final int ESTIMATED_RECORD_OVERHEAD = 96;
+    private static final byte RECORD_VERSION_V1 = 1;
+    private static final byte RECORD_VERSION_V2 = 2;
 
     private final RetainedStoreProperties properties;
+    private final UnifiedRocksDbEngine unifiedEngine;
+    private final ColumnFamilyHandle columnFamily;
+    private final boolean ownsDb;
     private final Options options;
     private final RocksDB db;
+    private final RetainedTopicIndex topicIndex = new RetainedTopicIndex();
 
     /**
      * RocksDB 之上的热缓存，access-order 用于 LRU。
@@ -55,15 +63,32 @@ public class RocksDbRetainedMessageStore implements RetainedMessageStore {
     private final AtomicLong persistedEntries = new AtomicLong(0);
     private final AtomicLong persistedBytes = new AtomicLong(0);
 
+    public RocksDbRetainedMessageStore(UnifiedRocksDbEngine engine, RetainedStoreProperties properties) {
+        if (engine == null) {
+            throw new IllegalArgumentException("unifiedEngine must not be null");
+        }
+        this.properties = properties == null ? new RetainedStoreProperties() : properties;
+        this.unifiedEngine = engine;
+        this.columnFamily = engine.cfRetained();
+        this.ownsDb = false;
+        this.options = null;
+        this.db = null;
+        initializeStatisticsAndIndex();
+        LOG.info(() -> "[RETAINED][ROCKSDB] attached unified cf=cf_retained, entries=" + persistedEntries.get());
+    }
+
     public RocksDbRetainedMessageStore(RetainedStoreProperties properties) {
         this.properties = properties == null ? new RetainedStoreProperties() : properties;
+        this.unifiedEngine = null;
+        this.columnFamily = null;
+        this.ownsDb = true;
         String dbPath = normalizeDbPath(this.properties.getRocksdbPath());
         ensureParentDirectory(dbPath);
         try {
             this.options = new Options().setCreateIfMissing(true);
             this.db = RocksDB.open(options, dbPath);
-            initializeStatistics();
-            LOG.info(() -> "[RETAINED][ROCKSDB] opened path=" + dbPath + ", entries=" + persistedEntries.get());
+            initializeStatisticsAndIndex();
+            LOG.info(() -> "[RETAINED][ROCKSDB] opened standalone path=" + dbPath + ", entries=" + persistedEntries.get());
         } catch (RocksDBException e) {
             throw new IllegalStateException("open rocksdb retained store failed: " + e.getMessage(), e);
         }
@@ -71,11 +96,9 @@ public class RocksDbRetainedMessageStore implements RetainedMessageStore {
 
     @Override
     public void saveOrRemove(RetainedMessage message) {
-        // 判断是否支持保留消息 如果不支持支持保留消息 则直接返回
         if (!properties.isRetainedEnabled()) {
             return;
         }
-        // 判断 topic 是否为空
         if (message == null || message.topic() == null || message.topic().isBlank()) {
             return;
         }
@@ -85,34 +108,49 @@ public class RocksDbRetainedMessageStore implements RetainedMessageStore {
         updateCount.incrementAndGet();
 
         try {
-            byte[] old = db.get(topicKey);
-            if (message.payload().length == 0) {
+            byte[] old = rawGet(topicKey);
+            byte[] payload = message.payload() == null ? new byte[0] : message.payload();
+            if (payload.length == 0) {
                 if (old != null) {
-                    db.delete(topicKey);
+                    rawDelete(topicKey);
                     persistedEntries.decrementAndGet();
                     persistedBytes.addAndGet(-estimatePersistedSize(topic, old));
                 }
+                topicIndex.remove(topic);
+                removeFromCache(topic);
+                return;
+            }
+
+            long now = System.currentTimeMillis();
+            if (message.isExpired(now)) {
+                if (old != null) {
+                    rawDelete(topicKey);
+                    persistedEntries.decrementAndGet();
+                    persistedBytes.addAndGet(-estimatePersistedSize(topic, old));
+                }
+                topicIndex.remove(topic);
                 removeFromCache(topic);
                 return;
             }
 
             int maxPayloadBytes = Math.max(properties.getMaxPayloadBytes(), 1);
-            if (message.payload().length > maxPayloadBytes) {
+            if (payload.length > maxPayloadBytes) {
                 rejectedTooLargeCount.incrementAndGet();
                 LOG.warning("[RETAINED][ROCKSDB] reject too large topic=" + topic
-                    + ", payloadBytes=" + message.payload().length
-                    + ", maxPayloadBytes=" + maxPayloadBytes);
+                        + ", payloadBytes=" + payload.length
+                        + ", maxPayloadBytes=" + maxPayloadBytes);
                 return;
             }
 
             RetainedMessage stored = new RetainedMessage(
-                topic,
-                message.payload().clone(),
-                message.qos(),
-                message.retain()
+                    topic,
+                    payload.clone(),
+                    message.qos(),
+                    message.retain(),
+                    message.expireAtMs()
             );
             byte[] encoded = encode(stored);
-            db.put(topicKey, encoded);
+            rawPut(topicKey, encoded);
 
             if (old == null) {
                 persistedEntries.incrementAndGet();
@@ -120,6 +158,7 @@ public class RocksDbRetainedMessageStore implements RetainedMessageStore {
                 persistedBytes.addAndGet(-estimatePersistedSize(topic, old));
             }
             persistedBytes.addAndGet(estimatePersistedSize(topic, encoded));
+            topicIndex.add(topic);
             putToCache(stored);
         } catch (RocksDBException e) {
             LOG.log(Level.WARNING, "[RETAINED][ROCKSDB] write failed topic=" + topic + ", error=" + e.getMessage(), e);
@@ -132,53 +171,82 @@ public class RocksDbRetainedMessageStore implements RetainedMessageStore {
         if (topicFilter == null || topicFilter.isBlank()) {
             return result;
         }
+        long now = System.currentTimeMillis();
 
         if (!containsWildcard(topicFilter)) {
-            RetainedMessage cached = getFromCache(topicFilter);
-            if (cached != null) {
-                result.add(cached);
-                return result;
-            }
-            try {
-                byte[] raw = db.get(topicFilter.getBytes(StandardCharsets.UTF_8));
-                if (raw != null) {
-                    RetainedMessage message = decode(topicFilter, raw);
-                    result.add(message);
-                    putToCache(message);
-                }
-            } catch (RocksDBException e) {
-                LOG.log(Level.WARNING, "[RETAINED][ROCKSDB] read failed topicFilter=" + topicFilter + ", error=" + e.getMessage(), e);
+            RetainedMessage msg = loadExact(topicFilter, now);
+            if (msg != null) {
+                result.add(msg);
             }
             return result;
         }
 
-        try (RocksIterator iterator = db.newIterator()) {
-            for (iterator.seekToFirst(); iterator.isValid(); iterator.next()) {
-                String topic = new String(iterator.key(), StandardCharsets.UTF_8);
-                if (!TopicMatcher.matches(topicFilter, topic)) {
-                    continue;
-                }
-                try {
-                    RetainedMessage message = decode(topic, iterator.value());
-                    result.add(message);
-                    putToCache(message);
-                } catch (Exception e) {
-                    LOG.warning("[RETAINED][ROCKSDB] decode failed topic=" + topic + ", error=" + e.getMessage());
-                }
+        List<String> candidateTopics = topicIndex.findMatchingTopics(topicFilter);
+        for (String topic : candidateTopics) {
+            RetainedMessage msg = loadExact(topic, now);
+            if (msg != null) {
+                result.add(msg);
             }
         }
         return result;
     }
 
+    private RetainedMessage loadExact(String topic, long now) {
+        RetainedMessage cached = getFromCache(topic);
+        if (cached != null) {
+            if (cached.isExpired(now)) {
+                lazyDeleteExpired(topic);
+                return null;
+            }
+            return cached;
+        }
+        try {
+            byte[] raw = rawGet(topic.getBytes(StandardCharsets.UTF_8));
+            if (raw == null) {
+                topicIndex.remove(topic);
+                return null;
+            }
+            RetainedMessage message = decode(topic, raw);
+            if (message.isExpired(now)) {
+                lazyDeleteExpired(topic);
+                return null;
+            }
+            putToCache(message);
+            return message;
+        } catch (RocksDBException e) {
+            LOG.log(Level.WARNING, "[RETAINED][ROCKSDB] read failed topic=" + topic + ", error=" + e.getMessage(), e);
+            return null;
+        } catch (Exception e) {
+            LOG.warning("[RETAINED][ROCKSDB] decode failed topic=" + topic + ", error=" + e.getMessage());
+            return null;
+        }
+    }
+
+    private void lazyDeleteExpired(String topic) {
+        removeFromCache(topic);
+        topicIndex.remove(topic);
+        try {
+            byte[] topicKey = topic.getBytes(StandardCharsets.UTF_8);
+            byte[] old = rawGet(topicKey);
+            if (old != null) {
+                rawDelete(topicKey);
+                persistedEntries.decrementAndGet();
+                persistedBytes.addAndGet(-estimatePersistedSize(topic, old));
+            }
+        } catch (RocksDBException e) {
+            LOG.log(Level.FINE, "[RETAINED][ROCKSDB] lazy delete expired failed topic=" + topic, e);
+        }
+    }
+
     @Override
     public RetainedStoreMetrics metrics() {
         return new RetainedStoreMetrics(
-            (int) persistedEntries.get(),
-            persistedBytes.get(),
-            evictedCount.get(),
-            rejectedTooLargeCount.get(),
-            rejectedCapacityCount.get(),
-            updateCount.get()
+                (int) Math.max(0, persistedEntries.get()),
+                Math.max(0, persistedBytes.get()),
+                evictedCount.get(),
+                rejectedTooLargeCount.get(),
+                rejectedCapacityCount.get(),
+                updateCount.get()
         );
     }
 
@@ -188,22 +256,70 @@ public class RocksDbRetainedMessageStore implements RetainedMessageStore {
             cache.clear();
             cacheBytes = 0;
         }
-        db.close();
-        options.close();
+        topicIndex.clear();
+        if (ownsDb) {
+            db.close();
+            options.close();
+        }
     }
 
-    private void initializeStatistics() {
+    private void initializeStatisticsAndIndex() {
         long count = 0;
         long bytes = 0;
-        try (RocksIterator iterator = db.newIterator()) {
+        long now = System.currentTimeMillis();
+        List<byte[]> expiredKeys = new ArrayList<>();
+        try (RocksIterator iterator = rawNewIterator()) {
             for (iterator.seekToFirst(); iterator.isValid(); iterator.next()) {
+                byte[] key = iterator.key();
+                byte[] value = iterator.value();
+                String topic = new String(key, StandardCharsets.UTF_8);
+                try {
+                    RetainedMessage message = decode(topic, value);
+                    if (message.isExpired(now)) {
+                        expiredKeys.add(key.clone());
+                        continue;
+                    }
+                } catch (Exception ignored) {
+                    // keep counting unreadable entries until overwritten/removed
+                }
+                topicIndex.add(topic);
                 count++;
-                String topic = new String(iterator.key(), StandardCharsets.UTF_8);
-                bytes += estimatePersistedSize(topic, iterator.value());
+                bytes += estimatePersistedSize(topic, value);
+            }
+        }
+        for (byte[] expiredKey : expiredKeys) {
+            try {
+                rawDelete(expiredKey);
+            } catch (RocksDBException ignored) {
+                // ignore cleanup failure during init
             }
         }
         persistedEntries.set(count);
         persistedBytes.set(bytes);
+    }
+
+    private byte[] rawGet(byte[] key) throws RocksDBException {
+        return ownsDb ? db.get(key) : unifiedEngine.get(columnFamily, key);
+    }
+
+    private void rawPut(byte[] key, byte[] value) throws RocksDBException {
+        if (ownsDb) {
+            db.put(key, value);
+        } else {
+            unifiedEngine.put(columnFamily, key, value);
+        }
+    }
+
+    private void rawDelete(byte[] key) throws RocksDBException {
+        if (ownsDb) {
+            db.delete(key);
+        } else {
+            unifiedEngine.delete(columnFamily, key);
+        }
+    }
+
+    private RocksIterator rawNewIterator() {
+        return ownsDb ? db.newIterator() : unifiedEngine.newIterator(columnFamily);
     }
 
     private void putToCache(RetainedMessage message) {
@@ -264,11 +380,12 @@ public class RocksDbRetainedMessageStore implements RetainedMessageStore {
     }
 
     private static byte[] encode(RetainedMessage message) {
-        byte[] payload = message.payload();
-        ByteBuffer buffer = ByteBuffer.allocate(1 + 4 + 1 + 4 + payload.length);
-        buffer.put((byte) 1); // version
+        byte[] payload = message.payload() == null ? new byte[0] : message.payload();
+        ByteBuffer buffer = ByteBuffer.allocate(1 + 4 + 1 + 8 + 4 + payload.length);
+        buffer.put(RECORD_VERSION_V2);
         buffer.putInt(message.qos());
         buffer.put((byte) (message.retain() ? 1 : 0));
+        buffer.putLong(message.expireAtMs());
         buffer.putInt(payload.length);
         buffer.put(payload);
         return buffer.array();
@@ -277,15 +394,24 @@ public class RocksDbRetainedMessageStore implements RetainedMessageStore {
     private static RetainedMessage decode(String topic, byte[] raw) {
         ByteBuffer buffer = ByteBuffer.wrap(raw);
         byte version = buffer.get();
-        if (version != 1) {
-            throw new IllegalStateException("unsupported retained record version: " + version);
+        if (version == RECORD_VERSION_V1) {
+            int qos = buffer.getInt();
+            boolean retain = buffer.get() == 1;
+            int payloadLength = buffer.getInt();
+            byte[] payload = new byte[payloadLength];
+            buffer.get(payload);
+            return new RetainedMessage(topic, payload, qos, retain, 0L);
         }
-        int qos = buffer.getInt();
-        boolean retain = buffer.get() == 1;
-        int payloadLength = buffer.getInt();
-        byte[] payload = new byte[payloadLength];
-        buffer.get(payload);
-        return new RetainedMessage(topic, payload, qos, retain);
+        if (version == RECORD_VERSION_V2) {
+            int qos = buffer.getInt();
+            boolean retain = buffer.get() == 1;
+            long expireAtMs = buffer.getLong();
+            int payloadLength = buffer.getInt();
+            byte[] payload = new byte[payloadLength];
+            buffer.get(payload);
+            return new RetainedMessage(topic, payload, qos, retain, expireAtMs);
+        }
+        throw new IllegalStateException("unsupported retained record version: " + version);
     }
 
     private static boolean containsWildcard(String topicFilter) {
@@ -294,7 +420,7 @@ public class RocksDbRetainedMessageStore implements RetainedMessageStore {
 
     private static long estimateCacheSize(RetainedMessage message) {
         long topicBytes = message.topic().getBytes(StandardCharsets.UTF_8).length;
-        return topicBytes + message.payload().length + ESTIMATED_RECORD_OVERHEAD;
+        return topicBytes + (message.payload() == null ? 0 : message.payload().length) + ESTIMATED_RECORD_OVERHEAD;
     }
 
     private static long estimatePersistedSize(String topic, byte[] encodedValue) {

@@ -1,0 +1,78 @@
+package com.jmqx.store.rocksdb;
+
+import com.jmqx.broker.core.WillMessage;
+import com.jmqx.store.qos.Qos1InflightMessage;
+import com.jmqx.store.qos.Qos2InboundInflightMessage;
+import com.jmqx.store.qos.Qos2OutboundInflightMessage;
+import com.jmqx.store.retained.RetainedMessage;
+import com.jmqx.store.retained.RetainedStoreProperties;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class UnifiedRocksDbEngineTest {
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void shouldShareSingleRocksDbAcrossNineColumnFamiliesAndSupportRetainedIndexAndTtl() throws Exception {
+        Path dbPath = tempDir.resolve("unified-db");
+        try (UnifiedRocksDbEngine engine = new UnifiedRocksDbEngine(dbPath.toString(), StorageDurabilityMode.BALANCED)) {
+            assertEquals(9, engine.columnFamilyCount());
+
+            RetainedStoreProperties retainedProps = new RetainedStoreProperties();
+            retainedProps.setRetainedEnabled(true);
+            RocksDbRetainedMessageStore retainedStore = new RocksDbRetainedMessageStore(engine, retainedProps);
+            RocksDbQos1InflightStore qos1Store = new RocksDbQos1InflightStore(engine);
+            RocksDbQos2InflightStore qos2Store = new RocksDbQos2InflightStore(engine);
+            RocksDbWillMessageStore willStore = new RocksDbWillMessageStore(engine);
+            try {
+
+                long future = System.currentTimeMillis() + 60_000L;
+                long shortTtl = System.currentTimeMillis() + 80L;
+                retainedStore.saveOrRemove(new RetainedMessage("sensor/room1/temp", "22".getBytes(StandardCharsets.UTF_8), 1, true, future));
+                retainedStore.saveOrRemove(new RetainedMessage("sensor/room2/temp", "24".getBytes(StandardCharsets.UTF_8), 1, true, 0L));
+                retainedStore.saveOrRemove(new RetainedMessage("sensor", "root".getBytes(StandardCharsets.UTF_8), 0, true, 0L));
+                retainedStore.saveOrRemove(new RetainedMessage("sensor/temp/expired", "old".getBytes(StandardCharsets.UTF_8), 0, true, shortTtl));
+
+                List<RetainedMessage> plusMatches = retainedStore.findByTopicFilter("sensor/+/temp");
+                assertEquals(2, plusMatches.size());
+
+                List<RetainedMessage> hashMatches = retainedStore.findByTopicFilter("sensor/#");
+                assertTrue(hashMatches.stream().anyMatch(m -> "sensor".equals(m.topic())));
+                assertTrue(hashMatches.stream().anyMatch(m -> "sensor/room1/temp".equals(m.topic())));
+
+                Thread.sleep(120L);
+                assertTrue(retainedStore.findByTopicFilter("sensor/temp/expired").isEmpty());
+
+                qos1Store.save("c1", new Qos1InflightMessage(7, "t/1", new byte[]{1}, System.currentTimeMillis(), 0));
+                qos1Store.save("c1", new Qos1InflightMessage(42, "t/2", new byte[]{2}, System.currentTimeMillis(), 0));
+                assertEquals(42, qos1Store.maxPacketId("c1"));
+
+                qos2Store.saveOutbound("c1", new Qos2OutboundInflightMessage(99, "t/q2", new byte[]{9}, 1, System.currentTimeMillis()));
+                qos2Store.saveInbound("c1", Qos2InboundInflightMessage.waitingPubRel(12, "t/in", new byte[]{3}, true));
+                assertEquals(99, qos2Store.maxOutboundPacketId("c1"));
+                assertTrue(qos2Store.getInbound("c1", 12).isPresent());
+
+                willStore.save("c1", new WillMessage("will/c1", "bye".getBytes(StandardCharsets.UTF_8), 1, true, 15L, 60L));
+                WillMessage will = willStore.get("c1").orElseThrow();
+                assertEquals("will/c1", will.topic());
+                assertArrayEquals("bye".getBytes(StandardCharsets.UTF_8), will.payload());
+                assertEquals(15L, will.willDelayIntervalSeconds());
+                assertEquals(60L, will.messageExpiryIntervalSeconds());
+            } finally {
+                retainedStore.close();
+                qos1Store.close();
+                qos2Store.close();
+                willStore.close();
+            }
+        }
+    }
+}

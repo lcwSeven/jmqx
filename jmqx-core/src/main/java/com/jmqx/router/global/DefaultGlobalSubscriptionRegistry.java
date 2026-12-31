@@ -1,45 +1,46 @@
 package com.jmqx.router.global;
 
-import java.util.ArrayList;
+import com.jmqx.common.TopicMatcher;
+
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.concurrent.locks.StampedLock;
 
 /**
- * In-memory global subscription registry.
- * <p>
- * Design:
- * 1. Normal subscriptions are indexed by topic trie: topicFilter -> node set.
- * 2. Shared subscriptions are indexed by (group, topicFilter): group -> trie(topicFilter -> node set).
- * 3. Reverse index supports node-down cleanup: node -> topic keys.
- * 4. apply(logIndex) is idempotent by appliedLogIndex gate.
- *
- * @author liucaiwen
- * @date 2026/4/7
+ * Two-tier, single-pass global subscription registry.
+ * <ol>
+ *   <li>Tier 1 ({@code exactSubscriptions}): O(1) lookup for non-wildcard filters storing both
+ *       normal nodes and shared group nodes in one compact {@link GlobalTopicBucket}.</li>
+ *   <li>Tier 2 ({@code wildcardSubscriptions}): single zero-regex Trie storing both normal and
+ *       shared group nodes together, eliminating the legacy O(G) loop over all shared groups.</li>
+ * </ol>
  */
 public class DefaultGlobalSubscriptionRegistry implements GlobalSubscriptionRegistry {
     private static final String NORMAL_PREFIX = "n|";
     private static final String SHARED_PREFIX = "s|";
+    private static final GlobalSubscriptionMatch EMPTY_MATCH =
+        new GlobalSubscriptionMatch(Collections.emptySet(), Collections.emptyMap());
 
-    private final TopicTrie<Set<String>> normalTopicToNodes = new TopicTrie<>();
-    private final ConcurrentMap<String, TopicTrie<Set<String>>> sharedGroupToTopicToNodes = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, GlobalTopicBucket> exactSubscriptions = new ConcurrentHashMap<>();
+    private final TopicTrie<GlobalTopicBucket> wildcardSubscriptions = new TopicTrie<>();
+    private final AtomicInteger wildcardCount = new AtomicInteger(0);
     private final ConcurrentMap<String, Set<String>> nodeToTopicKeys = new ConcurrentHashMap<>();
     private final AtomicLong appliedLogIndex = new AtomicLong(0);
-    private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
+    private final StampedLock lock = new StampedLock();
 
     @Override
     public void apply(GlobalSubscriptionEvent event) {
         if (event == null) {
             return;
         }
-        lock.writeLock().lock();
+        long stamp = lock.writeLock();
         try {
             if (event.getLogIndex() <= appliedLogIndex.get()) {
                 return;
@@ -47,55 +48,80 @@ public class DefaultGlobalSubscriptionRegistry implements GlobalSubscriptionRegi
             applyEventInternal(event);
             appliedLogIndex.set(event.getLogIndex());
         } finally {
-            lock.writeLock().unlock();
+            lock.unlockWrite(stamp);
         }
     }
 
-
     @Override
     public void clear() {
-        lock.writeLock().lock();
+        long stamp = lock.writeLock();
         try {
-            normalTopicToNodes.clear();
-            sharedGroupToTopicToNodes.clear();
+            exactSubscriptions.clear();
+            wildcardSubscriptions.clear();
+            wildcardCount.set(0);
             nodeToTopicKeys.clear();
             appliedLogIndex.set(0L);
         } finally {
-            lock.writeLock().unlock();
+            lock.unlockWrite(stamp);
         }
     }
 
     @Override
     public GlobalSubscriptionMatch match(String topic) {
-        lock.readLock().lock();
-        try {
+        if (topic == null || topic.isBlank()) {
+            return EMPTY_MATCH;
+        }
+        if (wildcardCount.get() == 0) {
+            GlobalTopicBucket exact = exactSubscriptions.get(topic);
+            if (exact == null || exact.isEmpty()) {
+                return EMPTY_MATCH;
+            }
             Set<String> normalNodes = new LinkedHashSet<>();
-            normalTopicToNodes.forEachMatch(topic, normalNodes::addAll);
-
             Map<String, Set<String>> shared = new HashMap<>();
-            sharedGroupToTopicToNodes.forEach((group, trie) -> {
-                Set<String> nodes = new LinkedHashSet<>();
-                trie.forEachMatch(topic, nodes::addAll);
-                if (!nodes.isEmpty()) {
-                    shared.put(group, nodes);
-                }
-            });
+            exact.collectInto(normalNodes, shared);
             return new GlobalSubscriptionMatch(normalNodes, shared);
+        }
+
+        long optimistic = lock.tryOptimisticRead();
+        if (optimistic != 0L) {
+            GlobalSubscriptionMatch candidate = collectMatch(topic);
+            if (lock.validate(optimistic)) {
+                return candidate;
+            }
+        }
+        long stamp = lock.readLock();
+        try {
+            return collectMatch(topic);
         } finally {
-            lock.readLock().unlock();
+            lock.unlockRead(stamp);
         }
     }
 
+    private GlobalSubscriptionMatch collectMatch(String topic) {
+        Set<String> normalNodes = new LinkedHashSet<>();
+        Map<String, Set<String>> shared = new HashMap<>();
+        GlobalTopicBucket exact = exactSubscriptions.get(topic);
+        if (exact != null) {
+            exact.collectInto(normalNodes, shared);
+        }
+        if (wildcardCount.get() > 0) {
+            wildcardSubscriptions.forEachMatch(topic, bucket -> bucket.collectInto(normalNodes, shared));
+        }
+        if (normalNodes.isEmpty() && shared.isEmpty()) {
+            return EMPTY_MATCH;
+        }
+        return new GlobalSubscriptionMatch(normalNodes, shared);
+    }
 
     @Override
     public Map<String, Set<String>> snapshotNodeToTopicKeys() {
-        lock.readLock().lock();
+        long stamp = lock.readLock();
         try {
-            Map<String, Set<String>> snapshot = new HashMap<>();
+            Map<String, Set<String>> snapshot = new HashMap<>(nodeToTopicKeys.size());
             nodeToTopicKeys.forEach((node, keys) -> snapshot.put(node, Set.copyOf(keys)));
             return snapshot;
         } finally {
-            lock.readLock().unlock();
+            lock.unlockRead(stamp);
         }
     }
 
@@ -121,16 +147,14 @@ public class DefaultGlobalSubscriptionRegistry implements GlobalSubscriptionRegi
         if (!topicKeys.add(topicKey.raw)) {
             return;
         }
-
-        if (topicKey.isShared()) {
-            TopicTrie<Set<String>> trie = sharedGroupToTopicToNodes.computeIfAbsent(
-                    topicKey.sharedGroup,
-                    ignored -> new TopicTrie<>()
-            );
-            trie.computeIfAbsent(topicKey.topicFilter, ConcurrentHashMap::newKeySet).add(nodeId);
+        if (!TopicMatcher.hasWildcard(topicKey.topicFilter)) {
+            GlobalTopicBucket bucket = exactSubscriptions.computeIfAbsent(topicKey.topicFilter, ignored -> new GlobalTopicBucket());
+            bucket.add(nodeId, topicKey.sharedGroup);
             return;
         }
-        normalTopicToNodes.computeIfAbsent(topicKey.topicFilter, ConcurrentHashMap::newKeySet).add(nodeId);
+        GlobalTopicBucket bucket = wildcardSubscriptions.computeIfAbsent(topicKey.topicFilter, GlobalTopicBucket::new);
+        bucket.add(nodeId, topicKey.sharedGroup);
+        wildcardCount.incrementAndGet();
     }
 
     private void applyUnregister(String nodeId, String topicFilter, String sharedGroup) {
@@ -145,30 +169,91 @@ public class DefaultGlobalSubscriptionRegistry implements GlobalSubscriptionRegi
         if (topicKeys.isEmpty()) {
             nodeToTopicKeys.remove(nodeId, topicKeys);
         }
-
-        if (topicKey.isShared()) {
-            TopicTrie<Set<String>> trie = sharedGroupToTopicToNodes.get(topicKey.sharedGroup);
-            if (trie == null) {
-                return;
-            }
-            Set<String> nodes = trie.get(topicKey.topicFilter);
-            if (nodes != null) {
-                nodes.remove(nodeId);
-                if (nodes.isEmpty()) {
-                    trie.remove(topicKey.topicFilter);
+        if (!TopicMatcher.hasWildcard(topicKey.topicFilter)) {
+            GlobalTopicBucket bucket = exactSubscriptions.get(topicKey.topicFilter);
+            if (bucket != null) {
+                bucket.remove(nodeId, topicKey.sharedGroup);
+                if (bucket.isEmpty()) {
+                    exactSubscriptions.remove(topicKey.topicFilter, bucket);
                 }
-            }
-            if (trie.isEmpty()) {
-                sharedGroupToTopicToNodes.remove(topicKey.sharedGroup, trie);
             }
             return;
         }
+        GlobalTopicBucket bucket = wildcardSubscriptions.get(topicKey.topicFilter);
+        if (bucket != null) {
+            boolean removed = bucket.remove(nodeId, topicKey.sharedGroup);
+            if (removed) {
+                wildcardCount.decrementAndGet();
+            }
+            if (bucket.isEmpty()) {
+                wildcardSubscriptions.remove(topicKey.topicFilter);
+            }
+        }
+    }
 
-        Set<String> nodes = normalTopicToNodes.get(topicKey.topicFilter);
-        if (nodes != null) {
-            nodes.remove(nodeId);
+    private static final class GlobalTopicBucket {
+        private Set<String> normalNodes;
+        private Map<String, Set<String>> sharedGroupToNodes;
+
+        void add(String nodeId, String sharedGroup) {
+            if (sharedGroup == null || sharedGroup.isBlank()) {
+                if (normalNodes == null) {
+                    normalNodes = ConcurrentHashMap.newKeySet(4);
+                }
+                normalNodes.add(nodeId);
+                return;
+            }
+            if (sharedGroupToNodes == null) {
+                sharedGroupToNodes = new HashMap<>(4);
+            }
+            sharedGroupToNodes.computeIfAbsent(sharedGroup, ignored -> ConcurrentHashMap.newKeySet(4)).add(nodeId);
+        }
+
+        boolean remove(String nodeId, String sharedGroup) {
+            if (sharedGroup == null || sharedGroup.isBlank()) {
+                if (normalNodes == null) {
+                    return false;
+                }
+                boolean removed = normalNodes.remove(nodeId);
+                if (normalNodes.isEmpty()) {
+                    normalNodes = null;
+                }
+                return removed;
+            }
+            if (sharedGroupToNodes == null) {
+                return false;
+            }
+            Set<String> nodes = sharedGroupToNodes.get(sharedGroup);
+            if (nodes == null) {
+                return false;
+            }
+            boolean removed = nodes.remove(nodeId);
             if (nodes.isEmpty()) {
-                normalTopicToNodes.remove(topicKey.topicFilter);
+                sharedGroupToNodes.remove(sharedGroup);
+            }
+            if (sharedGroupToNodes.isEmpty()) {
+                sharedGroupToNodes = null;
+            }
+            return removed;
+        }
+
+        boolean isEmpty() {
+            return (normalNodes == null || normalNodes.isEmpty())
+                && (sharedGroupToNodes == null || sharedGroupToNodes.isEmpty());
+        }
+
+        void collectInto(Set<String> normalOut, Map<String, Set<String>> sharedOut) {
+            Set<String> normals = this.normalNodes;
+            if (normals != null && !normals.isEmpty()) {
+                normalOut.addAll(normals);
+            }
+            Map<String, Set<String>> shared = this.sharedGroupToNodes;
+            if (shared != null && !shared.isEmpty()) {
+                shared.forEach((group, nodes) -> {
+                    if (nodes != null && !nodes.isEmpty()) {
+                        sharedOut.computeIfAbsent(group, ignored -> new LinkedHashSet<>()).addAll(nodes);
+                    }
+                });
             }
         }
     }
@@ -189,31 +274,6 @@ public class DefaultGlobalSubscriptionRegistry implements GlobalSubscriptionRegi
                 return new TopicKey(NORMAL_PREFIX + topicFilter, topicFilter, null);
             }
             return new TopicKey(SHARED_PREFIX + sharedGroup + "|" + topicFilter, topicFilter, sharedGroup);
-        }
-
-        private static TopicKey parse(String raw) {
-            if (raw == null || raw.isBlank()) {
-                return null;
-            }
-            if (raw.startsWith(NORMAL_PREFIX)) {
-                String topicFilter = raw.substring(NORMAL_PREFIX.length());
-                return new TopicKey(raw, topicFilter, null);
-            }
-            if (raw.startsWith(SHARED_PREFIX)) {
-                String remaining = raw.substring(SHARED_PREFIX.length());
-                int idx = remaining.indexOf('|');
-                if (idx <= 0 || idx >= remaining.length() - 1) {
-                    return null;
-                }
-                String group = remaining.substring(0, idx);
-                String topicFilter = remaining.substring(idx + 1);
-                return new TopicKey(raw, topicFilter, group);
-            }
-            return null;
-        }
-
-        private boolean isShared() {
-            return sharedGroup != null && !sharedGroup.isBlank();
         }
     }
 }

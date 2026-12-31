@@ -6,7 +6,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Topic filter trie with MQTT wildcard support (+, #).
+ * Topic filter trie with MQTT wildcard support (+, #) and zero-regex {@code indexOf('/')} traversal.
  *
  * @author liucaiwen
  * @date 2026/4/7
@@ -16,33 +16,39 @@ public class TopicTrie<V> {
     private final GenericTopicTrieNode<V> root = new GenericTopicTrieNode<>();
 
     public V computeIfAbsent(String topicFilter, Supplier<V> supplier) {
-        String[] levels = split(topicFilter);
-        return computeIfAbsent(root, levels, 0, supplier);
+        if (topicFilter == null || topicFilter.isEmpty()) {
+            return computeIfAbsent(root, "", 0, supplier);
+        }
+        return computeIfAbsent(root, topicFilter, 0, supplier);
     }
 
     public V get(String topicFilter) {
-        String[] levels = split(topicFilter);
-        return get(root, levels, 0);
+        if (topicFilter == null || topicFilter.isEmpty()) {
+            return get(root, "", 0);
+        }
+        return get(root, topicFilter, 0);
     }
 
     public void remove(String topicFilter) {
-        String[] levels = split(topicFilter);
-        remove(root, levels, 0);
+        if (topicFilter == null || topicFilter.isEmpty()) {
+            remove(root, "", 0);
+            return;
+        }
+        remove(root, topicFilter, 0);
     }
 
     public List<V> findMatches(String topic) {
         List<V> result = new ArrayList<>();
-        String[] levels = split(topic);
-        collect(root, levels, 0, result);
+        forEachMatch(topic, result::add);
         return result;
     }
 
     /**
-     * Streams matches without allocating an intermediate list.
+     * Streams matches without allocating intermediate arrays or lists.
      */
     public void forEachMatch(String topic, Consumer<V> consumer) {
-        String[] levels = split(topic);
-        collect(root, levels, 0, consumer);
+        String safe = topic == null ? "" : topic;
+        collect(root, safe, 0, consumer);
     }
 
     public boolean isEmpty() {
@@ -53,65 +59,80 @@ public class TopicTrie<V> {
         root.clear();
     }
 
-    private V computeIfAbsent(GenericTopicTrieNode<V> node, String[] levels, int index, Supplier<V> supplier) {
-        if (index >= levels.length) {
+    private V computeIfAbsent(GenericTopicTrieNode<V> node, String filter, int startIndex, Supplier<V> supplier) {
+        int len = filter.length();
+        if (startIndex > len) {
             if (node.getTerminalValue() == null) {
                 node.setTerminalValue(supplier.get());
             }
             return node.getTerminalValue();
         }
+        int slash = filter.indexOf('/', startIndex);
+        int endIndex = slash < 0 ? len : slash;
+        int segLen = endIndex - startIndex;
+        int nextStart = slash < 0 ? len + 1 : slash + 1;
 
-        String level = levels[index];
-        if ("#".equals(level) && index == levels.length - 1) {
+        if (segLen == 1 && filter.charAt(startIndex) == '#' && slash < 0) {
             if (node.getHashValue() == null) {
                 node.setHashValue(supplier.get());
             }
             return node.getHashValue();
         }
-
-        GenericTopicTrieNode<V> next = "+".equals(level)
+        GenericTopicTrieNode<V> next = (segLen == 1 && filter.charAt(startIndex) == '+')
             ? node.getOrCreateWildcardChild()
-            : node.getOrCreateLiteralChild(level);
-        return computeIfAbsent(next, levels, index + 1, supplier);
+            : node.getOrCreateLiteralChild(filter.substring(startIndex, endIndex));
+        return computeIfAbsent(next, filter, nextStart, supplier);
     }
 
-    private V get(GenericTopicTrieNode<V> node, String[] levels, int index) {
+    private V get(GenericTopicTrieNode<V> node, String filter, int startIndex) {
         if (node == null) {
             return null;
         }
-        if (index >= levels.length) {
+        int len = filter.length();
+        if (startIndex > len) {
             return node.getTerminalValue();
         }
-        String level = levels[index];
-        if ("#".equals(level) && index == levels.length - 1) {
+        int slash = filter.indexOf('/', startIndex);
+        int endIndex = slash < 0 ? len : slash;
+        int segLen = endIndex - startIndex;
+        int nextStart = slash < 0 ? len + 1 : slash + 1;
+
+        if (segLen == 1 && filter.charAt(startIndex) == '#' && slash < 0) {
             return node.getHashValue();
         }
-        GenericTopicTrieNode<V> next = "+".equals(level) ? node.getWildcardChild() : node.getLiteralChild(level);
-        return get(next, levels, index + 1);
+        GenericTopicTrieNode<V> next = (segLen == 1 && filter.charAt(startIndex) == '+')
+            ? node.getWildcardChild()
+            : node.getLiteralChild(filter.substring(startIndex, endIndex));
+        return get(next, filter, nextStart);
     }
 
-    private boolean remove(GenericTopicTrieNode<V> node, String[] levels, int index) {
+    private boolean remove(GenericTopicTrieNode<V> node, String filter, int startIndex) {
         if (node == null) {
             return false;
         }
-        if (index >= levels.length) {
+        int len = filter.length();
+        if (startIndex > len) {
             node.setTerminalValue(null);
             return node.isEmpty();
         }
+        int slash = filter.indexOf('/', startIndex);
+        int endIndex = slash < 0 ? len : slash;
+        int segLen = endIndex - startIndex;
+        int nextStart = slash < 0 ? len + 1 : slash + 1;
 
-        String level = levels[index];
-        if ("#".equals(level) && index == levels.length - 1) {
+        if (segLen == 1 && filter.charAt(startIndex) == '#' && slash < 0) {
             node.setHashValue(null);
             return node.isEmpty();
         }
-
-        GenericTopicTrieNode<V> next = "+".equals(level) ? node.getWildcardChild() : node.getLiteralChild(level);
+        boolean isPlus = segLen == 1 && filter.charAt(startIndex) == '+';
+        String level = isPlus ? null : filter.substring(startIndex, endIndex);
+        GenericTopicTrieNode<V> next = isPlus ? node.getWildcardChild() : node.getLiteralChild(level);
         if (next == null) {
             return false;
         }
-        boolean empty = remove(next, levels, index + 1);
+        boolean empty = remove(next, filter, nextStart);
         if (empty) {
-            if ("+".equals(level)) {
+            if (isPlus) {
                 node.clearWildcardChild(next);
             } else {
                 node.removeLiteralChild(level, next);
@@ -120,32 +141,35 @@ public class TopicTrie<V> {
         return node.isEmpty();
     }
 
-    private void collect(GenericTopicTrieNode<V> node, String[] levels, int index, List<V> result) {
-        collect(node, levels, index, result::add);
-    }
-
-    private void collect(GenericTopicTrieNode<V> node, String[] levels, int index, Consumer<V> consumer) {
+    private void collect(GenericTopicTrieNode<V> node, String topic, int startIndex, Consumer<V> consumer) {
         if (node == null) {
             return;
         }
-        if (node.getHashValue() != null) {
-            consumer.accept(node.getHashValue());
+        V hashValue = node.getHashValue();
+        if (hashValue != null) {
+            consumer.accept(hashValue);
         }
-        if (index >= levels.length) {
-            if (node.getTerminalValue() != null) {
-                consumer.accept(node.getTerminalValue());
+        int len = topic.length();
+        if (startIndex > len) {
+            V terminalValue = node.getTerminalValue();
+            if (terminalValue != null) {
+                consumer.accept(terminalValue);
             }
             return;
         }
-        String current = levels[index];
-        collect(node.getLiteralChild(current), levels, index + 1, consumer);
-        collect(node.getWildcardChild(), levels, index + 1, consumer);
-    }
+        int slash = topic.indexOf('/', startIndex);
+        int endIndex = slash < 0 ? len : slash;
+        int nextStart = slash < 0 ? len + 1 : slash + 1;
 
-    private static String[] split(String topicOrFilter) {
-        if (topicOrFilter == null || topicOrFilter.isBlank()) {
-            return new String[]{""};
+        if (node.hasLiteralChildren()) {
+            GenericTopicTrieNode<V> literalChild = node.getLiteralChild(topic.substring(startIndex, endIndex));
+            if (literalChild != null) {
+                collect(literalChild, topic, nextStart, consumer);
+            }
         }
-        return topicOrFilter.split("/", -1);
+        GenericTopicTrieNode<V> wildcardChild = node.getWildcardChild();
+        if (wildcardChild != null) {
+            collect(wildcardChild, topic, nextStart, consumer);
+        }
     }
 }

@@ -1,26 +1,29 @@
 package com.jmqx.router;
 
 import com.jmqx.common.SharedSubscription;
+import com.jmqx.common.TopicMatcher;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.StampedLock;
 
 /**
- * 单节点本地内存订阅注册表。
- * 基于 Topic Trie + 读写锁实现，在并发订阅变更场景下保持路由匹配稳定。
- * 说明：
- * 1. subscriptionsByClient 直接保存 topicFilter -> qos；
- * 2. topicRefCount 维护本地引用计数，保留 first/last 语义；
- * 3. Topic Trie 仅用于发布匹配路由。
+ * Two-tier local subscription registry:
+ * <ol>
+ *   <li>Tier 1 ({@code exactSubscriptions}): lock-free O(1) lookup for non-wildcard filters.
+ *       Single-subscriber topics store a raw {@code String} reference instead of a {@code Set}.</li>
+ *   <li>Tier 2 ({@code wildcardTopicTrieNode}): lazy-allocated Topic Trie holding only filters
+ *       containing {@code +} or {@code #}, traversed via zero-regex {@code indexOf('/')} scanning.</li>
+ * </ol>
  *
  * @author liucaiwen
  * @date 2026/4/11
@@ -31,34 +34,58 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
      */
     private final ConcurrentMap<String, ClientSubscriptions> subscriptionsByClient = new ConcurrentHashMap<>();
     /**
-     * 本地主题 Trie，用于发布路由匹配。
+     * Tier 1: exact topic hash table (normalized real topic -> bucket).
      */
-    private final TopicTrieNode localTopicTrieNode = new TopicTrieNode();
+    private final ConcurrentMap<String, ExactTopicBucket> exactSubscriptions = new ConcurrentHashMap<>();
+    /**
+     * Tier 2: wildcard-only topic Trie protected by StampedLock.
+     */
+    private final TopicTrieNode wildcardTopicTrieNode = new TopicTrieNode();
+    /**
+     * Number of active subscription entries currently stored inside {@code wildcardTopicTrieNode}.
+     * When zero, Tier 2 traversal is skipped entirely on the publish hot path.
+     */
+    private final AtomicInteger wildcardSubscriptionCount = new AtomicInteger(0);
     /**
      * 本地主题引用计数：topicFilter -> 引用次数。
      */
     private final ConcurrentMap<String, AtomicInteger> topicRefCount = new ConcurrentHashMap<>();
     /**
-     * 保护 Trie 结构修改与读遍历一致性。
+     * 保护通配符 Trie 结构修改与读遍历一致性。
      */
     private final StampedLock trieLock = new StampedLock();
 
     @Override
     public boolean subscribeAndCheckFirst(String clientId, String topicFilter, int qos) {
+        return subscribeAndCheckFirst(clientId, topicFilter, SubscriptionOptions.qosOnly(qos));
+    }
+
+    @Override
+    public boolean subscribeAndCheckFirst(String clientId, String topicFilter, SubscriptionOptions options) {
         if (clientId == null || clientId.isBlank() || topicFilter == null || topicFilter.isBlank()) {
             return false;
         }
         boolean added = subscriptionsByClient
-                .computeIfAbsent(clientId, ignored -> new ClientSubscriptions())
-                .put(topicFilter, qos);
+            .computeIfAbsent(clientId, ignored -> new ClientSubscriptions())
+            .put(topicFilter, options);
         if (!added) {
             return false;
         }
         boolean firstLocal = incrementAndCheckFirst(topicFilter);
+        SharedSubscription.Parsed shared = SharedSubscription.parse(topicFilter);
+        String realFilter = shared != null ? shared.topicFilter() : topicFilter;
+        String group = shared != null ? shared.group() : null;
+        boolean isShared = shared != null;
+
+        if (!TopicMatcher.hasWildcard(realFilter)) {
+            addExact(realFilter, clientId, group, isShared);
+            return firstLocal;
+        }
 
         long stamp = trieLock.writeLock();
         try {
-            addToTrie(clientId, topicFilter);
+            insertFilter(wildcardTopicTrieNode, realFilter, 0, clientId, group, isShared);
+            wildcardSubscriptionCount.incrementAndGet();
         } finally {
             trieLock.unlockWrite(stamp);
         }
@@ -78,11 +105,21 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
             return false;
         }
         boolean lastLocal = decrementAndCheckLast(topicFilter);
-        long stamp = trieLock.writeLock();
-        try {
-            removeFromTrie(clientId, topicFilter);
-        } finally {
-            trieLock.unlockWrite(stamp);
+        SharedSubscription.Parsed shared = SharedSubscription.parse(topicFilter);
+        String realFilter = shared != null ? shared.topicFilter() : topicFilter;
+        String group = shared != null ? shared.group() : null;
+        boolean isShared = shared != null;
+
+        if (!TopicMatcher.hasWildcard(realFilter)) {
+            removeExact(realFilter, clientId, group, isShared);
+        } else {
+            long stamp = trieLock.writeLock();
+            try {
+                removeFilter(wildcardTopicTrieNode, realFilter, 0, clientId, group, isShared);
+                wildcardSubscriptionCount.decrementAndGet();
+            } finally {
+                trieLock.unlockWrite(stamp);
+            }
         }
         if (clientSubscriptions.isEmpty()) {
             subscriptionsByClient.remove(clientId, clientSubscriptions);
@@ -99,7 +136,7 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
         if (clientSubscriptions == null) {
             return Collections.emptySet();
         }
-        Set<String> removedTopics = new LinkedHashSet<>();
+        List<ParsedFilter> wildcardRemovals = null;
         Set<String> lastTopics = new LinkedHashSet<>();
         for (String topicFilter : topicFilters) {
             if (topicFilter == null || topicFilter.isBlank()) {
@@ -108,19 +145,29 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
             if (!clientSubscriptions.removeIfPresent(topicFilter)) {
                 continue;
             }
-            removedTopics.add(topicFilter);
             if (decrementAndCheckLast(topicFilter)) {
                 lastTopics.add(topicFilter);
             }
+            ParsedFilter parsed = parseFilter(topicFilter);
+            if (!parsed.wildcard()) {
+                removeExact(parsed.realFilter(), clientId, parsed.group(), parsed.shared());
+            } else {
+                if (wildcardRemovals == null) {
+                    wildcardRemovals = new ArrayList<>();
+                }
+                wildcardRemovals.add(parsed);
+            }
         }
-        if (removedTopics.isEmpty()) {
-            return Collections.emptySet();
-        }
-        long stamp = trieLock.writeLock();
-        try {
-            removedTopics.forEach(topicFilter -> removeFromTrie(clientId, topicFilter));
-        } finally {
-            trieLock.unlockWrite(stamp);
+        if (wildcardRemovals != null && !wildcardRemovals.isEmpty()) {
+            long stamp = trieLock.writeLock();
+            try {
+                for (ParsedFilter parsed : wildcardRemovals) {
+                    removeFilter(wildcardTopicTrieNode, parsed.realFilter(), 0, clientId, parsed.group(), parsed.shared());
+                    wildcardSubscriptionCount.decrementAndGet();
+                }
+            } finally {
+                trieLock.unlockWrite(stamp);
+            }
         }
         if (clientSubscriptions.isEmpty()) {
             subscriptionsByClient.remove(clientId, clientSubscriptions);
@@ -139,20 +186,34 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
         }
         Map<String, Integer> snapshot = subscriptions.snapshot();
         Set<String> lastTopics = new HashSet<>();
-        Set<String> allTopics = snapshot.keySet();
-        for (String topicFilter : allTopics) {
+        List<ParsedFilter> wildcardRemovals = null;
+        for (String topicFilter : snapshot.keySet()) {
             if (topicFilter == null || topicFilter.isBlank()) {
                 continue;
             }
             if (decrementAndCheckLast(topicFilter)) {
                 lastTopics.add(topicFilter);
             }
+            ParsedFilter parsed = parseFilter(topicFilter);
+            if (!parsed.wildcard()) {
+                removeExact(parsed.realFilter(), clientId, parsed.group(), parsed.shared());
+            } else {
+                if (wildcardRemovals == null) {
+                    wildcardRemovals = new ArrayList<>();
+                }
+                wildcardRemovals.add(parsed);
+            }
         }
-        long stamp = trieLock.writeLock();
-        try {
-            allTopics.forEach(topicFilter -> removeFromTrie(clientId, topicFilter));
-        } finally {
-            trieLock.unlockWrite(stamp);
+        if (wildcardRemovals != null && !wildcardRemovals.isEmpty()) {
+            long stamp = trieLock.writeLock();
+            try {
+                for (ParsedFilter parsed : wildcardRemovals) {
+                    removeFilter(wildcardTopicTrieNode, parsed.realFilter(), 0, clientId, parsed.group(), parsed.shared());
+                    wildcardSubscriptionCount.decrementAndGet();
+                }
+            } finally {
+                trieLock.unlockWrite(stamp);
+            }
         }
         return lastTopics;
     }
@@ -162,15 +223,80 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
         if (topic == null || topic.isBlank()) {
             return new SubscriptionMatchResult(Collections.emptySet(), Collections.emptyMap());
         }
-        String[] topicLevels = splitLevels(topic);
+        if (wildcardSubscriptionCount.get() == 0) {
+            ExactTopicBucket bucket = exactSubscriptions.get(topic);
+            if (bucket == null) {
+                return new SubscriptionMatchResult(Collections.emptySet(), Collections.emptyMap());
+            }
+            return bucket.toMatchResult();
+        }
+        Set<String> directSubscribers = new LinkedHashSet<>();
+        Map<String, Set<String>> sharedSubscribersByGroup = new HashMap<>();
+        collectSubscriptionMatch(topic, directSubscribers, sharedSubscribersByGroup);
+        return new SubscriptionMatchResult(directSubscribers, sharedSubscribersByGroup);
+    }
+
+    @Override
+    public void collectSubscriptionMatch(
+        String topic,
+        Set<String> directSubscribersOut,
+        Map<String, Set<String>> sharedSubscribersOut
+    ) {
+        if (topic == null || topic.isBlank()) {
+            return;
+        }
+        ExactTopicBucket bucket = exactSubscriptions.get(topic);
+        if (bucket != null) {
+            bucket.collectInto(directSubscribersOut, sharedSubscribersOut);
+        }
+        if (wildcardSubscriptionCount.get() == 0) {
+            return;
+        }
         long optimistic = trieLock.tryOptimisticRead();
-        SubscriptionMatchResult optimisticResult = collectMatchResult(topicLevels);
-        if (trieLock.validate(optimistic)) {
-            return optimisticResult;
+        if (optimistic != 0L) {
+            collectWildcardMatches(wildcardTopicTrieNode, topic, 0, directSubscribersOut, sharedSubscribersOut);
+            if (trieLock.validate(optimistic)) {
+                return;
+            }
+        }
+        directSubscribersOut.clear();
+        sharedSubscribersOut.clear();
+        ExactTopicBucket freshBucket = exactSubscriptions.get(topic);
+        if (freshBucket != null) {
+            freshBucket.collectInto(directSubscribersOut, sharedSubscribersOut);
         }
         long stamp = trieLock.readLock();
         try {
-            return collectMatchResult(topicLevels);
+            if (wildcardSubscriptionCount.get() > 0) {
+                collectWildcardMatches(wildcardTopicTrieNode, topic, 0, directSubscribersOut, sharedSubscribersOut);
+            }
+        } finally {
+            trieLock.unlockRead(stamp);
+        }
+    }
+
+    @Override
+    public boolean hasMatch(String topic) {
+        if (topic == null || topic.isBlank()) {
+            return false;
+        }
+        ExactTopicBucket bucket = exactSubscriptions.get(topic);
+        if (bucket != null && !bucket.isEmpty()) {
+            return true;
+        }
+        if (wildcardSubscriptionCount.get() == 0) {
+            return false;
+        }
+        long optimistic = trieLock.tryOptimisticRead();
+        if (optimistic != 0L) {
+            boolean matched = hasWildcardMatch(wildcardTopicTrieNode, topic, 0);
+            if (trieLock.validate(optimistic)) {
+                return matched;
+            }
+        }
+        long stamp = trieLock.readLock();
+        try {
+            return wildcardSubscriptionCount.get() > 0 && hasWildcardMatch(wildcardTopicTrieNode, topic, 0);
         } finally {
             trieLock.unlockRead(stamp);
         }
@@ -185,78 +311,131 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
         return subscriptions.snapshot();
     }
 
-    private SubscriptionMatchResult collectMatchResult(String[] topicLevels) {
-        Set<String> directSubscribers = new LinkedHashSet<>();
-        Map<String, Set<String>> sharedSubscribersByGroup = new HashMap<>();
-        collectMatches(localTopicTrieNode, topicLevels, 0, directSubscribers, sharedSubscribersByGroup);
-        return new SubscriptionMatchResult(directSubscribers, sharedSubscribersByGroup);
+    @Override
+    public SubscriptionOptions findSubscriptionOptions(String clientId, String topicFilter) {
+        ClientSubscriptions subscriptions = subscriptionsByClient.get(clientId);
+        if (subscriptions == null || topicFilter == null) {
+            return null;
+        }
+        return subscriptions.getOptions(topicFilter);
     }
 
-    private void addToTrie(String clientId, String topicFilter) {
-        SharedSubscription.Parsed shared = SharedSubscription.parse(topicFilter);
-        if (shared != null) {
-            insertFilter(localTopicTrieNode, splitLevels(shared.topicFilter()), 0, clientId, shared.group(), true);
-            return;
+    @Override
+    public SubscriptionOptions findMatchingSubscriptionOptions(String clientId, String topic) {
+        ClientSubscriptions subscriptions = subscriptionsByClient.get(clientId);
+        if (subscriptions == null || topic == null || topic.isBlank()) {
+            return null;
         }
-        insertFilter(localTopicTrieNode, splitLevels(topicFilter), 0, clientId, null, false);
+        Map<String, SubscriptionOptions> snapshot = subscriptions.optionsSnapshot();
+        if (snapshot.isEmpty()) {
+            return null;
+        }
+        int bestQos = -1;
+        boolean noLocal = false;
+        boolean retainAsPublished = false;
+        int retainHandling = 0;
+        int subscriptionId = 0;
+        for (Map.Entry<String, SubscriptionOptions> entry : snapshot.entrySet()) {
+            SharedSubscription.Parsed shared = SharedSubscription.parse(entry.getKey());
+            String realFilter = shared != null ? shared.topicFilter() : entry.getKey();
+            if (!TopicMatcher.matches(realFilter, topic)) {
+                continue;
+            }
+            SubscriptionOptions opt = entry.getValue();
+            if (opt.qos() > bestQos) {
+                bestQos = opt.qos();
+                retainHandling = opt.retainHandling();
+            }
+            if (opt.noLocal()) {
+                noLocal = true;
+            }
+            if (opt.retainAsPublished()) {
+                retainAsPublished = true;
+            }
+            if (subscriptionId == 0 && opt.subscriptionId() > 0) {
+                subscriptionId = opt.subscriptionId();
+            }
+        }
+        if (bestQos < 0) {
+            return null;
+        }
+        return new SubscriptionOptions(bestQos, noLocal, retainAsPublished, retainHandling, subscriptionId);
     }
 
-    private void removeFromTrie(String clientId, String topicFilter) {
-        SharedSubscription.Parsed shared = SharedSubscription.parse(topicFilter);
-        if (shared != null) {
-            removeFilter(localTopicTrieNode, splitLevels(shared.topicFilter()), 0, clientId, shared.group(), true);
-            return;
-        }
-        removeFilter(localTopicTrieNode, splitLevels(topicFilter), 0, clientId, null, false);
+    private void addExact(String realFilter, String clientId, String group, boolean shared) {
+        exactSubscriptions.compute(realFilter, (ignored, existing) -> {
+            ExactTopicBucket bucket = existing != null ? existing : new ExactTopicBucket();
+            bucket.add(clientId, group, shared);
+            return bucket;
+        });
+    }
+
+    private void removeExact(String realFilter, String clientId, String group, boolean shared) {
+        exactSubscriptions.computeIfPresent(realFilter, (ignored, bucket) -> {
+            bucket.remove(clientId, group, shared);
+            return bucket.isEmpty() ? null : bucket;
+        });
     }
 
     private void insertFilter(
-            TopicTrieNode node,
-            String[] levels,
-            int levelIndex,
-            String clientId,
-            String sharedGroup,
-            boolean shared
+        TopicTrieNode node,
+        String filter,
+        int startIndex,
+        String clientId,
+        String sharedGroup,
+        boolean shared
     ) {
-        if (levelIndex >= levels.length) {
+        int len = filter.length();
+        if (startIndex > len) {
             node.addTerminal(clientId, sharedGroup, shared);
             return;
         }
-        String level = levels[levelIndex];
-        if ("#".equals(level) && levelIndex == levels.length - 1) {
+        int slash = filter.indexOf('/', startIndex);
+        int endIndex = slash < 0 ? len : slash;
+        int segLen = endIndex - startIndex;
+        int nextStart = slash < 0 ? len + 1 : slash + 1;
+
+        if (segLen == 1 && filter.charAt(startIndex) == '#' && slash < 0) {
             node.addHash(clientId, sharedGroup, shared);
             return;
         }
-        TopicTrieNode nextNode = "+".equals(level)
-                ? node.getOrCreateWildcardChild()
-                : node.getOrCreateLiteralChild(level);
-        insertFilter(nextNode, levels, levelIndex + 1, clientId, sharedGroup, shared);
+        TopicTrieNode nextNode = (segLen == 1 && filter.charAt(startIndex) == '+')
+            ? node.getOrCreateWildcardChild()
+            : node.getOrCreateLiteralChild(filter.substring(startIndex, endIndex));
+        insertFilter(nextNode, filter, nextStart, clientId, sharedGroup, shared);
     }
 
     private boolean removeFilter(
-            TopicTrieNode node,
-            String[] levels,
-            int levelIndex,
-            String clientId,
-            String sharedGroup,
-            boolean shared
+        TopicTrieNode node,
+        String filter,
+        int startIndex,
+        String clientId,
+        String sharedGroup,
+        boolean shared
     ) {
-        if (levelIndex >= levels.length) {
+        int len = filter.length();
+        if (startIndex > len) {
             node.removeTerminal(clientId, sharedGroup, shared);
             return node.isEmpty();
         }
-        String level = levels[levelIndex];
-        if ("#".equals(level) && levelIndex == levels.length - 1) {
+        int slash = filter.indexOf('/', startIndex);
+        int endIndex = slash < 0 ? len : slash;
+        int segLen = endIndex - startIndex;
+        int nextStart = slash < 0 ? len + 1 : slash + 1;
+
+        if (segLen == 1 && filter.charAt(startIndex) == '#' && slash < 0) {
             node.removeHash(clientId, sharedGroup, shared);
             return node.isEmpty();
         }
-        TopicTrieNode nextNode = "+".equals(level) ? node.getWildcardChild() : node.getLiteralChild(level);
+        boolean isSingleWildcard = segLen == 1 && filter.charAt(startIndex) == '+';
+        String level = isSingleWildcard ? null : filter.substring(startIndex, endIndex);
+        TopicTrieNode nextNode = isSingleWildcard ? node.getWildcardChild() : node.getLiteralChild(level);
         if (nextNode == null) {
             return false;
         }
-        boolean childEmpty = removeFilter(nextNode, levels, levelIndex + 1, clientId, sharedGroup, shared);
+        boolean childEmpty = removeFilter(nextNode, filter, nextStart, clientId, sharedGroup, shared);
         if (childEmpty) {
-            if ("+".equals(level)) {
+            if (isSingleWildcard) {
                 node.clearWildcardChild(nextNode);
             } else {
                 node.removeLiteralChild(level, nextNode);
@@ -265,28 +444,72 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
         return node.isEmpty();
     }
 
-    private void collectMatches(
-            TopicTrieNode node,
-            String[] topicLevels,
-            int levelIndex,
-            Set<String> directSubscribers,
-            Map<String, Set<String>> sharedSubscribersByGroup
+    private void collectWildcardMatches(
+        TopicTrieNode node,
+        String topic,
+        int startIndex,
+        Set<String> directSubscribers,
+        Map<String, Set<String>> sharedSubscribersByGroup
     ) {
         if (node == null) {
             return;
         }
         node.collectHash(directSubscribers, sharedSubscribersByGroup);
-        if (levelIndex >= topicLevels.length) {
+        int len = topic.length();
+        if (startIndex > len) {
             node.collectTerminal(directSubscribers, sharedSubscribersByGroup);
             return;
         }
-        String currentLevel = topicLevels[levelIndex];
-        collectMatches(node.getLiteralChild(currentLevel), topicLevels, levelIndex + 1, directSubscribers, sharedSubscribersByGroup);
-        collectMatches(node.getWildcardChild(), topicLevels, levelIndex + 1, directSubscribers, sharedSubscribersByGroup);
+        int slash = topic.indexOf('/', startIndex);
+        int endIndex = slash < 0 ? len : slash;
+        int nextStart = slash < 0 ? len + 1 : slash + 1;
+
+        if (node.hasLiteralChildren()) {
+            TopicTrieNode literalChild = node.getLiteralChild(topic.substring(startIndex, endIndex));
+            if (literalChild != null) {
+                collectWildcardMatches(literalChild, topic, nextStart, directSubscribers, sharedSubscribersByGroup);
+            }
+        }
+        TopicTrieNode wildcardChild = node.getWildcardChild();
+        if (wildcardChild != null) {
+            collectWildcardMatches(wildcardChild, topic, nextStart, directSubscribers, sharedSubscribersByGroup);
+        }
     }
 
-    private static String[] splitLevels(String topic) {
-        return topic.split("/", -1);
+    private boolean hasWildcardMatch(TopicTrieNode node, String topic, int startIndex) {
+        if (node == null) {
+            return false;
+        }
+        if (node.hasHashMatch()) {
+            return true;
+        }
+        int len = topic.length();
+        if (startIndex > len) {
+            return node.hasTerminalMatch();
+        }
+        int slash = topic.indexOf('/', startIndex);
+        int endIndex = slash < 0 ? len : slash;
+        int nextStart = slash < 0 ? len + 1 : slash + 1;
+
+        if (node.hasLiteralChildren()) {
+            TopicTrieNode literalChild = node.getLiteralChild(topic.substring(startIndex, endIndex));
+            if (literalChild != null && hasWildcardMatch(literalChild, topic, nextStart)) {
+                return true;
+            }
+        }
+        TopicTrieNode wildcardChild = node.getWildcardChild();
+        return wildcardChild != null && hasWildcardMatch(wildcardChild, topic, nextStart);
+    }
+
+    private static ParsedFilter parseFilter(String topicFilter) {
+        SharedSubscription.Parsed shared = SharedSubscription.parse(topicFilter);
+        String realFilter = shared != null ? shared.topicFilter() : topicFilter;
+        return new ParsedFilter(
+            realFilter,
+            shared != null ? shared.group() : null,
+            shared != null,
+            TopicMatcher.hasWildcard(realFilter)
+        );
     }
 
     /**
@@ -311,5 +534,135 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
             return ref;
         });
         return last[0];
+    }
+
+    private record ParsedFilter(String realFilter, String group, boolean shared, boolean wildcard) {
+    }
+
+    /**
+     * Compact exact-topic bucket.
+     *
+     * <p>Single direct subscriber is stored directly as a {@code String} without allocating a {@code Set}.</p>
+     */
+    private static final class ExactTopicBucket {
+        private volatile Object direct;
+        private volatile ConcurrentMap<String, Set<String>> shared;
+
+        @SuppressWarnings("unchecked")
+        void add(String clientId, String group, boolean isShared) {
+            if (!isShared) {
+                Object current = direct;
+                if (current == null) {
+                    direct = clientId;
+                    return;
+                }
+                if (current instanceof String existing) {
+                    if (existing.equals(clientId)) {
+                        return;
+                    }
+                    Set<String> set = ConcurrentHashMap.newKeySet(4);
+                    set.add(existing);
+                    set.add(clientId);
+                    direct = set;
+                    return;
+                }
+                ((Set<String>) current).add(clientId);
+                return;
+            }
+            ConcurrentMap<String, Set<String>> sharedMap = shared;
+            if (sharedMap == null) {
+                sharedMap = new ConcurrentHashMap<>(4);
+                shared = sharedMap;
+            }
+            sharedMap.computeIfAbsent(group, ignored -> ConcurrentHashMap.newKeySet(4)).add(clientId);
+        }
+
+        @SuppressWarnings("unchecked")
+        void remove(String clientId, String group, boolean isShared) {
+            if (!isShared) {
+                Object current = direct;
+                if (current == null) {
+                    return;
+                }
+                if (current instanceof String existing) {
+                    if (existing.equals(clientId)) {
+                        direct = null;
+                    }
+                    return;
+                }
+                Set<String> set = (Set<String>) current;
+                set.remove(clientId);
+                if (set.size() == 1) {
+                    direct = set.iterator().next();
+                } else if (set.isEmpty()) {
+                    direct = null;
+                }
+                return;
+            }
+            ConcurrentMap<String, Set<String>> sharedMap = shared;
+            if (sharedMap == null || group == null) {
+                return;
+            }
+            Set<String> clients = sharedMap.get(group);
+            if (clients != null) {
+                clients.remove(clientId);
+                if (clients.isEmpty()) {
+                    sharedMap.remove(group, clients);
+                }
+            }
+            if (sharedMap.isEmpty()) {
+                shared = null;
+            }
+        }
+
+        boolean isEmpty() {
+            Object d = direct;
+            ConcurrentMap<String, Set<String>> s = shared;
+            return d == null && (s == null || s.isEmpty());
+        }
+
+        @SuppressWarnings("unchecked")
+        void collectInto(Set<String> directOut, Map<String, Set<String>> sharedOut) {
+            Object current = direct;
+            if (current instanceof String single) {
+                directOut.add(single);
+            } else if (current instanceof Set<?> set && !set.isEmpty()) {
+                directOut.addAll((Set<String>) set);
+            }
+            ConcurrentMap<String, Set<String>> sharedMap = shared;
+            if (sharedMap != null && !sharedMap.isEmpty()) {
+                sharedMap.forEach((group, clients) -> {
+                    if (clients != null && !clients.isEmpty()) {
+                        sharedOut.computeIfAbsent(group, ignored -> new HashSet<>()).addAll(clients);
+                    }
+                });
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        SubscriptionMatchResult toMatchResult() {
+            Object current = direct;
+            ConcurrentMap<String, Set<String>> sharedMap = shared;
+            if ((sharedMap == null || sharedMap.isEmpty()) && current instanceof String single) {
+                return new SubscriptionMatchResult(Collections.singleton(single), Collections.emptyMap());
+            }
+            Set<String> directOut = current == null ? Collections.emptySet() : new LinkedHashSet<>();
+            Map<String, Set<String>> sharedOut = (sharedMap == null || sharedMap.isEmpty())
+                ? Collections.emptyMap()
+                : new HashMap<>(sharedMap.size());
+            if (current instanceof String single) {
+                directOut.add(single);
+            } else if (current instanceof Set<?> set && !set.isEmpty()) {
+                directOut.addAll((Set<String>) set);
+            }
+            if (sharedMap != null && !sharedMap.isEmpty()) {
+                sharedMap.forEach((group, clients) -> {
+                    if (clients != null && !clients.isEmpty()) {
+                        sharedOut.put(group, new HashSet<>(clients));
+                    }
+                });
+            }
+            return new SubscriptionMatchResult(directOut, sharedOut);
+        }
     }
 }

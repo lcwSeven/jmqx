@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -93,6 +95,62 @@ class BrokerInflightManagerTest {
 
         qos2Store.saveInbound("client-1", Qos2InboundInflightMessage.waitingPubRel(3, "sensor/temp", new byte[]{3}, false));
         assertTrue(manager.hasPersistedSessionState("client-1", registry));
+    }
+
+    @Test
+    void shouldAvoidCrossStoreDeletesAndSupportFlowControlAndSlotFreedCallback() {
+        CountingQos1Store qos1Store = new CountingQos1Store();
+        CountingQos2Store qos2Store = new CountingQos2Store();
+        BrokerInflightManager manager = new BrokerInflightManager(qos1Store, qos2Store, Logger.getAnonymousLogger());
+        AtomicReference<String> freedClient = new AtomicReference<>();
+        manager.setInflightSlotFreedListener(freedClient::set);
+        try {
+            manager.trackInflightQos1("c1", 1, "t/1", new byte[]{1});
+            assertEquals(1, manager.outboundInflightCount("c1"));
+            assertFalse(manager.canSendOutbound("c1", 1));
+            assertTrue(manager.canSendOutbound("c1", 2));
+            assertEquals(0, qos2Store.outboundRemoveCount.get());
+
+            manager.trackInflightQos2("c1", 2, "t/2", new byte[]{2});
+            assertEquals(2, manager.outboundInflightCount("c1"));
+            assertEquals(0, qos1Store.removeCount.get());
+
+            manager.onPubAck("c1", 1);
+            assertEquals(1, manager.outboundInflightCount("c1"));
+            assertEquals("c1", freedClient.get());
+            assertEquals(1, qos1Store.removeCount.get());
+            assertEquals(0, qos2Store.outboundRemoveCount.get());
+
+            freedClient.set(null);
+            assertTrue(manager.onPubRec("c1", 2));
+            manager.onPubComp("c1", 2);
+            assertEquals(0, manager.outboundInflightCount("c1"));
+            assertEquals("c1", freedClient.get());
+            assertEquals(1, qos2Store.outboundRemoveCount.get());
+            assertEquals(1, qos1Store.removeCount.get());
+        } finally {
+            manager.close();
+        }
+    }
+
+    private static final class CountingQos1Store extends InMemoryQos1InflightStore {
+        final AtomicInteger removeCount = new AtomicInteger(0);
+
+        @Override
+        public void remove(String clientId, int packetId) {
+            removeCount.incrementAndGet();
+            super.remove(clientId, packetId);
+        }
+    }
+
+    private static final class CountingQos2Store extends InMemoryQos2InflightStore {
+        final AtomicInteger outboundRemoveCount = new AtomicInteger(0);
+
+        @Override
+        public void removeOutbound(String clientId, int packetId) {
+            outboundRemoveCount.incrementAndGet();
+            super.removeOutbound(clientId, packetId);
+        }
     }
 
     private static class InMemoryQos1InflightStore implements Qos1InflightStore {

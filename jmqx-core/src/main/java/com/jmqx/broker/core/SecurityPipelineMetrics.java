@@ -2,6 +2,7 @@ package com.jmqx.broker.core;
 
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 
 /**
@@ -97,24 +98,26 @@ public class SecurityPipelineMetrics {
     private void recordConnectLatency(long durationNanos, String clientId, String outcome) {
         connectAuthLatencyNanos.add(Math.max(0L, durationNanos));
         updateMax(connectAuthMaxNanos, durationNanos);
-        logIfSlow(connectAuthSlow, connectAuthLastSlowLogAtMs, durationNanos,
-            "[AUTH] slow connect auth, clientId=" + clientId + ", outcome=" + outcome
-                + ", costMs=" + nanosToMillis(durationNanos));
+        long costMs = nanosToMillis(durationNanos);
+        if (costMs >= SLOW_THRESHOLD_MS) {
+            logSlow(connectAuthSlow, connectAuthLastSlowLogAtMs,
+                () -> "[AUTH] slow connect auth, clientId=" + clientId + ", outcome=" + outcome
+                    + ", costMs=" + costMs);
+        }
     }
 
     private void recordPublishAclLatency(long durationNanos, String clientId, String topic, String outcome) {
         publishAclLatencyNanos.add(Math.max(0L, durationNanos));
         updateMax(publishAclMaxNanos, durationNanos);
-        logIfSlow(publishAclSlow, publishAclLastSlowLogAtMs, durationNanos,
-            "[ACL] slow publish acl, clientId=" + clientId + ", topic=" + topic
-                + ", outcome=" + outcome + ", costMs=" + nanosToMillis(durationNanos));
+        long costMs = nanosToMillis(durationNanos);
+        if (costMs >= SLOW_THRESHOLD_MS) {
+            logSlow(publishAclSlow, publishAclLastSlowLogAtMs,
+                () -> "[ACL] slow publish acl, clientId=" + clientId + ", topic=" + topic
+                    + ", outcome=" + outcome + ", costMs=" + costMs);
+        }
     }
 
-    private void logIfSlow(LongAdder slowCounter, AtomicLong lastLogAtMs, long durationNanos, String message) {
-        long costMs = nanosToMillis(durationNanos);
-        if (costMs < SLOW_THRESHOLD_MS) {
-            return;
-        }
+    private void logSlow(LongAdder slowCounter, AtomicLong lastLogAtMs, Supplier<String> messageSupplier) {
         slowCounter.increment();
         long now = System.currentTimeMillis();
         long last = lastLogAtMs.get();
@@ -124,7 +127,7 @@ public class SecurityPipelineMetrics {
         if (!lastLogAtMs.compareAndSet(last, now)) {
             return;
         }
-        logger.warning(message);
+        logger.warning(messageSupplier);
     }
 
     private static void updateMax(AtomicLong max, long candidate) {

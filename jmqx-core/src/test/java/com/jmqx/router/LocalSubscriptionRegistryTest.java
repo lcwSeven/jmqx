@@ -2,6 +2,8 @@ package com.jmqx.router;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -48,5 +50,65 @@ class LocalSubscriptionRegistryTest {
 
         assertEquals(Set.of("client-b"), temperatureMatch.getDirectSubscribers());
         assertTrue(humidityMatch.getDirectSubscribers().isEmpty());
+    }
+
+    @Test
+    void shouldPromoteAndDemoteExactSingleSubscriberBucketsAndSkipWildcardTier() {
+        LocalSubscriptionRegistry registry = new LocalSubscriptionRegistry();
+        String topic = "device/dev-001/cmd";
+
+        assertFalse(registry.hasMatch(topic));
+        assertTrue(registry.subscribeAndCheckFirst("dev-1", topic, 0));
+        assertTrue(registry.hasMatch(topic));
+        assertFalse(registry.hasMatch("device/dev-002/cmd"));
+        assertEquals(Set.of("dev-1"), registry.findSubscriptionMatch(topic).getDirectSubscribers());
+
+        // Promote single String -> Set
+        assertFalse(registry.subscribeAndCheckFirst("dev-2", topic, 0));
+        assertEquals(Set.of("dev-1", "dev-2"), registry.findSubscriptionMatch(topic).getDirectSubscribers());
+
+        // Add exact shared subscriber on the same topic
+        assertTrue(registry.subscribeAndCheckFirst("worker-1", "$share/g1/" + topic, 1));
+        SubscriptionMatchResult mixed = registry.findSubscriptionMatch(topic);
+        assertEquals(Set.of("dev-1", "dev-2"), mixed.getDirectSubscribers());
+        assertEquals(Set.of("worker-1"), mixed.getSharedSubscribersByGroup().get("g1"));
+
+        // Demote Set -> String -> empty
+        assertFalse(registry.unsubscribeAndCheckLast("dev-1", topic));
+        assertEquals(Set.of("dev-2"), registry.findSubscriptionMatch(topic).getDirectSubscribers());
+        assertTrue(registry.unsubscribeAndCheckLast("dev-2", topic));
+        assertTrue(registry.hasMatch(topic)); // shared subscriber still exists
+        assertTrue(registry.unsubscribeAndCheckLast("worker-1", "$share/g1/" + topic));
+        assertFalse(registry.hasMatch(topic));
+    }
+
+    @Test
+    void shouldCollectExactAndWildcardMatchesIntoReusableBuffers() {
+        LocalSubscriptionRegistry registry = new LocalSubscriptionRegistry();
+
+        registry.subscribeAndCheckFirst("exact-client", "factory/line1/temp", 0);
+        registry.subscribeAndCheckFirst("plus-client", "factory/+/temp", 0);
+        registry.subscribeAndCheckFirst("hash-client", "factory/#", 0);
+        registry.subscribeAndCheckFirst("shared-exact", "$share/sg/factory/line1/temp", 0);
+        registry.subscribeAndCheckFirst("shared-wild", "$share/sg/factory/+/#", 0);
+
+        Set<String> directOut = new LinkedHashSet<>();
+        Map<String, Set<String>> sharedOut = new HashMap<>();
+
+        registry.collectSubscriptionMatch("factory/line1/temp", directOut, sharedOut);
+        assertEquals(Set.of("exact-client", "plus-client", "hash-client"), directOut);
+        assertEquals(Set.of("shared-exact", "shared-wild"), sharedOut.get("sg"));
+
+        assertTrue(registry.hasMatch("factory/line1/temp"));
+        assertTrue(registry.hasMatch("factory/line9/pressure"));
+        assertFalse(registry.hasMatch("other/topic"));
+
+        Set<String> removedLast = registry.removeClientAndCollectLastTopics("hash-client");
+        assertEquals(Set.of("factory/#"), removedLast);
+
+        directOut.clear();
+        sharedOut.clear();
+        registry.collectSubscriptionMatch("factory/line1/temp", directOut, sharedOut);
+        assertEquals(Set.of("exact-client", "plus-client"), directOut);
     }
 }

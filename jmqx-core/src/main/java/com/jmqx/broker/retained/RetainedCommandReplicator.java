@@ -1,5 +1,6 @@
 package com.jmqx.broker.retained;
 
+import com.jmqx.broker.core.AsyncMetadataCommandSubmitter;
 import com.jmqx.cluster.MetadataCommand;
 import com.jmqx.cluster.MetadataCommandGateway;
 
@@ -20,12 +21,25 @@ public class RetainedCommandReplicator {
     private static final String OP_RETAINED_REMOVE = "remove";
 
     private final MetadataCommandGateway metadataCommandGateway;
+    private final AsyncMetadataCommandSubmitter asyncMetadataCommandSubmitter;
     private final String nodeId;
     private final Logger logger;
     private final ConcurrentMap<String, MetadataCommand> pendingRetainedCommands = new ConcurrentHashMap<>();
 
     public RetainedCommandReplicator(MetadataCommandGateway metadataCommandGateway, String nodeId, Logger logger) {
         this.metadataCommandGateway = metadataCommandGateway;
+        this.asyncMetadataCommandSubmitter = null;
+        this.nodeId = (nodeId == null || nodeId.isBlank()) ? "node-1" : nodeId;
+        this.logger = logger == null ? Logger.getLogger(RetainedCommandReplicator.class.getName()) : logger;
+    }
+
+    public RetainedCommandReplicator(
+        AsyncMetadataCommandSubmitter asyncMetadataCommandSubmitter,
+        String nodeId,
+        Logger logger
+    ) {
+        this.metadataCommandGateway = null;
+        this.asyncMetadataCommandSubmitter = asyncMetadataCommandSubmitter;
         this.nodeId = (nodeId == null || nodeId.isBlank()) ? "node-1" : nodeId;
         this.logger = logger == null ? Logger.getLogger(RetainedCommandReplicator.class.getName()) : logger;
     }
@@ -33,6 +47,10 @@ public class RetainedCommandReplicator {
     public void submitRetainedWithClusterSync(String topic, byte[] payload, int qos) {
         MetadataCommand command = buildRetainedCommand(topic, payload, qos);
         if (command == null) {
+            return;
+        }
+        if (asyncMetadataCommandSubmitter != null) {
+            asyncMetadataCommandSubmitter.submitAsync(command, "retained topic=" + topic);
             return;
         }
         if (submitRetainedCommand(command)) {
@@ -43,6 +61,10 @@ public class RetainedCommandReplicator {
     }
 
     public void retryPendingCommands() {
+        if (asyncMetadataCommandSubmitter != null) {
+            asyncMetadataCommandSubmitter.triggerDueRetries();
+            return;
+        }
         if (pendingRetainedCommands.isEmpty()) {
             return;
         }

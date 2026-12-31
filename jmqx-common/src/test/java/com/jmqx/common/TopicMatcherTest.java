@@ -7,26 +7,48 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TopicMatcherTest {
     @Test
+    void shouldDetectWildcards() {
+        assertFalse(TopicMatcher.hasWildcard("sensor/temp"));
+        assertFalse(TopicMatcher.hasWildcard(""));
+        assertFalse(TopicMatcher.hasWildcard(null));
+        assertTrue(TopicMatcher.hasWildcard("sensor/+/status"));
+        assertTrue(TopicMatcher.hasWildcard("sensor/#"));
+        assertTrue(TopicMatcher.hasWildcard("#"));
+    }
+
+    @Test
     void shouldMatchExactTopic() {
         assertTrue(TopicMatcher.matches("sensor/temp", "sensor/temp"));
         assertFalse(TopicMatcher.matches("sensor/temp", "sensor/humidity"));
+        assertTrue(TopicMatcher.matches("/", "/"));
+        assertFalse(TopicMatcher.matches("/", "/a"));
     }
 
     @Test
     void shouldMatchSingleLevelWildcard() {
         assertTrue(TopicMatcher.matches("sensor/+/status", "sensor/device-1/status"));
         assertFalse(TopicMatcher.matches("sensor/+/status", "sensor/device-1/data"));
+        assertTrue(TopicMatcher.matches("a/+", "a/"));
+        assertFalse(TopicMatcher.matches("a/+", "a"));
+        assertTrue(TopicMatcher.matches("/+", "/a"));
+        assertTrue(TopicMatcher.matches("/+", "/"));
     }
 
     @Test
     void shouldMatchMultiLevelWildcard() {
+        assertTrue(TopicMatcher.matches("#", "sensor"));
+        assertTrue(TopicMatcher.matches("#", "a/b/c"));
+        assertTrue(TopicMatcher.matches("#", ""));
         assertTrue(TopicMatcher.matches("sensor/#", "sensor"));
+        assertTrue(TopicMatcher.matches("sensor/#", "sensor/"));
         assertTrue(TopicMatcher.matches("sensor/#", "sensor/device-1/status"));
         assertFalse(TopicMatcher.matches("sensor/#", "system/device-1/status"));
+        assertFalse(TopicMatcher.matches("sensor/#/status", "sensor/a/status"));
     }
 
     @Test
-    void shouldRejectWhenTopicIsShorterThanFilter() {
+    void shouldRejectWhenTopicIsShorterOrLongerThanFilter() {
         assertFalse(TopicMatcher.matches("sensor/+/status", "sensor/device-1"));
+        assertFalse(TopicMatcher.matches("sensor/+", "sensor/device-1/extra"));
     }
 }

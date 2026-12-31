@@ -1,5 +1,6 @@
 package com.jmqx.broker.qos;
 
+import com.jmqx.broker.core.BrokerTimerWheel;
 import com.jmqx.broker.protocol.MqttPacketFactory;
 import com.jmqx.router.SubscriptionRegistry;
 import com.jmqx.session.ClientSession;
@@ -12,18 +13,18 @@ import com.jmqx.store.qos.Qos2InflightStore;
 import com.jmqx.store.qos.Qos2OutboundInflightMessage;
 import io.netty.channel.Channel;
 import io.netty.handler.codec.mqtt.MqttQoS;
+import io.netty.util.Timeout;
 
-import java.util.concurrent.DelayQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.Delayed;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.logging.Logger;
 
 /**
  * QoS inflight 状态管理器。
- * 负责 packetId 分配、QoS1/QoS2 出入站状态机、重试与重连恢复。
+ * 负责 packetId 分配、QoS1/QoS2 出入站状态机、时间轮 O(1) 重试调度、流控计数与重连恢复。
+ * 已消除跨存储冗余 delete 与 DelayQueue 僵尸任务堆积。
  *
  * @author liucaiwen
  * @date 2026/4/12
@@ -34,23 +35,76 @@ public class BrokerInflightManager {
     private static final int QOS1_MAX_RETRIES = 3;
     private static final long QOS2_RETRY_INTERVAL_MS = 5000L;
     private static final int QOS2_MAX_RETRIES = 5;
-    private static final int RETRY_POLL_LIMIT_PER_TICK = 4096;
 
     private final Qos1InflightStore qos1InflightStore;
     private final Qos2InflightStore qos2InflightStore;
     private final Logger logger;
+    private final BrokerTimerWheel timerWheel;
+    private final boolean ownsTimerWheel;
+
+    private volatile SessionRegistry sessionRegistry;
+    private volatile Consumer<String> inflightSlotFreedListener;
+
     private final ConcurrentMap<String, AtomicInteger> outboundPacketIdByClient = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, ConcurrentMap<Integer, OutboundInflightMessage>> outboundInflightByClient = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, ConcurrentMap<Integer, Timeout>> retryTimeoutsByClient = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, ConcurrentMap<Integer, Qos2InboundInflightMessage>> inboundQos2ByClient = new ConcurrentHashMap<>();
-    private final DelayQueue<InflightRetryTask> retryQueue = new DelayQueue<>();
 
     public BrokerInflightManager(Qos1InflightStore qos1InflightStore, Qos2InflightStore qos2InflightStore, Logger logger) {
+        this(qos1InflightStore, qos2InflightStore, logger, new BrokerTimerWheel(), true);
+    }
+
+    public BrokerInflightManager(
+            Qos1InflightStore qos1InflightStore,
+            Qos2InflightStore qos2InflightStore,
+            Logger logger,
+            BrokerTimerWheel timerWheel
+    ) {
+        this(qos1InflightStore, qos2InflightStore, logger, timerWheel == null ? new BrokerTimerWheel() : timerWheel, timerWheel == null);
+    }
+
+    private BrokerInflightManager(
+            Qos1InflightStore qos1InflightStore,
+            Qos2InflightStore qos2InflightStore,
+            Logger logger,
+            BrokerTimerWheel timerWheel,
+            boolean ownsTimerWheel
+    ) {
         this.qos1InflightStore = qos1InflightStore == null ? Qos1InflightStore.NOOP : qos1InflightStore;
         this.qos2InflightStore = qos2InflightStore == null ? Qos2InflightStore.NOOP : qos2InflightStore;
         this.logger = logger == null ? Logger.getLogger(BrokerInflightManager.class.getName()) : logger;
+        this.timerWheel = timerWheel;
+        this.ownsTimerWheel = ownsTimerWheel;
+    }
+
+    public void bindSessionRegistry(SessionRegistry sessionRegistry) {
+        this.sessionRegistry = sessionRegistry;
+    }
+
+    public void setInflightSlotFreedListener(Consumer<String> listener) {
+        this.inflightSlotFreedListener = listener;
+    }
+
+    public int outboundInflightCount(String clientId) {
+        if (clientId == null || clientId.isBlank()) {
+            return 0;
+        }
+        ConcurrentMap<Integer, OutboundInflightMessage> inflight = outboundInflightByClient.get(clientId);
+        return inflight == null ? 0 : inflight.size();
+    }
+
+    public boolean canSendOutbound(String clientId, int receiveMaximum) {
+        if (receiveMaximum <= 0) {
+            return true;
+        }
+        return outboundInflightCount(clientId) < receiveMaximum;
     }
 
     public void removeRuntimeState(String clientId) {
+        if (clientId == null) {
+            return;
+        }
+        cancelAllRetryTimeouts(clientId);
         outboundInflightByClient.remove(clientId);
         inboundQos2ByClient.remove(clientId);
         outboundPacketIdByClient.remove(clientId);
@@ -131,10 +185,11 @@ public class BrokerInflightManager {
         if (existing == null || existing.qos() != MqttQoS.AT_LEAST_ONCE.value()) {
             return;
         }
-        removeOutboundInflight(clientId, packetId, inflight);
+        removeOutboundInflight(clientId, packetId, MqttQoS.AT_LEAST_ONCE.value(), inflight);
         if (inflight.isEmpty()) {
             outboundInflightByClient.remove(clientId, inflight);
         }
+        notifySlotFreed(clientId);
     }
 
     public boolean onPubRec(String clientId, int packetId) {
@@ -211,14 +266,20 @@ public class BrokerInflightManager {
                 || existing.qos2State() != Qos2State.WAIT_PUBCOMP) {
             return;
         }
-        removeOutboundInflight(clientId, packetId, inflight);
+        removeOutboundInflight(clientId, packetId, MqttQoS.EXACTLY_ONCE.value(), inflight);
         if (inflight.isEmpty()) {
             outboundInflightByClient.remove(clientId, inflight);
         }
+        notifySlotFreed(clientId);
     }
 
+    /**
+     * 兼容旧周期调用入口：重试已由 BrokerTimerWheel 自动驱动，此处仅确保 sessionRegistry 已绑定。
+     */
     public void retryInflight(SessionRegistry sessionRegistry) {
-        processDueRetryTasks(sessionRegistry);
+        if (this.sessionRegistry == null && sessionRegistry != null) {
+            this.sessionRegistry = sessionRegistry;
+        }
     }
 
     public void restoreInflightState(String clientId, boolean sessionPresent, Channel channel) {
@@ -251,75 +312,69 @@ public class BrokerInflightManager {
     }
 
     public void close() {
+        for (ConcurrentMap<Integer, Timeout> clientTimeouts : retryTimeoutsByClient.values()) {
+            for (Timeout timeout : clientTimeouts.values()) {
+                timeout.cancel();
+            }
+            clientTimeouts.clear();
+        }
+        retryTimeoutsByClient.clear();
+        if (ownsTimerWheel) {
+            timerWheel.stop();
+        }
         qos1InflightStore.close();
         qos2InflightStore.close();
     }
 
-    private void processDueRetryTasks(SessionRegistry sessionRegistry) {
-        long now = System.currentTimeMillis();
-        int processed = 0;
-        while (processed < RETRY_POLL_LIMIT_PER_TICK) {
-            InflightRetryTask task = retryQueue.poll();
-            if (task == null) {
-                return;
-            }
-            processed++;
-            String clientId = task.clientId();
-            int packetId = task.packetId();
-            ConcurrentMap<Integer, OutboundInflightMessage> inflight = outboundInflightByClient.get(clientId);
-            if (inflight == null) {
-                continue;
-            }
-            OutboundInflightMessage entry = inflight.get(packetId);
-            if (entry == null) {
-                if (inflight.isEmpty()) {
-                    outboundInflightByClient.remove(clientId, inflight);
-                }
-                continue;
-            }
-            long expectedRetryAt = entry.lastSentAtMs() + retryIntervalMs(entry);
-            // 旧任务（例如状态已更新后留下的历史重试任务）直接丢弃，避免重复入队造成队列膨胀。
-            if (task.retryAtMs() != expectedRetryAt) {
-                continue;
-            }
-            if (expectedRetryAt > now) {
-                retryQueue.offer(new InflightRetryTask(clientId, packetId, expectedRetryAt));
-                continue;
-            }
-            ClientSession session = sessionRegistry == null ? null : sessionRegistry.get(clientId).orElse(null);
-            Channel channel = session == null ? null : session.channel();
-            if (channel == null || !channel.isActive()) {
-                retryQueue.offer(new InflightRetryTask(clientId, packetId, now + retryIntervalMs(entry)));
-                continue;
-            }
-            if (reachRetryLimit(entry)) {
-                removeOutboundInflight(clientId, packetId, inflight);
-                if (inflight.isEmpty()) {
-                    outboundInflightByClient.remove(clientId, inflight);
-                }
-                continue;
-            }
-            if (entry.qos() == MqttQoS.AT_LEAST_ONCE.value()) {
-                channel.writeAndFlush(MqttPacketFactory.buildQos1PublishMessage(entry.topic(), entry.payload(), packetId, true));
-                OutboundInflightMessage retried = entry.nextQos1Retry(now);
-                putOutboundInflight(clientId, packetId, retried, inflight);
-            } else if (entry.qos() == MqttQoS.EXACTLY_ONCE.value()) {
-                if (entry.qos2State() == Qos2State.WAIT_PUBCOMP) {
-                    channel.writeAndFlush(MqttPacketFactory.buildPubRelMessage(packetId));
-                } else {
-                    channel.writeAndFlush(MqttPacketFactory.buildQos2PublishMessage(entry.topic(), entry.payload(), packetId, true));
-                }
-                OutboundInflightMessage retried = entry.nextQos2Retry(now);
-                putOutboundInflight(clientId, packetId, retried, inflight);
-            }
+    private void onRetryTick(String clientId, int packetId, long expectedLastSentAtMs) {
+        ConcurrentMap<Integer, OutboundInflightMessage> inflight = outboundInflightByClient.get(clientId);
+        if (inflight == null) {
+            return;
+        }
+        OutboundInflightMessage entry = inflight.get(packetId);
+        if (entry == null) {
             if (inflight.isEmpty()) {
                 outboundInflightByClient.remove(clientId, inflight);
             }
+            return;
+        }
+        if (entry.lastSentAtMs() != expectedLastSentAtMs) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        SessionRegistry registry = this.sessionRegistry;
+        ClientSession session = registry == null ? null : registry.get(clientId).orElse(null);
+        Channel channel = session == null ? null : session.channel();
+        if (channel == null || !channel.isActive()) {
+            // 离线时不消耗重试次数，仅在时间轮中延后等待重连
+            scheduleRetry(clientId, packetId, entry);
+            return;
+        }
+        if (reachRetryLimit(entry)) {
+            removeOutboundInflight(clientId, packetId, entry.qos(), inflight);
+            if (inflight.isEmpty()) {
+                outboundInflightByClient.remove(clientId, inflight);
+            }
+            notifySlotFreed(clientId);
+            return;
+        }
+        if (entry.qos() == MqttQoS.AT_LEAST_ONCE.value()) {
+            channel.writeAndFlush(MqttPacketFactory.buildQos1PublishMessage(entry.topic(), entry.payload(), packetId, true));
+            putOutboundInflight(clientId, packetId, entry.nextQos1Retry(now), inflight);
+        } else if (entry.qos() == MqttQoS.EXACTLY_ONCE.value()) {
+            if (entry.qos2State() == Qos2State.WAIT_PUBCOMP) {
+                channel.writeAndFlush(MqttPacketFactory.buildPubRelMessage(packetId));
+            } else {
+                channel.writeAndFlush(MqttPacketFactory.buildQos2PublishMessage(entry.topic(), entry.payload(), packetId, true));
+            }
+            putOutboundInflight(clientId, packetId, entry.nextQos2Retry(now), inflight);
         }
     }
 
     private void restoreOutboundInflightState(String clientId, Channel channel) {
+        cancelAllRetryTimeouts(clientId);
         ConcurrentMap<Integer, OutboundInflightMessage> inflight = new ConcurrentHashMap<>();
+        outboundInflightByClient.put(clientId, inflight);
         int maxPacketId = 0;
         long now = System.currentTimeMillis();
         for (Qos1InflightMessage message : qos1InflightStore.listByClient(clientId)) {
@@ -354,10 +409,9 @@ public class BrokerInflightManager {
         }
         if (inflight.isEmpty()) {
             outboundPacketIdByClient.remove(clientId);
-            outboundInflightByClient.remove(clientId);
+            outboundInflightByClient.remove(clientId, inflight);
             return;
         }
-        outboundInflightByClient.put(clientId, inflight);
         if (maxPacketId > 0) {
             int restoredMaxPacketId = maxPacketId;
             AtomicInteger sequence = outboundPacketIdByClient.computeIfAbsent(clientId, ignored -> new AtomicInteger(0));
@@ -401,6 +455,123 @@ public class BrokerInflightManager {
         return null;
     }
 
+    private void putOutboundInflight(
+            String clientId,
+            int packetId,
+            OutboundInflightMessage message,
+            ConcurrentMap<Integer, OutboundInflightMessage> inflight
+    ) {
+        if (clientId == null || clientId.isBlank() || packetId <= 0 || message == null || inflight == null) {
+            return;
+        }
+        inflight.put(packetId, message);
+        scheduleRetry(clientId, packetId, message);
+        if (message.qos() == MqttQoS.AT_LEAST_ONCE.value()) {
+            qos1InflightStore.save(clientId, new Qos1InflightMessage(
+                    packetId,
+                    message.topic(),
+                    message.payload() == null ? new byte[0] : message.payload().clone(),
+                    message.lastSentAtMs(),
+                    Math.max(0, message.retryCount())
+            ));
+            return;
+        }
+        qos2InflightStore.saveOutbound(clientId, new Qos2OutboundInflightMessage(
+                packetId,
+                message.topic(),
+                message.payload() == null ? new byte[0] : message.payload().clone(),
+                message.qos2State() == null ? Qos2State.WAIT_PUBREC.code() : message.qos2State().code(),
+                message.lastSentAtMs()
+        ));
+    }
+
+    private void removeOutboundInflight(
+            String clientId,
+            int packetId,
+            int qos,
+            ConcurrentMap<Integer, OutboundInflightMessage> inflight
+    ) {
+        cancelRetryTimeout(clientId, packetId);
+        if (inflight != null) {
+            inflight.remove(packetId);
+        }
+        if (qos == MqttQoS.AT_LEAST_ONCE.value()) {
+            qos1InflightStore.remove(clientId, packetId);
+        } else if (qos == MqttQoS.EXACTLY_ONCE.value()) {
+            qos2InflightStore.removeOutbound(clientId, packetId);
+        }
+    }
+
+    private void scheduleRetry(String clientId, int packetId, OutboundInflightMessage message) {
+        if (clientId == null || clientId.isBlank() || packetId <= 0 || message == null) {
+            return;
+        }
+        if (message.qos() != MqttQoS.AT_LEAST_ONCE.value() && message.qos() != MqttQoS.EXACTLY_ONCE.value()) {
+            return;
+        }
+        long expectedLastSentAtMs = message.lastSentAtMs();
+        long delayMs = retryIntervalMs(message);
+        Timeout next = timerWheel.schedule(() -> onRetryTick(clientId, packetId, expectedLastSentAtMs), delayMs);
+        if (next == null) {
+            return;
+        }
+        ConcurrentMap<Integer, Timeout> clientTimeouts = retryTimeoutsByClient
+                .computeIfAbsent(clientId, ignored -> new ConcurrentHashMap<>());
+        Timeout previous = clientTimeouts.put(packetId, next);
+        if (previous != null) {
+            previous.cancel();
+        }
+    }
+
+    private void cancelRetryTimeout(String clientId, int packetId) {
+        ConcurrentMap<Integer, Timeout> clientTimeouts = retryTimeoutsByClient.get(clientId);
+        if (clientTimeouts == null) {
+            return;
+        }
+        Timeout removed = clientTimeouts.remove(packetId);
+        if (removed != null) {
+            removed.cancel();
+        }
+        if (clientTimeouts.isEmpty()) {
+            retryTimeoutsByClient.remove(clientId, clientTimeouts);
+        }
+    }
+
+    private void cancelAllRetryTimeouts(String clientId) {
+        ConcurrentMap<Integer, Timeout> clientTimeouts = retryTimeoutsByClient.remove(clientId);
+        if (clientTimeouts == null) {
+            return;
+        }
+        for (Timeout timeout : clientTimeouts.values()) {
+            timeout.cancel();
+        }
+        clientTimeouts.clear();
+    }
+
+    private void notifySlotFreed(String clientId) {
+        Consumer<String> listener = this.inflightSlotFreedListener;
+        if (listener != null) {
+            listener.accept(clientId);
+        }
+    }
+
+    private static long retryIntervalMs(OutboundInflightMessage message) {
+        if (message == null) {
+            return QOS1_RETRY_INTERVAL_MS;
+        }
+        return message.qos() == MqttQoS.EXACTLY_ONCE.value() ? QOS2_RETRY_INTERVAL_MS : QOS1_RETRY_INTERVAL_MS;
+    }
+
+    private static boolean reachRetryLimit(OutboundInflightMessage message) {
+        if (message == null) {
+            return true;
+        }
+        if (message.qos() == MqttQoS.EXACTLY_ONCE.value()) {
+            return message.retryCount() >= QOS2_MAX_RETRIES;
+        }
+        return message.retryCount() >= QOS1_MAX_RETRIES;
+    }
+
     public record InboundQos2ReleaseDecision(InboundQos2Publish publish, boolean alreadyCompleted) {
         public static InboundQos2ReleaseDecision process(InboundQos2Publish publish) {
             return new InboundQos2ReleaseDecision(publish, false);
@@ -422,97 +593,4 @@ public class BrokerInflightManager {
             return publish != null || alreadyCompleted;
         }
     }
-
-    private void putOutboundInflight(
-            String clientId,
-            int packetId,
-            OutboundInflightMessage message,
-            ConcurrentMap<Integer, OutboundInflightMessage> inflight
-    ) {
-        if (clientId == null || clientId.isBlank() || packetId <= 0 || message == null || inflight == null) {
-            return;
-        }
-        inflight.put(packetId, message);
-        scheduleRetry(clientId, packetId, message);
-        if (message.qos() == MqttQoS.AT_LEAST_ONCE.value()) {
-            qos1InflightStore.save(clientId, new Qos1InflightMessage(
-                    packetId,
-                    message.topic(),
-                    message.payload() == null ? new byte[0] : message.payload().clone(),
-                    message.lastSentAtMs(),
-                    Math.max(0, message.retryCount())
-            ));
-            qos2InflightStore.removeOutbound(clientId, packetId);
-            return;
-        }
-        qos2InflightStore.saveOutbound(clientId, new Qos2OutboundInflightMessage(
-                packetId,
-                message.topic(),
-                message.payload() == null ? new byte[0] : message.payload().clone(),
-                message.qos2State() == null ? Qos2State.WAIT_PUBREC.code() : message.qos2State().code(),
-                message.lastSentAtMs()
-        ));
-        qos1InflightStore.remove(clientId, packetId);
-    }
-
-    private void removeOutboundInflight(
-            String clientId,
-            int packetId,
-            ConcurrentMap<Integer, OutboundInflightMessage> inflight
-    ) {
-        if (inflight != null) {
-            inflight.remove(packetId);
-        }
-        qos1InflightStore.remove(clientId, packetId);
-        qos2InflightStore.removeOutbound(clientId, packetId);
-    }
-
-    private void scheduleRetry(String clientId, int packetId, OutboundInflightMessage message) {
-        if (clientId == null || clientId.isBlank() || packetId <= 0 || message == null) {
-            return;
-        }
-        if (message.qos() != MqttQoS.AT_LEAST_ONCE.value() && message.qos() != MqttQoS.EXACTLY_ONCE.value()) {
-            return;
-        }
-        long retryAtMs = message.lastSentAtMs() + retryIntervalMs(message);
-        retryQueue.offer(new InflightRetryTask(clientId, packetId, retryAtMs));
-    }
-
-    private static long retryIntervalMs(OutboundInflightMessage message) {
-        if (message == null) {
-            return QOS1_RETRY_INTERVAL_MS;
-        }
-        return message.qos() == MqttQoS.EXACTLY_ONCE.value() ? QOS2_RETRY_INTERVAL_MS : QOS1_RETRY_INTERVAL_MS;
-    }
-
-    private static boolean reachRetryLimit(OutboundInflightMessage message) {
-        if (message == null) {
-            return true;
-        }
-        if (message.qos() == MqttQoS.EXACTLY_ONCE.value()) {
-            return message.retryCount() >= QOS2_MAX_RETRIES;
-        }
-        return message.retryCount() >= QOS1_MAX_RETRIES;
-    }
-
-    private record InflightRetryTask(String clientId, int packetId, long retryAtMs) implements Delayed {
-        @Override
-        public long getDelay(TimeUnit unit) {
-            long delayMs = retryAtMs - System.currentTimeMillis();
-            return unit.convert(delayMs, TimeUnit.MILLISECONDS);
-        }
-
-        @Override
-        public int compareTo(Delayed other) {
-            if (other == this) {
-                return 0;
-            }
-            long diff = getDelay(TimeUnit.MILLISECONDS) - other.getDelay(TimeUnit.MILLISECONDS);
-            if (diff == 0L) {
-                return 0;
-            }
-            return diff < 0 ? -1 : 1;
-        }
-    }
-
 }

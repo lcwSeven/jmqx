@@ -1,5 +1,6 @@
 package com.jmqx.broker.protocol;
 
+import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.mqtt.MqttFixedHeader;
 import io.netty.handler.codec.mqtt.MqttMessage;
@@ -9,6 +10,7 @@ import io.netty.handler.codec.mqtt.MqttProperties;
 import io.netty.handler.codec.mqtt.MqttPublishMessage;
 import io.netty.handler.codec.mqtt.MqttPublishVariableHeader;
 import io.netty.handler.codec.mqtt.MqttQoS;
+import io.netty.handler.codec.mqtt.MqttReasonCodeAndPropertiesVariableHeader;
 
 /**
  * MQTT 报文构建与解析工具。
@@ -20,40 +22,94 @@ public final class MqttPacketFactory {
     private MqttPacketFactory() {
     }
 
-    public static MqttPublishMessage buildQos1PublishMessage(String topic, byte[] payload, int packetId, boolean dup) {
+    public static MqttPublishMessage buildQos0PublishMessage(String topic, ByteBuf payload, boolean retain) {
+        return buildQos0PublishMessage(topic, payload, retain, MqttProperties.NO_PROPERTIES);
+    }
+
+    public static MqttPublishMessage buildQos0PublishMessage(
+        String topic,
+        ByteBuf payload,
+        boolean retain,
+        MqttProperties properties
+    ) {
         return new MqttPublishMessage(
-                new MqttFixedHeader(MqttMessageType.PUBLISH, dup, MqttQoS.AT_LEAST_ONCE, false, 0),
-                new MqttPublishVariableHeader(topic, packetId, MqttProperties.NO_PROPERTIES),
-                Unpooled.wrappedBuffer(payload)
+            new MqttFixedHeader(MqttMessageType.PUBLISH, false, MqttQoS.AT_MOST_ONCE, retain, 0),
+            new MqttPublishVariableHeader(topic, 0, safeProperties(properties)),
+            payload == null ? Unpooled.EMPTY_BUFFER : payload
+        );
+    }
+
+    public static MqttPublishMessage buildQos1PublishMessage(String topic, byte[] payload, int packetId, boolean dup) {
+        return buildQos1PublishMessage(topic, Unpooled.wrappedBuffer(payload), packetId, dup, false, MqttProperties.NO_PROPERTIES);
+    }
+
+    public static MqttPublishMessage buildQos1PublishMessage(String topic, ByteBuf payload, int packetId, boolean dup) {
+        return buildQos1PublishMessage(topic, payload, packetId, dup, false, MqttProperties.NO_PROPERTIES);
+    }
+
+    public static MqttPublishMessage buildQos1PublishMessage(
+        String topic,
+        ByteBuf payload,
+        int packetId,
+        boolean dup,
+        boolean retain,
+        MqttProperties properties
+    ) {
+        return new MqttPublishMessage(
+            new MqttFixedHeader(MqttMessageType.PUBLISH, dup, MqttQoS.AT_LEAST_ONCE, retain, 0),
+            new MqttPublishVariableHeader(topic, packetId, safeProperties(properties)),
+            payload == null ? Unpooled.EMPTY_BUFFER : payload
         );
     }
 
     public static MqttPublishMessage buildQos2PublishMessage(String topic, byte[] payload, int packetId, boolean dup) {
+        return buildQos2PublishMessage(topic, Unpooled.wrappedBuffer(payload), packetId, dup, false, MqttProperties.NO_PROPERTIES);
+    }
+
+    public static MqttPublishMessage buildQos2PublishMessage(String topic, ByteBuf payload, int packetId, boolean dup) {
+        return buildQos2PublishMessage(topic, payload, packetId, dup, false, MqttProperties.NO_PROPERTIES);
+    }
+
+    public static MqttPublishMessage buildQos2PublishMessage(
+        String topic,
+        ByteBuf payload,
+        int packetId,
+        boolean dup,
+        boolean retain,
+        MqttProperties properties
+    ) {
         return new MqttPublishMessage(
-                new MqttFixedHeader(MqttMessageType.PUBLISH, dup, MqttQoS.EXACTLY_ONCE, false, 0),
-                new MqttPublishVariableHeader(topic, packetId, MqttProperties.NO_PROPERTIES),
-                Unpooled.wrappedBuffer(payload)
+            new MqttFixedHeader(MqttMessageType.PUBLISH, dup, MqttQoS.EXACTLY_ONCE, retain, 0),
+            new MqttPublishVariableHeader(topic, packetId, safeProperties(properties)),
+            payload == null ? Unpooled.EMPTY_BUFFER : payload
         );
     }
 
     public static MqttMessage buildPubRecMessage(int packetId) {
         return new MqttMessage(
-                new MqttFixedHeader(MqttMessageType.PUBREC, false, MqttQoS.AT_MOST_ONCE, false, 0),
-                MqttMessageIdVariableHeader.from(packetId)
+            new MqttFixedHeader(MqttMessageType.PUBREC, false, MqttQoS.AT_MOST_ONCE, false, 0),
+            MqttMessageIdVariableHeader.from(packetId)
         );
     }
 
     public static MqttMessage buildPubRelMessage(int packetId) {
         return new MqttMessage(
-                new MqttFixedHeader(MqttMessageType.PUBREL, false, MqttQoS.AT_LEAST_ONCE, false, 0),
-                MqttMessageIdVariableHeader.from(packetId)
+            new MqttFixedHeader(MqttMessageType.PUBREL, false, MqttQoS.AT_LEAST_ONCE, false, 0),
+            MqttMessageIdVariableHeader.from(packetId)
         );
     }
 
     public static MqttMessage buildPubCompMessage(int packetId) {
         return new MqttMessage(
-                new MqttFixedHeader(MqttMessageType.PUBCOMP, false, MqttQoS.AT_MOST_ONCE, false, 0),
-                MqttMessageIdVariableHeader.from(packetId)
+            new MqttFixedHeader(MqttMessageType.PUBCOMP, false, MqttQoS.AT_MOST_ONCE, false, 0),
+            MqttMessageIdVariableHeader.from(packetId)
+        );
+    }
+
+    public static MqttMessage buildMqtt5Disconnect(byte reasonCode) {
+        return new MqttMessage(
+            new MqttFixedHeader(MqttMessageType.DISCONNECT, false, MqttQoS.AT_MOST_ONCE, false, 0),
+            new MqttReasonCodeAndPropertiesVariableHeader(reasonCode, MqttProperties.NO_PROPERTIES)
         );
     }
 
@@ -65,5 +121,9 @@ public final class MqttPacketFactory {
             return messageIdVariableHeader.messageId();
         }
         return null;
+    }
+
+    private static MqttProperties safeProperties(MqttProperties properties) {
+        return properties == null ? MqttProperties.NO_PROPERTIES : properties;
     }
 }

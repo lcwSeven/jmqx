@@ -7,18 +7,24 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 /**
- * Trie node that stores direct and shared subscribers for terminal and hash matches.
+ * Lazy-allocated Trie node that stores direct and shared subscribers for terminal and hash matches.
+ *
+ * <p>All internal maps/sets are initialized on first write and nulled out when emptied so
+ * sparse wildcard trees keep minimal heap footprint. ConcurrentHashMap-backed structures
+ * remain safe under {@code StampedLock.tryOptimisticRead()}.</p>
  *
  * @author liucaiwen
  * @date 2026/4/9
  */
 public class TopicTrieNode {
-    private final ConcurrentMap<String, TopicTrieNode> children = new ConcurrentHashMap<>();
+    private static final int INITIAL_CAPACITY = 4;
+
+    private volatile ConcurrentMap<String, TopicTrieNode> children;
     private volatile TopicTrieNode wildcardChild;
-    private final Set<String> terminalSubscribers = ConcurrentHashMap.newKeySet();
-    private final Set<String> hashSubscribers = ConcurrentHashMap.newKeySet();
-    private final ConcurrentMap<String, Set<String>> terminalSharedSubscribers = new ConcurrentHashMap<>();
-    private final ConcurrentMap<String, Set<String>> hashSharedSubscribers = new ConcurrentHashMap<>();
+    private volatile Set<String> terminalSubscribers;
+    private volatile Set<String> hashSubscribers;
+    private volatile ConcurrentMap<String, Set<String>> terminalSharedSubscribers;
+    private volatile ConcurrentMap<String, Set<String>> hashSharedSubscribers;
 
     public TopicTrieNode getOrCreateWildcardChild() {
         TopicTrieNode current = wildcardChild;
@@ -34,15 +40,33 @@ public class TopicTrieNode {
     }
 
     public TopicTrieNode getOrCreateLiteralChild(String level) {
-        return children.computeIfAbsent(level, ignored -> new TopicTrieNode());
+        ConcurrentMap<String, TopicTrieNode> map = children;
+        if (map == null) {
+            map = new ConcurrentHashMap<>(INITIAL_CAPACITY);
+            children = map;
+        }
+        return map.computeIfAbsent(level, ignored -> new TopicTrieNode());
     }
 
     public TopicTrieNode getLiteralChild(String level) {
-        return children.get(level);
+        ConcurrentMap<String, TopicTrieNode> map = children;
+        return map == null ? null : map.get(level);
+    }
+
+    public boolean hasLiteralChildren() {
+        ConcurrentMap<String, TopicTrieNode> map = children;
+        return map != null && !map.isEmpty();
     }
 
     public void removeLiteralChild(String level, TopicTrieNode expected) {
-        children.remove(level, expected);
+        ConcurrentMap<String, TopicTrieNode> map = children;
+        if (map == null) {
+            return;
+        }
+        map.remove(level, expected);
+        if (map.isEmpty()) {
+            children = null;
+        }
     }
 
     public TopicTrieNode getWildcardChild() {
@@ -57,76 +81,151 @@ public class TopicTrieNode {
 
     public void addTerminal(String clientId, String group, boolean shared) {
         if (!shared) {
-            terminalSubscribers.add(clientId);
+            Set<String> set = terminalSubscribers;
+            if (set == null) {
+                set = ConcurrentHashMap.newKeySet(INITIAL_CAPACITY);
+                terminalSubscribers = set;
+            }
+            set.add(clientId);
             return;
         }
-        terminalSharedSubscribers.computeIfAbsent(group, ignored -> ConcurrentHashMap.newKeySet()).add(clientId);
+        ConcurrentMap<String, Set<String>> map = terminalSharedSubscribers;
+        if (map == null) {
+            map = new ConcurrentHashMap<>(INITIAL_CAPACITY);
+            terminalSharedSubscribers = map;
+        }
+        map.computeIfAbsent(group, ignored -> ConcurrentHashMap.newKeySet(INITIAL_CAPACITY)).add(clientId);
     }
 
     public void removeTerminal(String clientId, String group, boolean shared) {
         if (!shared) {
-            terminalSubscribers.remove(clientId);
+            Set<String> set = terminalSubscribers;
+            if (set != null) {
+                set.remove(clientId);
+                if (set.isEmpty()) {
+                    terminalSubscribers = null;
+                }
+            }
             return;
         }
-        removeSharedClient(terminalSharedSubscribers, group, clientId);
+        ConcurrentMap<String, Set<String>> map = terminalSharedSubscribers;
+        if (map != null && removeSharedClient(map, group, clientId)) {
+            terminalSharedSubscribers = null;
+        }
     }
 
     public void addHash(String clientId, String group, boolean shared) {
         if (!shared) {
-            hashSubscribers.add(clientId);
+            Set<String> set = hashSubscribers;
+            if (set == null) {
+                set = ConcurrentHashMap.newKeySet(INITIAL_CAPACITY);
+                hashSubscribers = set;
+            }
+            set.add(clientId);
             return;
         }
-        hashSharedSubscribers.computeIfAbsent(group, ignored -> ConcurrentHashMap.newKeySet()).add(clientId);
+        ConcurrentMap<String, Set<String>> map = hashSharedSubscribers;
+        if (map == null) {
+            map = new ConcurrentHashMap<>(INITIAL_CAPACITY);
+            hashSharedSubscribers = map;
+        }
+        map.computeIfAbsent(group, ignored -> ConcurrentHashMap.newKeySet(INITIAL_CAPACITY)).add(clientId);
     }
 
     public void removeHash(String clientId, String group, boolean shared) {
         if (!shared) {
-            hashSubscribers.remove(clientId);
+            Set<String> set = hashSubscribers;
+            if (set != null) {
+                set.remove(clientId);
+                if (set.isEmpty()) {
+                    hashSubscribers = null;
+                }
+            }
             return;
         }
-        removeSharedClient(hashSharedSubscribers, group, clientId);
+        ConcurrentMap<String, Set<String>> map = hashSharedSubscribers;
+        if (map != null && removeSharedClient(map, group, clientId)) {
+            hashSharedSubscribers = null;
+        }
     }
 
     public void collectTerminal(Set<String> directSubscribers, Map<String, Set<String>> sharedSubscribersByGroup) {
-        directSubscribers.addAll(terminalSubscribers);
-        collectShared(terminalSharedSubscribers, sharedSubscribersByGroup);
+        Set<String> direct = terminalSubscribers;
+        if (direct != null && !direct.isEmpty()) {
+            directSubscribers.addAll(direct);
+        }
+        ConcurrentMap<String, Set<String>> shared = terminalSharedSubscribers;
+        if (shared != null && !shared.isEmpty()) {
+            collectShared(shared, sharedSubscribersByGroup);
+        }
     }
 
     public void collectHash(Set<String> directSubscribers, Map<String, Set<String>> sharedSubscribersByGroup) {
-        directSubscribers.addAll(hashSubscribers);
-        collectShared(hashSharedSubscribers, sharedSubscribersByGroup);
+        Set<String> direct = hashSubscribers;
+        if (direct != null && !direct.isEmpty()) {
+            directSubscribers.addAll(direct);
+        }
+        ConcurrentMap<String, Set<String>> shared = hashSharedSubscribers;
+        if (shared != null && !shared.isEmpty()) {
+            collectShared(shared, sharedSubscribersByGroup);
+        }
+    }
+
+    public boolean hasTerminalMatch() {
+        Set<String> direct = terminalSubscribers;
+        if (direct != null && !direct.isEmpty()) {
+            return true;
+        }
+        ConcurrentMap<String, Set<String>> shared = terminalSharedSubscribers;
+        return shared != null && !shared.isEmpty();
+    }
+
+    public boolean hasHashMatch() {
+        Set<String> direct = hashSubscribers;
+        if (direct != null && !direct.isEmpty()) {
+            return true;
+        }
+        ConcurrentMap<String, Set<String>> shared = hashSharedSubscribers;
+        return shared != null && !shared.isEmpty();
     }
 
     public boolean isEmpty() {
-        return children.isEmpty()
+        ConcurrentMap<String, TopicTrieNode> c = children;
+        Set<String> t = terminalSubscribers;
+        Set<String> h = hashSubscribers;
+        ConcurrentMap<String, Set<String>> ts = terminalSharedSubscribers;
+        ConcurrentMap<String, Set<String>> hs = hashSharedSubscribers;
+        return (c == null || c.isEmpty())
             && wildcardChild == null
-            && terminalSubscribers.isEmpty()
-            && hashSubscribers.isEmpty()
-            && terminalSharedSubscribers.isEmpty()
-            && hashSharedSubscribers.isEmpty();
+            && (t == null || t.isEmpty())
+            && (h == null || h.isEmpty())
+            && (ts == null || ts.isEmpty())
+            && (hs == null || hs.isEmpty());
     }
 
-    private void collectShared(Map<String, Set<String>> source, Map<String, Set<String>> target) {
-        source.forEach((group, subscribers) ->
-            target.computeIfAbsent(group, ignored -> new HashSet<>()).addAll(subscribers)
-        );
+    private static void collectShared(Map<String, Set<String>> source, Map<String, Set<String>> target) {
+        source.forEach((group, subscribers) -> {
+            if (subscribers != null && !subscribers.isEmpty()) {
+                target.computeIfAbsent(group, ignored -> new HashSet<>()).addAll(subscribers);
+            }
+        });
     }
 
-    private static void removeSharedClient(
+    private static boolean removeSharedClient(
         ConcurrentMap<String, Set<String>> sharedSubscribers,
         String group,
         String clientId
     ) {
         if (group == null) {
-            return;
+            return sharedSubscribers.isEmpty();
         }
         Set<String> clients = sharedSubscribers.get(group);
-        if (clients == null) {
-            return;
+        if (clients != null) {
+            clients.remove(clientId);
+            if (clients.isEmpty()) {
+                sharedSubscribers.remove(group, clients);
+            }
         }
-        clients.remove(clientId);
-        if (clients.isEmpty()) {
-            sharedSubscribers.remove(group, clients);
-        }
+        return sharedSubscribers.isEmpty();
     }
 }
