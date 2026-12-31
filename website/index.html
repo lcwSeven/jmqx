@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,18 +9,18 @@
       document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "light dark";
     } catch {}
   </script>
-  <title>JMQX — 开源、高性能的 Java 物联网消息服务器</title>
-  <meta name="description" content="JMQX 是一款开源的 Java 分布式物联网消息服务器（MQTT Broker），帮你把百万台汽车、工厂设备、传感器与 App 稳定接入云端，实时收发消息并轻松对接业务系统。">
+  <title>JMQX — Open-Source, High-Performance Java IoT Messaging Server</title>
+  <meta name="description" content="JMQX is an open-source distributed MQTT broker written in Java. Connect millions of cars, factory machines, sensors, and mobile apps to the cloud reliably and route data cleanly to your backend systems.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://lcwseven.github.io/jmqx/">
-  <meta property="og:title" content="JMQX — 开源、高性能的 Java 物联网消息服务器">
-  <meta property="og:description" content="让百万台物联网设备，像发微信一样实时互联。纯 Java 打造，团队零门槛，随时水平扩展。">
+  <meta property="og:title" content="JMQX — Open-Source, High-Performance Java IoT Messaging Server">
+  <meta property="og:description" content="Connect millions of IoT devices, simply and reliably. Pure Java, zero learning curve for Java teams, and horizontally scalable.">
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
   <link rel="stylesheet" href="assets/styles.css">
   <script type="module" src="assets/app.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#main" data-i18n="skip">跳转到正文</a>
+  <a class="skip-link" href="#main" data-i18n="skip">Skip to main content</a>
 
   <!-- Sticky Navigation Bar -->
   <header class="site-header" id="site-header">
@@ -43,35 +43,35 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
               <path d="M4 6h16M4 12h16M4 18h16"/>
             </svg>
-            <span data-i18n="nav.menu">菜单</span>
+            <span data-i18n="nav.menu">Menu</span>
           </button>
 
           <ul id="site-menu" class="site-menu" popover="auto">
-            <li><a href="#what" data-i18n="nav.what">简介</a></li>
-            <li><a href="#why" data-i18n="nav.why">为什么选 JMQX</a></li>
-            <li><a href="#use-cases" data-i18n="nav.cases">应用场景</a></li>
-            <li><a href="#start" data-i18n="nav.start">快速上手</a></li>
-            <li><a href="docs.html" data-i18n="nav.docs">文档</a></li>
+            <li><a href="#what" data-i18n="nav.what">Overview</a></li>
+            <li><a href="#why" data-i18n="nav.why">Why JMQX</a></li>
+            <li><a href="#use-cases" data-i18n="nav.cases">Use Cases</a></li>
+            <li><a href="#start" data-i18n="nav.start">Quick Start</a></li>
+            <li><a href="docs.html" data-i18n="nav.docs">Docs</a></li>
           </ul>
         </nav>
 
         <div class="header-actions">
           <button class="icon-btn" id="lang-toggle" type="button" aria-label="Switch language">
-            <span id="lang-label">EN</span>
+            <span id="lang-label">中文</span>
           </button>
           <button class="icon-btn theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color scheme">
             <span class="when-light">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <circle cx="12" cy="12" r="4"/>
-                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l1.41 1.41"/>
               </svg>
-              <span class="sr-only" data-i18n="theme.toDark">切换到深色主题</span>
+              <span class="sr-only" data-i18n="theme.toDark">Switch to dark theme</span>
             </span>
             <span class="when-dark">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
               </svg>
-              <span class="sr-only" data-i18n="theme.toLight">切换到浅色主题</span>
+              <span class="sr-only" data-i18n="theme.toLight">Switch to light theme</span>
             </span>
           </button>
           <a class="icon-btn" href="https://github.com/lcwSeven/jmqx" target="_blank" rel="noreferrer noopener" aria-label="GitHub repository">
@@ -79,7 +79,7 @@
               <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"/>
             </svg>
           </a>
-          <a class="nav-cta" href="#start" data-i18n="nav.cta">立即开始</a>
+          <a class="nav-cta" href="#start" data-i18n="nav.cta">Get Started</a>
         </div>
       </div>
     </div>
@@ -91,20 +91,20 @@
       <div class="container">
         <div class="hero-top">
           <div class="announcement-pill">
-            <span class="pill-tag">开源</span>
-            <span data-i18n="hero.pill">纯 Java 打造 · 支持主流 MQTT 3.1.1 &amp; 5.0 协议</span>
+            <span class="pill-tag" data-i18n="hero.tag">Open Source</span>
+            <span data-i18n="hero.pill">Pure Java · Standard MQTT 3.1.1 &amp; 5.0</span>
           </div>
           <h1>
-            <span data-i18n="hero.title1">让百万台物联网设备，</span>
-            <span class="hero-gradient" data-i18n="hero.title2">像发微信一样实时互联</span>
+            <span data-i18n="hero.title1">Connect Millions of IoT Devices,</span>
+            <span class="hero-gradient" data-i18n="hero.title2">Simply and Reliably</span>
           </h1>
           <p class="hero-lead" data-i18n="hero.lead">
-            JMQX 是一款开源的 Java 分布式物联网消息服务器（MQTT Broker）。帮你把汽车、工厂设备、传感器与手机 App 稳定接入云端，实时收发消息，并把数据轻松流转到数据库和业务系统。
+            JMQX is an open-source distributed MQTT broker written in Java. Connect cars, factory machines, sensors, and mobile apps to the cloud, deliver messages in real time, and route data cleanly to your databases and backend services.
           </p>
           <div class="cta-group">
-            <a class="btn btn-emerald" href="#start" data-i18n="hero.ctaStart">1 分钟快速开始</a>
-            <a class="btn btn-hero-ghost" href="docs.html#quickstart" data-i18n="hero.ctaDocs">阅读官方文档</a>
-            <a class="btn btn-hero-ghost" href="https://github.com/lcwSeven/jmqx" target="_blank" rel="noreferrer noopener" data-i18n="hero.ctaGithub">GitHub 源码</a>
+            <a class="btn btn-emerald" href="#start" data-i18n="hero.ctaStart">Start in 1 Minute</a>
+            <a class="btn btn-hero-ghost" href="docs.html#quickstart" data-i18n="hero.ctaDocs">Read the Docs</a>
+            <a class="btn btn-hero-ghost" href="https://github.com/lcwSeven/jmqx" target="_blank" rel="noreferrer noopener" data-i18n="hero.ctaGithub">GitHub</a>
           </div>
         </div>
 
@@ -114,8 +114,8 @@
             <div class="window-dots" aria-hidden="true">
               <span></span><span></span><span></span>
             </div>
-            <div class="showcase-title" data-i18n="flow.title">设备 → JMQX 消息中心 → 业务系统</div>
-            <button type="button" class="motion-toggle" id="flow-motion-toggle" data-i18n="flow.pause">暂停动画</button>
+            <div class="showcase-title" data-i18n="flow.title">Devices → JMQX Hub → Your Business Systems</div>
+            <button type="button" class="motion-toggle" id="flow-motion-toggle" data-i18n="flow.pause">Pause</button>
           </div>
           <div class="flow-svg-wrap">
             <svg class="flow-svg" viewBox="0 0 980 250" role="img" aria-labelledby="hero-flow-title">
@@ -143,58 +143,58 @@
               <!-- Left: Devices -->
               <g>
                 <rect x="24" y="30" width="196" height="56" rx="12" fill="#0d1729" stroke="rgba(0,214,143,0.4)"/>
-                <text x="122" y="55" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700" data-svg-i18n="svg.d1t">网联汽车</text>
-                <text x="122" y="74" text-anchor="middle" fill="#6ee7b7" font-size="11" data-svg-i18n="svg.d1s">位置、车况实时上报</text>
+                <text x="122" y="55" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700" data-svg-i18n="svg.d1t">Connected Cars</text>
+                <text x="122" y="74" text-anchor="middle" fill="#6ee7b7" font-size="11" data-svg-i18n="svg.d1s">Live location &amp; diagnostics</text>
 
                 <rect x="24" y="97" width="196" height="56" rx="12" fill="#0d1729" stroke="rgba(0,214,143,0.4)"/>
-                <text x="122" y="122" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700" data-svg-i18n="svg.d2t">工厂设备与传感器</text>
-                <text x="122" y="141" text-anchor="middle" fill="#6ee7b7" font-size="11" data-svg-i18n="svg.d2s">温度、电量、运行状态</text>
+                <text x="122" y="122" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700" data-svg-i18n="svg.d2t">Factory &amp; Sensors</text>
+                <text x="122" y="141" text-anchor="middle" fill="#6ee7b7" font-size="11" data-svg-i18n="svg.d2s">Temp, power &amp; status</text>
 
                 <rect x="24" y="164" width="196" height="56" rx="12" fill="#0d1729" stroke="rgba(0,214,143,0.4)"/>
-                <text x="122" y="189" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700" data-svg-i18n="svg.d3t">智能家居 &amp; 手机 App</text>
-                <text x="122" y="208" text-anchor="middle" fill="#6ee7b7" font-size="11" data-svg-i18n="svg.d3s">远程控制与实时推送</text>
+                <text x="122" y="189" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700" data-svg-i18n="svg.d3t">Smart Home &amp; Apps</text>
+                <text x="122" y="208" text-anchor="middle" fill="#6ee7b7" font-size="11" data-svg-i18n="svg.d3s">Remote control &amp; push</text>
               </g>
 
               <!-- Center: JMQX -->
               <rect x="365" y="34" width="250" height="182" rx="18" fill="#0a1628" stroke="#00d68f" stroke-width="2"/>
               <text x="490" y="78" text-anchor="middle" fill="#34e3a5" font-size="22" font-weight="800">JMQX</text>
-              <text x="490" y="106" text-anchor="middle" fill="#e2e8f0" font-size="13" font-weight="600" data-svg-i18n="svg.core1">高性能物联网消息中心</text>
-              <text x="490" y="138" text-anchor="middle" fill="#94a3b8" font-size="12" data-svg-i18n="svg.core2">稳定接入 · 实时分发</text>
-              <text x="490" y="162" text-anchor="middle" fill="#94a3b8" font-size="12" data-svg-i18n="svg.core3">断网暂存 · 规则过滤</text>
-              <text x="490" y="192" text-anchor="middle" fill="#6ee7b7" font-size="11" data-svg-i18n="svg.core4">随时加机器扩容 · 升级不断线</text>
+              <text x="490" y="106" text-anchor="middle" fill="#e2e8f0" font-size="13" font-weight="600" data-svg-i18n="svg.core1">IoT Messaging Hub</text>
+              <text x="490" y="138" text-anchor="middle" fill="#94a3b8" font-size="12" data-svg-i18n="svg.core2">Reliable Connect · Fast Delivery</text>
+              <text x="490" y="162" text-anchor="middle" fill="#94a3b8" font-size="12" data-svg-i18n="svg.core3">Offline Queue · Smart Routing</text>
+              <text x="490" y="192" text-anchor="middle" fill="#6ee7b7" font-size="11" data-svg-i18n="svg.core4">Scale Out Anytime · Zero-Downtime</text>
 
               <!-- Right: Business Systems -->
               <g>
                 <rect x="760" y="30" width="196" height="56" rx="12" fill="#0d1729" stroke="rgba(56,189,248,0.4)"/>
-                <text x="858" y="55" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700" data-svg-i18n="svg.s1t">消息队列</text>
+                <text x="858" y="55" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700" data-svg-i18n="svg.s1t">Message Queues</text>
                 <text x="858" y="74" text-anchor="middle" fill="#7dd3fc" font-size="11" data-svg-i18n="svg.s1s">Kafka / RocketMQ</text>
 
                 <rect x="760" y="97" width="196" height="56" rx="12" fill="#0d1729" stroke="rgba(167,139,250,0.4)"/>
-                <text x="858" y="122" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700" data-svg-i18n="svg.s2t">业务数据库</text>
+                <text x="858" y="122" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700" data-svg-i18n="svg.s2t">Databases</text>
                 <text x="858" y="141" text-anchor="middle" fill="#c4b5fd" font-size="11" data-svg-i18n="svg.s2s">MySQL / PostgreSQL</text>
 
                 <rect x="760" y="164" width="196" height="56" rx="12" fill="#0d1729" stroke="rgba(56,189,248,0.4)"/>
-                <text x="858" y="189" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700" data-svg-i18n="svg.s3t">业务接口与告警</text>
-                <text x="858" y="208" text-anchor="middle" fill="#7dd3fc" font-size="11" data-svg-i18n="svg.s3s">Webhook / 监控大盘</text>
+                <text x="858" y="189" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700" data-svg-i18n="svg.s3t">APIs &amp; Alerts</text>
+                <text x="858" y="208" text-anchor="middle" fill="#7dd3fc" font-size="11" data-svg-i18n="svg.s3s">Webhook / Dashboards</text>
               </g>
             </svg>
           </div>
           <div class="showcase-metrics">
             <div class="showcase-stat">
-              <strong data-i18n="stat1.v">纯 Java 开源</strong>
-              <span data-i18n="stat1.l">Java 团队零学习门槛，轻松二开</span>
+              <strong data-i18n="stat1.v">Pure Java OSS</strong>
+              <span data-i18n="stat1.l">Easy for Java teams to adopt and extend</span>
             </div>
             <div class="showcase-stat">
-              <strong data-i18n="stat2.v">海量设备在线</strong>
-              <span data-i18n="stat2.l">高并发、低延迟、省服务器成本</span>
+              <strong data-i18n="stat2.v">Massive Scale</strong>
+              <span data-i18n="stat2.l">High throughput, low latency, lower cost</span>
             </div>
             <div class="showcase-stat">
-              <strong data-i18n="stat3.v">断网重启不丢</strong>
-              <span data-i18n="stat3.l">消息与订阅自动保存，上线即补发</span>
+              <strong data-i18n="stat3.v">Never Lose Data</strong>
+              <span data-i18n="stat3.l">Saves offline messages &amp; subscriptions</span>
             </div>
             <div class="showcase-stat">
-              <strong data-i18n="stat4.v">自带网页后台</strong>
-              <span data-i18n="stat4.l">看设备、配权限、管规则一目了然</span>
+              <strong data-i18n="stat4.v">Built-in Console</strong>
+              <span data-i18n="stat4.l">Manage devices, rules &amp; auth visually</span>
             </div>
           </div>
         </div>
@@ -205,23 +205,23 @@
     <section class="section" id="what">
       <div class="container">
         <div class="section-header centered">
-          <p class="section-kicker" data-i18n="what.kicker">JMQX 是做什么的</p>
-          <h2 data-i18n="what.title">专门解决物联网接入的三件麻烦事</h2>
-          <p data-i18n="what.subtitle">你只需要关注自己的业务逻辑，设备连接、消息收发和数据流转全部交给 JMQX。</p>
+          <p class="section-kicker" data-i18n="what.kicker">WHAT JMQX DOES</p>
+          <h2 data-i18n="what.title">Solves the 3 Hardest Parts of IoT Connectivity</h2>
+          <p data-i18n="what.subtitle">Focus on your product logic — let JMQX handle device connections, reliable messaging, and data delivery.</p>
         </div>
 
         <div class="pain-grid">
           <article class="pain-card reveal-card">
-            <h3 data-i18n="p1.t">设备连不上、扛不住高并发？</h3>
-            <p data-i18n="p1.d">专为海量长连接设计，不管是几万台传感器还是上百万辆汽车同时在线，都能稳定保持连接、秒级收发消息。</p>
+            <h3 data-i18n="p1.t">Struggling with massive device connections?</h3>
+            <p data-i18n="p1.d">Purpose-built for huge numbers of persistent connections, keeping tens of thousands to millions of devices online and responsive.</p>
           </article>
           <article class="pain-card reveal-card">
-            <h3 data-i18n="p2.t">弱网断线、服务重启怕丢数据？</h3>
-            <p data-i18n="p2.d">设备进隧道断网或服务器发版重启时，重要消息与订阅关系自动保存；网络一恢复立刻补发，不漏关键事件。</p>
+            <h3 data-i18n="p2.t">Worried about drops during weak networks or restarts?</h3>
+            <p data-i18n="p2.d">Important messages and subscriptions are automatically saved while devices are offline or servers restart, then delivered once back online.</p>
           </article>
           <article class="pain-card reveal-card">
-            <h3 data-i18n="p3.t">设备数据难对接后端系统？</h3>
-            <p data-i18n="p3.d">不用自己写一堆胶水代码来回转发，直接在后台配置规则，设备数据自动流入 Kafka、数据库或回调你的接口。</p>
+            <h3 data-i18n="p3.t">Tired of writing glue code to forward data?</h3>
+            <p data-i18n="p3.d">Configure simple rules right in the console to send filtered device data straight to Kafka, SQL databases, or your HTTP APIs.</p>
           </article>
         </div>
       </div>
@@ -231,9 +231,9 @@
     <section class="section section-alt" id="why">
       <div class="container">
         <div class="section-header centered">
-          <p class="section-kicker" data-i18n="why.kicker">为什么选择 JMQX</p>
-          <h2 data-i18n="why.title">6 个理由，让你的团队更省心</h2>
-          <p data-i18n="why.subtitle">既有媲美商业级产品的性能与功能，又保留 Java 生态最亲切的上手与维护体验。</p>
+          <p class="section-kicker" data-i18n="why.kicker">WHY CHOOSE JMQX</p>
+          <h2 data-i18n="why.title">6 Reasons Your Team Will Love It</h2>
+          <p data-i18n="why.subtitle">Enterprise-grade performance and reliability with the familiarity and productivity of the Java ecosystem.</p>
         </div>
 
         <div class="features-grid">
@@ -241,48 +241,48 @@
             <div class="feature-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg>
             </div>
-            <h3 data-i18n="w1.t">Java 团队零门槛，好懂好改</h3>
-            <p data-i18n="w1.d">完整使用 Java 编写，结构清晰。不用为了部署一个消息中间件再去学习一门小众语言，遇到定制需求自己就能改。</p>
+            <h3 data-i18n="w1.t">Zero Learning Curve for Java Teams</h3>
+            <p data-i18n="w1.d">Written cleanly in Java. No need to pick up a niche language just to run, debug, or customize your MQTT broker.</p>
           </article>
 
           <article class="feature-card reveal-card">
             <div class="feature-icon cyan" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
             </div>
-            <h3 data-i18n="w2.t">对标 EMQX 的高性能体验</h3>
-            <p data-i18n="w2.d">基于新一代 Java 平台全面重构，吞吐高、延迟低、内存省，用更少的服务器支撑更多设备在线。</p>
+            <h3 data-i18n="w2.t">EMQX-Class Performance</h3>
+            <p data-i18n="w2.d">Re-architected on the latest Java platform for high throughput, low latency, and efficient memory usage.</p>
           </article>
 
           <article class="feature-card reveal-card">
             <div class="feature-icon violet" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
             </div>
-            <h3 data-i18n="w3.t">写句 SQL，轻松过滤转发数据</h3>
-            <p data-i18n="w3.d">内置规则引擎，像查数据库一样筛选超温、故障等异常消息，一键发告警或批量写入业务库，改完立即生效。</p>
+            <h3 data-i18n="w3.t">Route Data with Simple SQL</h3>
+            <p data-i18n="w3.d">Write database-style SQL rules to filter anomalies, trigger alerts, and batch-insert records with instant hot reload.</p>
           </article>
 
           <article class="feature-card reveal-card">
             <div class="feature-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="8.5" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4M6.5 10l3.5 4M17.5 10 14 14"/></svg>
             </div>
-            <h3 data-i18n="w4.t">随时加机器扩容，升级不断线</h3>
-            <p data-i18n="w4.d">业务涨了直接多起几台节点就能分担连接；发版维护时会自动把在线设备平稳迁到其他机器，尽量不影响用户体验。</p>
+            <h3 data-i18n="w4.t">Scale Out &amp; Upgrade Without Downtime</h3>
+            <p data-i18n="w4.d">Add nodes as your fleet grows. Rolling upgrades smoothly migrate live connections instead of knocking devices offline.</p>
           </article>
 
           <article class="feature-card reveal-card">
             <div class="feature-icon cyan" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
             </div>
-            <h3 data-i18n="w5.t">安全管控开箱即用</h3>
-            <p data-i18n="w5.d">支持内置账号管理、数据库、Redis、HTTP 接口鉴权和黑名单，精准控制每台设备能连谁、能发哪些消息。</p>
+            <h3 data-i18n="w5.t">Security Built In</h3>
+            <p data-i18n="w5.d">Authenticate and authorize devices with built-in users, databases, Redis, HTTP APIs, and instant blacklists.</p>
           </article>
 
           <article class="feature-card reveal-card">
             <div class="feature-icon violet" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
             </div>
-            <h3 data-i18n="w6.t">自带网页控制台与监控</h3>
-            <p data-i18n="w6.d">不用额外搭一堆管理组件，启动后打开浏览器就能查看在线设备、配置安全规则、查看节点状态并对接监控大盘。</p>
+            <h3 data-i18n="w6.t">Visual Console &amp; Monitoring Included</h3>
+            <p data-i18n="w6.d">Inspect online clients, manage rules, monitor node health, and export metrics right out of the box.</p>
           </article>
         </div>
       </div>
@@ -292,9 +292,9 @@
     <section class="section" id="use-cases">
       <div class="container">
         <div class="section-header centered">
-          <p class="section-kicker" data-i18n="cases.kicker">应用场景</p>
-          <h2 data-i18n="cases.title">哪些业务适合使用 JMQX？</h2>
-          <p data-i18n="cases.subtitle">凡是需要“海量设备稳定联网 + 消息实时送达”的场景，JMQX 都能派上用场。</p>
+          <p class="section-kicker" data-i18n="cases.kicker">USE CASES</p>
+          <h2 data-i18n="cases.title">Where JMQX Fits Best</h2>
+          <p data-i18n="cases.subtitle">Any product that needs reliable, real-time communication with lots of connected devices.</p>
         </div>
 
         <div class="usecase-grid">
@@ -302,32 +302,32 @@
             <div class="feature-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 17h14M7 17l1.5-5h7L17 17M4 17v2M20 17v2M6 12l2-5h8l2 5"/></svg>
             </div>
-            <h3 data-i18n="uc1.t">车联网与出行</h3>
-            <p data-i18n="uc1.d">车辆位置、电池与车况高频上报，弱网环境自动补传，支持远程控车与状态实时查询。</p>
+            <h3 data-i18n="uc1.t">Connected Vehicles</h3>
+            <p data-i18n="uc1.d">Stream GPS and vehicle telemetry, survive tunnel disconnects, and deliver remote commands reliably.</p>
           </article>
 
           <article class="usecase-card reveal-card">
             <div class="feature-icon cyan" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 20h20M4 20V8l6 4V8l6 4V4h4v16"/></svg>
             </div>
-            <h3 data-i18n="uc2.t">工业与智慧工厂</h3>
-            <p data-i18n="uc2.d">集中采集产线设备数据，异常温度或故障秒级触发告警，同时自动批量写入数据库做报表分析。</p>
+            <h3 data-i18n="uc2.t">Smart Manufacturing</h3>
+            <p data-i18n="uc2.d">Collect high-frequency factory sensor data, trigger instant fault alerts, and batch-store history for analytics.</p>
           </article>
 
           <article class="usecase-card reveal-card">
             <div class="feature-icon violet" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
             </div>
-            <h3 data-i18n="uc3.t">智能家居与新能源</h3>
-            <p data-i18n="uc3.d">统一接入家电、充电桩、光伏电表与智能门锁，让手机 App 随时查看状态并低延迟下发指令。</p>
+            <h3 data-i18n="uc3.t">Smart Home &amp; Energy</h3>
+            <p data-i18n="uc3.d">Connect appliances, EV chargers, solar meters, and locks with responsive mobile app control.</p>
           </article>
 
           <article class="usecase-card reveal-card">
             <div class="feature-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
             </div>
-            <h3 data-i18n="uc4.t">Web 与 App 实时推送</h3>
-            <p data-i18n="uc4.d">原生支持浏览器 WebSocket 连接，轻松实现网页监控大屏、订单状态推送与实时通知。</p>
+            <h3 data-i18n="uc4.t">Web &amp; App Realtime Push</h3>
+            <p data-i18n="uc4.d">Native WebSocket support makes live dashboards, order updates, and notifications effortless.</p>
           </article>
         </div>
       </div>
@@ -337,46 +337,46 @@
     <section class="section section-alt" id="compare">
       <div class="container">
         <div class="section-header centered">
-          <p class="section-kicker" data-i18n="cmp.kicker">选型参考</p>
-          <h2 data-i18n="cmp.title">什么时候该选 JMQX？</h2>
-          <p data-i18n="cmp.subtitle">从团队效率与业务落地视角，一眼看清差异。</p>
+          <p class="section-kicker" data-i18n="cmp.kicker">COMPARISON</p>
+          <h2 data-i18n="cmp.title">When Should You Pick JMQX?</h2>
+          <p data-i18n="cmp.subtitle">A straightforward look from a team productivity and business perspective.</p>
         </div>
 
         <div tabindex="0" role="region" aria-labelledby="comparison-caption" class="table-wrapper reveal-card">
           <table class="comparison-table" id="comparison-table">
-            <caption id="comparison-caption" data-i18n="cmp.caption">业务视角选型对比</caption>
+            <caption id="comparison-caption" data-i18n="cmp.caption">Business-level comparison</caption>
             <thead>
               <tr>
-                <th scope="col" data-i18n="cmp.col.dim">你最关心的点</th>
+                <th scope="col" data-i18n="cmp.col.dim">What Matters Most</th>
                 <th scope="col" class="highlight-col">JMQX</th>
                 <th scope="col">EMQX</th>
-                <th scope="col" data-i18n="cmp.col.legacy">传统开源 Java 方案</th>
+                <th scope="col" data-i18n="cmp.col.legacy">Traditional Java OSS</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <th scope="row" data-i18n="cmp.r1.k">Java 团队上手与定制</th>
-                <td class="highlight-col" data-i18n="cmp.r1.a">极低门槛，Java 团队直接维护和二开</td>
-                <td data-i18n="cmp.r1.b">基于 Erlang，核心定制学习成本较高</td>
-                <td data-i18n="cmp.r1.c">上手容易，但高并发能力有限</td>
+                <th scope="row" data-i18n="cmp.r1.k">Java Team Adoption</th>
+                <td class="highlight-col" data-i18n="cmp.r1.a">Effortless to understand, operate, and extend in Java</td>
+                <td data-i18n="cmp.r1.b">Erlang-based; steeper learning curve to customize</td>
+                <td data-i18n="cmp.r1.c">Easy to start, limited under heavy scale</td>
               </tr>
               <tr>
-                <th scope="row" data-i18n="cmp.r2.k">高并发与响应速度</th>
-                <td class="highlight-col" data-i18n="cmp.r2.a">对标 EMQX，支持海量长连接与低延迟</td>
-                <td data-i18n="cmp.r2.b">行业标杆，超大规模验证充分</td>
-                <td data-i18n="cmp.r2.c">适合中小规模，连接上去容易抖动</td>
+                <th scope="row" data-i18n="cmp.r2.k">Scale &amp; Latency</th>
+                <td class="highlight-col" data-i18n="cmp.r2.a">Benchmarked against EMQX for high concurrency</td>
+                <td data-i18n="cmp.r2.b">Industry benchmark with massive deployments</td>
+                <td data-i18n="cmp.r2.c">Best for small-to-medium fleets</td>
               </tr>
               <tr>
-                <th scope="row" data-i18n="cmp.r3.k">数据处理与系统对接</th>
-                <td class="highlight-col" data-i18n="cmp.r3.a">自带 SQL 规则引擎，直连 Kafka / DB / Webhook</td>
-                <td data-i18n="cmp.r3.b">功能非常丰富，部分高级集成需商业版</td>
-                <td data-i18n="cmp.r3.c">基本只做转发，通常要自己再写消费者</td>
+                <th scope="row" data-i18n="cmp.r3.k">Data Integration</th>
+                <td class="highlight-col" data-i18n="cmp.r3.a">Built-in SQL rules for Kafka, DB, and Webhooks</td>
+                <td data-i18n="cmp.r3.b">Rich ecosystem; some connectors require Enterprise</td>
+                <td data-i18n="cmp.r3.c">Basic forwarding; custom consumers needed</td>
               </tr>
               <tr>
-                <th scope="row" data-i18n="cmp.r4.k">扩容与日常运维</th>
-                <td class="highlight-col" data-i18n="cmp.r4.a">开源自带分布式集群、网页后台与平滑升级</td>
-                <td data-i18n="cmp.r4.b">生态成熟完善</td>
-                <td data-i18n="cmp.r4.c">大多单机为主，集群和监控需要自己拼装</td>
+                <th scope="row" data-i18n="cmp.r4.k">Clustering &amp; Ops</th>
+                <td class="highlight-col" data-i18n="cmp.r4.a">Built-in clustering, console, and smooth upgrades</td>
+                <td data-i18n="cmp.r4.b">Mature and full-featured</td>
+                <td data-i18n="cmp.r4.c">Often single-node; DIY clustering &amp; monitoring</td>
               </tr>
             </tbody>
           </table>
@@ -388,41 +388,41 @@
     <section class="section" id="start">
       <div class="container">
         <div class="section-header centered">
-          <p class="section-kicker" data-i18n="start.kicker">快速上手</p>
-          <h2 data-i18n="start.title">3 步把 JMQX 跑起来</h2>
-          <p data-i18n="start.subtitle">不用折腾复杂的依赖环境，一分钟就能体验完整的消息服务器与网页后台。</p>
+          <p class="section-kicker" data-i18n="start.kicker">GET STARTED</p>
+          <h2 data-i18n="start.title">Up and Running in 3 Steps</h2>
+          <p data-i18n="start.subtitle">No complicated setup — try the full broker and web console in under a minute.</p>
         </div>
 
         <div class="steps-grid">
           <div class="step-card reveal-card">
             <span class="step-num">1</span>
-            <h3 data-i18n="st1.t">启动服务</h3>
-            <p data-i18n="st1.d">复制下面一条 Docker 命令即可在本地或服务器上运行 JMQX。</p>
+            <h3 data-i18n="st1.t">Start the Server</h3>
+            <p data-i18n="st1.d">Run JMQX locally or on any server with a single Docker command below.</p>
           </div>
           <div class="step-card reveal-card">
             <span class="step-num">2</span>
-            <h3 data-i18n="st2.t">打开网页后台</h3>
-            <p data-i18n="st2.d">浏览器访问 <code>http://127.0.0.1:18081/admin/</code>（默认账号 <code>admin / public</code>）管理设备与规则。</p>
+            <h3 data-i18n="st2.t">Open the Console</h3>
+            <p data-i18n="st2.d">Visit http://127.0.0.1:18081/admin/ (default login: admin / public) to manage devices and rules.</p>
           </div>
           <div class="step-card reveal-card">
             <span class="step-num">3</span>
-            <h3 data-i18n="st3.t">查阅完整文档</h3>
-            <p data-i18n="st3.d">去官方文档站获取 Java / Python / JS 接入示例、集群部署、监控告警与性能调优手册。</p>
+            <h3 data-i18n="st3.t">Explore the Docs</h3>
+            <p data-i18n="st3.d">Follow our step-by-step guides for Java/Python/JS SDKs, clustering, monitoring, and tuning.</p>
           </div>
         </div>
 
         <div class="code-block">
-          <div class="code-head"><span>Docker 一键启动</span><button type="button" class="copy-btn" data-copy data-i18n="btn.copy">复制</button></div>
+          <div class="code-head"><span data-i18n="start.codeTitle">Docker Quick Start</span><button type="button" class="copy-btn" data-copy data-i18n="btn.copy">Copy</button></div>
           <pre><code>git clone https://github.com/lcwSeven/jmqx.git &amp;&amp; cd jmqx
 docker build -t jmqx:2.2.0 .
 docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 -v $(pwd)/data:/opt/jmqx/data jmqx:2.2.0</code></pre>
         </div>
 
         <div class="start-links">
-          <a class="btn btn-emerald" href="docs.html#quickstart" data-i18n="link.qs">查看完整快速开始</a>
-          <a class="btn btn-secondary" href="docs.html#connect-clients" data-i18n="link.sdk">Java / Python / JS 接入示例</a>
-          <a class="btn btn-secondary" href="docs.html#deployment" data-i18n="link.dep">集群部署与运维</a>
-          <a class="btn btn-secondary" href="docs.html#best-practices" data-i18n="link.bp">性能调优与最佳实践</a>
+          <a class="btn btn-emerald" href="docs.html#quickstart" data-i18n="link.qs">Full Quick Start Guide</a>
+          <a class="btn btn-secondary" href="docs.html#connect-clients" data-i18n="link.sdk">Java / Python / JS Examples</a>
+          <a class="btn btn-secondary" href="docs.html#deployment" data-i18n="link.dep">Deployment &amp; Ops</a>
+          <a class="btn btn-secondary" href="docs.html#best-practices" data-i18n="link.bp">Best Practices</a>
         </div>
       </div>
     </section>
@@ -431,10 +431,10 @@ docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 -v $(pwd)/data:/opt/jmq
     <section class="section">
       <div class="container">
         <div class="cta-banner reveal-card">
-          <h2 data-i18n="cta.title">用最熟悉的 Java，轻松驾驭海量物联网连接</h2>
-          <p data-i18n="cta.desc">想了解协议细节、集群架构、安全配置或生产最佳实践？一切都在为你准备好的官方文档里。</p>
+          <h2 data-i18n="cta.title">Master Millions of IoT Connections with Java</h2>
+          <p data-i18n="cta.desc">Ready for protocol details, clustering, security setup, and tuning? Everything is waiting in the official docs.</p>
           <div class="cta-group">
-            <a class="btn btn-emerald" href="docs.html" data-i18n="cta.docs">进入官方文档</a>
+            <a class="btn btn-emerald" href="docs.html" data-i18n="cta.docs">Explore Official Docs</a>
             <a class="btn btn-hero-ghost" href="https://github.com/lcwSeven/jmqx" target="_blank" rel="noreferrer noopener" data-i18n="cta.star">Star on GitHub</a>
           </div>
         </div>
@@ -451,44 +451,44 @@ docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 -v $(pwd)/data:/opt/jmq
             <img src="assets/logo.svg" alt="" width="32" height="32">
             <span>JMQX</span>
           </a>
-          <p data-i18n="footer.desc">开源的 Java 分布式物联网消息服务器（MQTT Broker），简单好用、高性能、可随时水平扩展。</p>
+          <p data-i18n="footer.desc">Open-source distributed MQTT broker built in Java — simple to use, fast, and horizontally scalable.</p>
         </div>
 
         <div class="footer-col">
-          <h3 data-i18n="footer.c1">了解 JMQX</h3>
+          <h3 data-i18n="footer.c1">Discover</h3>
           <ul>
-            <li><a href="#what" data-i18n="nav.what">简介</a></li>
-            <li><a href="#why" data-i18n="nav.why">为什么选 JMQX</a></li>
-            <li><a href="#use-cases" data-i18n="nav.cases">应用场景</a></li>
-            <li><a href="#compare" data-i18n="cmp.kicker">选型参考</a></li>
+            <li><a href="#what" data-i18n="nav.what">Overview</a></li>
+            <li><a href="#why" data-i18n="nav.why">Why JMQX</a></li>
+            <li><a href="#use-cases" data-i18n="nav.cases">Use Cases</a></li>
+            <li><a href="#compare" data-i18n="cmp.kicker">COMPARISON</a></li>
           </ul>
         </div>
 
         <div class="footer-col">
-          <h3 data-i18n="footer.c2">官方文档</h3>
+          <h3 data-i18n="footer.c2">Documentation</h3>
           <ul>
-            <li><a href="docs.html#quickstart" data-i18n="doc.quickstart">安装与快速启动</a></li>
-            <li><a href="docs.html#connect-clients" data-i18n="doc.sdk">客户端接入示例</a></li>
-            <li><a href="docs.html#features" data-i18n="doc.features">功能特性手册</a></li>
-            <li><a href="docs.html#deployment" data-i18n="doc.deployment">部署与运维</a></li>
-            <li><a href="docs.html#best-practices" data-i18n="doc.bestPractices">最佳实践</a></li>
+            <li><a href="docs.html#quickstart" data-i18n="doc.quickstart">Quick Start</a></li>
+            <li><a href="docs.html#connect-clients" data-i18n="doc.sdk">Client SDK Examples</a></li>
+            <li><a href="docs.html#features" data-i18n="doc.features">Features Guide</a></li>
+            <li><a href="docs.html#deployment" data-i18n="doc.deployment">Deployment &amp; Ops</a></li>
+            <li><a href="docs.html#best-practices" data-i18n="doc.bestPractices">Best Practices</a></li>
           </ul>
         </div>
 
         <div class="footer-col">
-          <h3 data-i18n="footer.c3">项目与社区</h3>
+          <h3 data-i18n="footer.c3">Community</h3>
           <ul>
             <li><a href="https://github.com/lcwSeven/jmqx" target="_blank" rel="noreferrer noopener">GitHub</a></li>
-            <li><a href="https://github.com/lcwSeven/jmqx/blob/master/docs/10-v2-architecture-design.md" target="_blank" rel="noreferrer noopener" data-i18n="doc.arch">架构设计白皮书</a></li>
-            <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener" data-i18n="doc.k8s">Kubernetes 部署包</a></li>
+            <li><a href="https://github.com/lcwSeven/jmqx/blob/master/docs/10-v2-architecture-design.md" target="_blank" rel="noreferrer noopener" data-i18n="doc.arch">Architecture Blueprint</a></li>
+            <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener" data-i18n="doc.k8s">Kubernetes Pack</a></li>
             <li><a href="https://github.com/lcwSeven/jmqx/blob/master/LICENSE" target="_blank" rel="noreferrer noopener">License</a></li>
           </ul>
         </div>
       </div>
 
       <div class="footer-bottom">
-        <div>© 2026 JMQX · <span data-i18n="footer.sub">开源 Java 物联网消息服务器</span></div>
-        <div><a href="docs.html#config" data-i18n="doc.config">配置参考</a></div>
+        <div>© 2026 JMQX · <span data-i18n="footer.sub">Open-source Java IoT Messaging Server</span></div>
+        <div><a href="docs.html#config" data-i18n="doc.config">Configuration Ref</a></div>
       </div>
     </div>
   </footer>

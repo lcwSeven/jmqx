@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,15 +9,15 @@
       document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "light dark";
     } catch {}
   </script>
-  <title>安装与快速启动 — JMQX v2 官方文档</title>
-  <meta name="description" content="JMQX v2.2 完整官方文档：16 篇 EMQX 风格深度手册，涵盖快速开始、SDK 接入、MQTT 5.0、双层路由、9 列族 RocksDB、Auth/ACL、SQL 规则引擎、Multi-Raft 集群、Kubernetes、Prometheus 告警、故障演练与完整 YAML 配置参考。">
+  <title>Quick Start &amp; Installation — JMQX v2 Docs</title>
+  <meta name="description" content="Official JMQX v2.2 documentation: 16 EMQX-style deep guides covering quick start, client SDKs, MQTT 5.0, two-tier routing, 9-CF RocksDB, Auth/ACL, SQL rule engine, Multi-Raft clustering, Kubernetes, Prometheus alerts, chaos drills, and full YAML configuration reference.">
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
   <link rel="stylesheet" href="assets/styles.css">
   <link rel="stylesheet" href="assets/docs.css">
   <script type="module" src="assets/docs.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#docs-main">跳转到文档正文</a>
+  <a class="skip-link" href="#docs-main" data-doc-i18n="skip">Skip to main content</a>
 
   <!-- Docs Header -->
   <header class="site-header">
@@ -30,8 +30,8 @@
 
       <div class="docs-header-actions">
         <nav class="docs-nav-links" aria-label="Primary">
-          <a href="index.html">首页</a>
-          <a href="docs.html" aria-current="page">文档</a>
+          <a href="index.html" data-doc-i18n="navHome">Home</a>
+          <a href="docs.html" aria-current="page" data-doc-i18n="navDocs">Docs</a>
         </nav>
 
         <div class="doc-search-wrap" role="search">
@@ -40,17 +40,21 @@
               <circle cx="11" cy="11" r="7"/>
               <path d="m20 20-3.5-3.5"/>
             </svg>
-            <input id="doc-search-input" class="doc-search-input" type="search" placeholder="搜索 16 篇文档 / 配置..." aria-label="搜索文档">
+            <input id="doc-search-input" class="doc-search-input" type="search" placeholder="Search 16 guides &amp; config..." aria-label="Search documentation">
             <kbd class="doc-search-kbd">/</kbd>
           </div>
           <div id="doc-search-results" class="doc-search-results" hidden></div>
         </div>
 
+        <button class="icon-btn" id="lang-toggle" type="button" aria-label="Switch language">
+          <span id="lang-label">中文</span>
+        </button>
+
         <button class="icon-btn theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color scheme">
           <span class="when-light">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <circle cx="12" cy="12" r="4"/>
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l1.41 1.41"/>
             </svg>
           </span>
           <span class="when-dark">
@@ -75,27 +79,27 @@
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path d="M4 6h16M4 12h16M4 18h16"/>
       </svg>
-      <span>目录</span>
+      <span data-doc-i18n="mobileMenu">Menu</span>
     </button>
-    <span class="docs-mobile-current" id="docs-mobile-current">安装与快速启动</span>
+    <span class="docs-mobile-current" id="docs-mobile-current">Quick Start &amp; Installation</span>
   </div>
   <div class="docs-sidebar-backdrop" id="docs-sidebar-backdrop" hidden></div>
 
   <!-- 3-Column Documentation Layout -->
   <div class="docs-shell">
     <!-- Left Navigation Sidebar (populated dynamically from the 6 chapter modules) -->
-    <aside class="docs-sidebar" id="docs-sidebar" aria-label="文档目录"></aside>
+    <aside class="docs-sidebar" id="docs-sidebar" aria-label="Documentation navigation"></aside>
 
     <!-- Main Documentation Body -->
     <main class="docs-main" id="docs-main">
       <article class="doc-chapter is-active" id="doc-article-root"></article>
       <div class="doc-source-bar" id="doc-source-bar"></div>
-      <nav class="doc-pager" id="doc-pager" aria-label="章节翻页"></nav>
+      <nav class="doc-pager" id="doc-pager" aria-label="Chapter navigation"></nav>
     </main>
 
     <!-- Right On-This-Page TOC -->
-    <aside class="docs-toc" aria-label="本页目录">
-      <p class="toc-title">本页目录</p>
+    <aside class="docs-toc" aria-label="On This Page">
+      <p class="toc-title" data-doc-i18n="tocTitle">On This Page</p>
       <ul class="toc-list" id="doc-toc"></ul>
     </aside>
   </div>

@@ -1,33 +1,133 @@
-// JMQX v2 Official Documentation Portal — Modular 6-Group / 16-Page Engine
-import { START_CHAPTERS } from "./docs/chapters-start.js";
-import { PROTOCOL_CHAPTERS } from "./docs/chapters-protocol.js";
-import { SECURITY_CHAPTERS } from "./docs/chapters-security.js";
-import { RULES_CHAPTERS } from "./docs/chapters-rules.js";
-import { OPS_CHAPTERS } from "./docs/chapters-ops.js";
-import { TUNING_CHAPTERS } from "./docs/chapters-tuning.js";
+// JMQX v2 Official Documentation Portal — Bilingual Modular 6-Group / 16-Page Engine
 
-const ALL_CHAPTERS = [
-  ...START_CHAPTERS,
-  ...PROTOCOL_CHAPTERS,
-  ...SECURITY_CHAPTERS,
-  ...RULES_CHAPTERS,
-  ...OPS_CHAPTERS,
-  ...TUNING_CHAPTERS
-];
+const UI_I18N = {
+  "en-US": {
+    skip: "Skip to main content",
+    navHome: "Home",
+    navDocs: "Docs",
+    searchPlaceholder: "Search 16 guides & config...",
+    searchAria: "Search documentation",
+    mobileMenu: "Menu",
+    sidebarAria: "Documentation navigation",
+    tocAria: "On This Page",
+    tocTitle: "On This Page",
+    pagerAria: "Chapter navigation",
+    resourcesTitle: "Resources & Repo",
+    resArch: "v2 Architecture Blueprint ↗",
+    resK8s: "Kubernetes Manifests ↗",
+    resMonitoring: "Prometheus & Grafana ↗",
+    resCi: "GitHub Actions CI ↗",
+    copy: "Copy",
+    copied: "Copied",
+    copyAnnounce: "Code copied to clipboard",
+    copyFailed: "Copy failed",
+    prev: "← Previous",
+    next: "Next →",
+    sourceLabel: "Source:",
+    sourceLink: "View on GitHub ↗",
+    searchEmpty: (q) => `No docs found matching "${q}"`,
+    titleSuffix: "JMQX v2 Docs",
+    langNext: "中文"
+  },
+  "zh-CN": {
+    skip: "跳转到文档正文",
+    navHome: "首页",
+    navDocs: "文档",
+    searchPlaceholder: "搜索 16 篇文档 / 配置...",
+    searchAria: "搜索文档",
+    mobileMenu: "目录",
+    sidebarAria: "文档目录",
+    tocAria: "本页目录",
+    tocTitle: "本页目录",
+    pagerAria: "章节翻页",
+    resourcesTitle: "仓库与资源",
+    resArch: "v2 架构白皮书 ↗",
+    resK8s: "Kubernetes 清单 ↗",
+    resMonitoring: "Prometheus & Grafana ↗",
+    resCi: "GitHub Actions CI ↗",
+    copy: "复制",
+    copied: "已复制",
+    copyAnnounce: "代码已复制",
+    copyFailed: "复制失败",
+    prev: "← 上一篇",
+    next: "下一篇 →",
+    sourceLabel: "对应源码：",
+    sourceLink: "在 GitHub 查看源码 ↗",
+    searchEmpty: (q) => `未找到与 “${q}” 匹配的文档`,
+    titleSuffix: "JMQX v2 官方文档",
+    langNext: "EN"
+  }
+};
+
+function normalizeLangParam(val) {
+  if (!val) return null;
+  const lower = val.toLowerCase();
+  if (lower === "zh" || lower === "zh-cn") return "zh-CN";
+  if (lower === "en" || lower === "en-us") return "en-US";
+  return null;
+}
+
+let currentLang = "en-US";
+try {
+  const queryLang = normalizeLangParam(new URLSearchParams(window.location.search).get("lang"));
+  if (queryLang) {
+    currentLang = queryLang;
+    localStorage.setItem("jmqx-site-lang", queryLang);
+  } else {
+    const saved = localStorage.getItem("jmqx-site-lang");
+    if (saved === "zh-CN" || saved === "en-US") currentLang = saved;
+  }
+} catch {}
+
+const chapterCache = new Map();
+
+async function loadChaptersForLang(lang) {
+  if (chapterCache.has(lang)) return chapterCache.get(lang);
+  const base = lang === "zh-CN" ? "./docs" : "./docs/en";
+  const [startMod, protocolMod, securityMod, rulesMod, opsMod, tuningMod] = await Promise.all([
+    import(`${base}/chapters-start.js`),
+    import(`${base}/chapters-protocol.js`),
+    import(`${base}/chapters-security.js`),
+    import(`${base}/chapters-rules.js`),
+    import(`${base}/chapters-ops.js`),
+    import(`${base}/chapters-tuning.js`)
+  ]);
+  const chapters = [
+    ...startMod.START_CHAPTERS,
+    ...protocolMod.PROTOCOL_CHAPTERS,
+    ...securityMod.SECURITY_CHAPTERS,
+    ...rulesMod.RULES_CHAPTERS,
+    ...opsMod.OPS_CHAPTERS,
+    ...tuningMod.TUNING_CHAPTERS
+  ];
+  chapterCache.set(lang, chapters);
+  return chapters;
+}
 
 const sidebar = document.getElementById("docs-sidebar");
 const articleRoot = document.getElementById("doc-article-root");
 const sourceBar = document.getElementById("doc-source-bar");
 const tocList = document.getElementById("doc-toc");
 const pagerContainer = document.getElementById("doc-pager");
+const tocAside = document.querySelector(".docs-toc");
 const mobileCurrent = document.getElementById("docs-mobile-current");
 const sidebarTrigger = document.getElementById("sidebar-trigger");
 const sidebarBackdrop = document.getElementById("docs-sidebar-backdrop");
+const searchInput = document.getElementById("doc-search-input");
+const searchResults = document.getElementById("doc-search-results");
+const langLabel = document.getElementById("lang-label");
 const announcer = document.getElementById("live-announcer");
 
+let allChapters = [];
+let sidebarLinks = [];
+let sectionToChapter = new Map();
+let searchIndex = [];
 let tocObserver = null;
-const sectionToChapter = new Map();
-const searchIndex = [];
+let renderedChapterId = null;
+
+function t() {
+  return UI_I18N[currentLang] || UI_I18N["en-US"];
+}
 
 function announce(text) {
   if (!announcer) return;
@@ -38,46 +138,53 @@ function announce(text) {
 }
 
 // 1. Build Search Index & Section Anchor Lookup across ALL 16 chapters
-const tempDiv = document.createElement("div");
-ALL_CHAPTERS.forEach((ch) => {
-  sectionToChapter.set(ch.id, ch.id);
-  tempDiv.innerHTML = ch.html;
-  const plainFull = `${ch.title} ${ch.lead} ${tempDiv.textContent || ""}`.toLowerCase();
-  searchIndex.push({
-    chapterId: ch.id,
-    chapterTitle: ch.title,
-    anchorId: ch.id,
-    heading: ch.title,
-    group: ch.group,
-    text: plainFull
-  });
+function rebuildIndex() {
+  sectionToChapter = new Map();
+  searchIndex = [];
+  const tempDiv = document.createElement("div");
 
-  tempDiv.querySelectorAll("h2[id], h3[id]").forEach((h) => {
-    sectionToChapter.set(h.id, ch.id);
-    const parts = [h.textContent || ""];
-    let sib = h.nextElementSibling;
-    while (sib && !["H2", "H3"].includes(sib.tagName)) {
-      parts.push(sib.textContent || "");
-      sib = sib.nextElementSibling;
-    }
+  allChapters.forEach((ch) => {
+    sectionToChapter.set(ch.id, ch.id);
+    tempDiv.innerHTML = ch.html;
+    const plainFull = `${ch.title} ${ch.lead} ${tempDiv.textContent || ""}`.toLowerCase();
     searchIndex.push({
       chapterId: ch.id,
       chapterTitle: ch.title,
-      anchorId: h.id,
-      heading: (h.textContent || "").trim(),
+      anchorId: ch.id,
+      heading: ch.title,
       group: ch.group,
-      text: parts.join(" ").toLowerCase()
+      text: plainFull
+    });
+
+    tempDiv.querySelectorAll("h2[id], h3[id]").forEach((h) => {
+      sectionToChapter.set(h.id, ch.id);
+      const parts = [h.textContent || ""];
+      let sib = h.nextElementSibling;
+      while (sib && !["H2", "H3"].includes(sib.tagName)) {
+        parts.push(sib.textContent || "");
+        sib = sib.nextElementSibling;
+      }
+      searchIndex.push({
+        chapterId: ch.id,
+        chapterTitle: ch.title,
+        anchorId: h.id,
+        heading: (h.textContent || "").trim(),
+        group: ch.group,
+        text: parts.join(" ").toLowerCase()
+      });
     });
   });
-});
+}
 
 // 2. Render Collapsible Left Sidebar Groups
-const sidebarLinks = [];
 function buildSidebar() {
   if (!sidebar) return;
+  const dict = t();
   sidebar.innerHTML = "";
+  sidebarLinks = [];
+
   const groups = new Map();
-  ALL_CHAPTERS.forEach((ch) => {
+  allChapters.forEach((ch) => {
     if (!groups.has(ch.group)) groups.set(ch.group, []);
     groups.get(ch.group).push(ch);
   });
@@ -112,19 +219,36 @@ function buildSidebar() {
   extra.className = "sidebar-group";
   extra.open = true;
   extra.innerHTML = `
-    <summary class="sidebar-group-title">仓库与资源</summary>
+    <summary class="sidebar-group-title">${dict.resourcesTitle}</summary>
     <ul class="sidebar-list">
-      <li><a href="https://github.com/lcwSeven/jmqx/blob/master/docs/10-v2-architecture-design.md" target="_blank" rel="noreferrer noopener">v2 架构白皮书 ↗</a></li>
-      <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener">Kubernetes 清单 ↗</a></li>
-      <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/monitoring" target="_blank" rel="noreferrer noopener">Prometheus &amp; Grafana ↗</a></li>
-      <li><a href="https://github.com/lcwSeven/jmqx/blob/master/.github/workflows/ci.yml" target="_blank" rel="noreferrer noopener">GitHub Actions CI ↗</a></li>
+      <li><a href="https://github.com/lcwSeven/jmqx/blob/master/docs/10-v2-architecture-design.md" target="_blank" rel="noreferrer noopener">${dict.resArch}</a></li>
+      <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener">${dict.resK8s}</a></li>
+      <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/monitoring" target="_blank" rel="noreferrer noopener">${dict.resMonitoring}</a></li>
+      <li><a href="https://github.com/lcwSeven/jmqx/blob/master/.github/workflows/ci.yml" target="_blank" rel="noreferrer noopener">${dict.resCi}</a></li>
     </ul>
   `;
   sidebar.appendChild(extra);
 }
-buildSidebar();
 
-// 3. Theme Toggle (two-state dark/light/system)
+// 3. Apply Static UI Chrome Labels
+function applyStaticChrome() {
+  const dict = t();
+  document.documentElement.lang = currentLang === "zh-CN" ? "zh-CN" : "en";
+  document.querySelectorAll("[data-doc-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-doc-i18n");
+    if (typeof dict[key] === "string") el.textContent = dict[key];
+  });
+  if (searchInput) {
+    searchInput.placeholder = dict.searchPlaceholder;
+    searchInput.setAttribute("aria-label", dict.searchAria);
+  }
+  if (sidebar) sidebar.setAttribute("aria-label", dict.sidebarAria);
+  if (tocAside) tocAside.setAttribute("aria-label", dict.tocAria);
+  if (pagerContainer) pagerContainer.setAttribute("aria-label", dict.pagerAria);
+  if (langLabel) langLabel.textContent = dict.langNext;
+}
+
+// 4. Theme Toggle (two-state dark/light/system)
 const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
 const osDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
@@ -155,11 +279,7 @@ document.getElementById("theme-toggle")?.addEventListener("click", () => {
   }
 });
 
-window.addEventListener("storage", (e) => {
-  if (e.key === "color-scheme") setColorSchemeMeta(e.newValue);
-});
-
-// 4. Mobile Drawer
+// 5. Mobile Drawer
 function setSidebarOpen(open) {
   if (!sidebar) return;
   sidebar.classList.toggle("is-open", open);
@@ -176,19 +296,20 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// 5. Render Chapter, Right TOC, Copy Buttons & Prev/Next Pager
+// 6. Render Chapter, Right TOC, Copy Buttons & Prev/Next Pager
 function bindCopyButtons(root) {
   root.querySelectorAll("[data-copy]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const code = btn.closest(".code-block")?.querySelector("code");
       if (!code) return;
+      const dict = t();
       try {
         await navigator.clipboard.writeText(code.textContent);
-        btn.textContent = "已复制";
-        announce("代码已复制");
-        setTimeout(() => { btn.textContent = "复制"; }, 1500);
+        btn.textContent = dict.copied;
+        announce(dict.copyAnnounce);
+        setTimeout(() => { btn.textContent = t().copy; }, 1500);
       } catch {
-        announce("复制失败");
+        announce(dict.copyFailed);
       }
     });
   });
@@ -229,15 +350,16 @@ function buildToc() {
 
 function buildPager(activeIndex) {
   if (!pagerContainer) return;
+  const dict = t();
   pagerContainer.innerHTML = "";
-  const prev = activeIndex > 0 ? ALL_CHAPTERS[activeIndex - 1] : null;
-  const next = activeIndex < ALL_CHAPTERS.length - 1 ? ALL_CHAPTERS[activeIndex + 1] : null;
+  const prev = activeIndex > 0 ? allChapters[activeIndex - 1] : null;
+  const next = activeIndex < allChapters.length - 1 ? allChapters[activeIndex + 1] : null;
 
   if (prev) {
     const a = document.createElement("a");
     a.className = "pager-link";
     a.href = `#${prev.id}`;
-    a.innerHTML = `<span class="pager-label">← 上一篇</span><span class="pager-title">${prev.title}</span>`;
+    a.innerHTML = `<span class="pager-label">${dict.prev}</span><span class="pager-title">${prev.title}</span>`;
     pagerContainer.appendChild(a);
   } else {
     pagerContainer.appendChild(document.createElement("div"));
@@ -246,18 +368,18 @@ function buildPager(activeIndex) {
     const a = document.createElement("a");
     a.className = "pager-link next";
     a.href = `#${next.id}`;
-    a.innerHTML = `<span class="pager-label">下一篇 →</span><span class="pager-title">${next.title}</span>`;
+    a.innerHTML = `<span class="pager-label">${dict.next}</span><span class="pager-title">${next.title}</span>`;
     pagerContainer.appendChild(a);
   }
 }
 
-let renderedChapterId = null;
-
 function activateHash(hash, shouldScroll = true) {
+  if (!allChapters.length) return;
+  const dict = t();
   const clean = (hash || "#quickstart").replace(/^#/, "");
-  const chapterId = sectionToChapter.get(clean) || ALL_CHAPTERS[0].id;
-  const chapterIdx = ALL_CHAPTERS.findIndex((c) => c.id === chapterId);
-  const chapter = ALL_CHAPTERS[chapterIdx];
+  const chapterId = sectionToChapter.get(clean) || allChapters[0].id;
+  const chapterIdx = allChapters.findIndex((c) => c.id === chapterId);
+  const chapter = allChapters[chapterIdx];
 
   if (renderedChapterId !== chapter.id && articleRoot) {
     renderedChapterId = chapter.id;
@@ -272,7 +394,7 @@ function activateHash(hash, shouldScroll = true) {
     buildPager(chapterIdx);
     if (sourceBar && chapter.source) {
       const ghUrl = `https://github.com/lcwSeven/jmqx/blob/master/${chapter.source}`;
-      sourceBar.innerHTML = `<span>对应源码：<code>${chapter.source}</code></span><a href="${ghUrl}" target="_blank" rel="noreferrer noopener">在 GitHub 查看源码 ↗</a>`;
+      sourceBar.innerHTML = `<span>${dict.sourceLabel}<code>${chapter.source}</code></span><a href="${ghUrl}" target="_blank" rel="noreferrer noopener">${dict.sourceLink}</a>`;
     }
   }
 
@@ -288,7 +410,7 @@ function activateHash(hash, shouldScroll = true) {
   });
 
   if (mobileCurrent) mobileCurrent.textContent = chapter.title;
-  document.title = `${chapter.title} — JMQX v2 官方文档`;
+  document.title = `${chapter.title} — ${dict.titleSuffix}`;
   setSidebarOpen(false);
 
   if (shouldScroll) {
@@ -303,13 +425,7 @@ function activateHash(hash, shouldScroll = true) {
   }
 }
 
-window.addEventListener("hashchange", () => activateHash(window.location.hash, true));
-activateHash(window.location.hash, Boolean(window.location.hash));
-
-// 6. Full-Text Instant Search across all 16 pages
-const searchInput = document.getElementById("doc-search-input");
-const searchResults = document.getElementById("doc-search-results");
-
+// 7. Full-Text Instant Search across all 16 pages
 function hideSearchResults() {
   if (searchResults) searchResults.hidden = true;
 }
@@ -330,7 +446,7 @@ function renderSearch(query) {
   if (!matches.length) {
     const empty = document.createElement("div");
     empty.className = "search-result-empty";
-    empty.textContent = `未找到与 “${query}” 匹配的文档`;
+    empty.textContent = t().searchEmpty(query);
     searchResults.appendChild(empty);
   } else {
     matches.forEach((m) => {
@@ -355,6 +471,38 @@ function renderSearch(query) {
   searchResults.hidden = false;
 }
 
+// 8. Language Switcher (persists across index.html and docs.html)
+async function setLanguage(lang, { persist = true, scrollOnLoad = false } = {}) {
+  const targetLang = lang === "zh-CN" ? "zh-CN" : "en-US";
+  currentLang = targetLang;
+  if (persist) {
+    try { localStorage.setItem("jmqx-site-lang", targetLang); } catch {}
+  }
+  applyStaticChrome();
+  allChapters = await loadChaptersForLang(targetLang);
+  rebuildIndex();
+  buildSidebar();
+  renderedChapterId = null;
+  activateHash(window.location.hash, scrollOnLoad);
+  if (searchInput && searchResults && !searchResults.hidden && searchInput.value.trim()) {
+    renderSearch(searchInput.value);
+  }
+}
+
+document.getElementById("lang-toggle")?.addEventListener("click", () => {
+  const next = currentLang === "en-US" ? "zh-CN" : "en-US";
+  setLanguage(next, { persist: true, scrollOnLoad: false });
+});
+
+window.addEventListener("storage", (e) => {
+  if (e.key === "color-scheme") setColorSchemeMeta(e.newValue);
+  if (e.key === "jmqx-site-lang" && (e.newValue === "zh-CN" || e.newValue === "en-US")) {
+    setLanguage(e.newValue, { persist: false, scrollOnLoad: false });
+  }
+});
+
+window.addEventListener("hashchange", () => activateHash(window.location.hash, true));
+
 searchInput?.addEventListener("input", () => renderSearch(searchInput.value));
 searchInput?.addEventListener("focus", () => {
   if (searchInput.value.trim()) renderSearch(searchInput.value);
@@ -368,3 +516,6 @@ document.addEventListener("keydown", (e) => {
     searchInput?.focus();
   }
 });
+
+// Boot
+setLanguage(currentLang, { persist: false, scrollOnLoad: Boolean(window.location.hash) });

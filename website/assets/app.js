@@ -17,6 +17,7 @@ const I18N = {
     "nav.cta": "立即开始",
     "theme.toDark": "切换到深色主题",
     "theme.toLight": "切换到浅色主题",
+    "hero.tag": "开源",
     "hero.pill": "纯 Java 打造 · 支持主流 MQTT 3.1.1 & 5.0 协议",
     "hero.title1": "让百万台物联网设备，",
     "hero.title2": "像发微信一样实时互联",
@@ -117,6 +118,7 @@ const I18N = {
     "st2.d": "浏览器访问 http://127.0.0.1:18081/admin/（默认账号 admin / public）管理设备与规则。",
     "st3.t": "查阅完整文档",
     "st3.d": "去官方文档站获取 Java / Python / JS 接入示例、集群部署、监控告警与性能调优手册。",
+    "start.codeTitle": "Docker 一键启动",
     "link.qs": "查看完整快速开始",
     "link.sdk": "Java / Python / JS 接入示例",
     "link.dep": "集群部署与运维",
@@ -156,6 +158,7 @@ const I18N = {
     "nav.cta": "Get Started",
     "theme.toDark": "Switch to dark theme",
     "theme.toLight": "Switch to light theme",
+    "hero.tag": "Open Source",
     "hero.pill": "Pure Java · Standard MQTT 3.1.1 & 5.0",
     "hero.title1": "Connect Millions of IoT Devices,",
     "hero.title2": "Simply and Reliably",
@@ -256,6 +259,7 @@ const I18N = {
     "st2.d": "Visit http://127.0.0.1:18081/admin/ (default login: admin / public) to manage devices and rules.",
     "st3.t": "Explore the Docs",
     "st3.d": "Follow our step-by-step guides for Java/Python/JS SDKs, clustering, monitoring, and tuning.",
+    "start.codeTitle": "Docker Quick Start",
     "link.qs": "Full Quick Start Guide",
     "link.sdk": "Java / Python / JS Examples",
     "link.dep": "Deployment & Ops",
@@ -294,11 +298,25 @@ function announce(text) {
   });
 }
 
-// 1. Bilingual i18n (HTML + SVG text nodes)
-let currentLang = "zh-CN";
+// 1. Bilingual i18n (HTML + SVG text nodes, English default)
+function normalizeLangParam(val) {
+  if (!val) return null;
+  const lower = val.toLowerCase();
+  if (lower === "zh" || lower === "zh-cn") return "zh-CN";
+  if (lower === "en" || lower === "en-us") return "en-US";
+  return null;
+}
+
+let currentLang = "en-US";
 try {
-  const saved = localStorage.getItem("jmqx-site-lang");
-  if (saved === "zh-CN" || saved === "en-US") currentLang = saved;
+  const queryLang = normalizeLangParam(new URLSearchParams(window.location.search).get("lang"));
+  if (queryLang) {
+    currentLang = queryLang;
+    localStorage.setItem("jmqx-site-lang", queryLang);
+  } else {
+    const saved = localStorage.getItem("jmqx-site-lang");
+    if (saved === "zh-CN" || saved === "en-US") currentLang = saved;
+  }
 } catch {}
 
 const showcase = document.getElementById("hero-showcase");
@@ -306,14 +324,14 @@ const motionToggleBtn = document.getElementById("flow-motion-toggle");
 
 function updateMotionButtonLabel() {
   if (!motionToggleBtn || !showcase) return;
-  const dict = I18N[currentLang] || I18N["zh-CN"];
+  const dict = I18N[currentLang] || I18N["en-US"];
   motionToggleBtn.textContent = showcase.classList.contains("is-paused") ? dict["flow.play"] : dict["flow.pause"];
 }
 
 function applyLang(lang) {
   currentLang = lang;
-  const dict = I18N[lang] || I18N["zh-CN"];
-  document.documentElement.lang = lang;
+  const dict = I18N[lang] || I18N["en-US"];
+  document.documentElement.lang = lang === "zh-CN" ? "zh-CN" : "en";
   document.title = dict["page.title"];
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     const key = el.getAttribute("data-i18n");
@@ -337,9 +355,15 @@ function applyLang(lang) {
 
 applyLang(currentLang);
 document.getElementById("lang-toggle")?.addEventListener("click", () => {
-  const next = currentLang === "zh-CN" ? "en-US" : "zh-CN";
+  const next = currentLang === "en-US" ? "zh-CN" : "en-US";
   applyLang(next);
   try { localStorage.setItem("jmqx-site-lang", next); } catch {}
+});
+
+window.addEventListener("storage", (e) => {
+  if (e.key === "jmqx-site-lang" && (e.newValue === "zh-CN" || e.newValue === "en-US")) {
+    applyLang(e.newValue);
+  }
 });
 
 motionToggleBtn?.addEventListener("click", () => {
@@ -447,12 +471,12 @@ document.querySelectorAll("[data-copy]").forEach((btn) => {
   btn.addEventListener("click", async () => {
     const code = btn.closest(".code-block")?.querySelector("code");
     if (!code) return;
-    const dict = I18N[currentLang] || I18N["zh-CN"];
+    const dict = I18N[currentLang] || I18N["en-US"];
     try {
       await navigator.clipboard.writeText(code.textContent);
       btn.textContent = dict["btn.copied"];
       announce(dict["btn.copied"]);
-      setTimeout(() => { btn.textContent = (I18N[currentLang] || I18N["zh-CN"])["btn.copy"]; }, 1500);
+      setTimeout(() => { btn.textContent = (I18N[currentLang] || I18N["en-US"])["btn.copy"]; }, 1500);
     } catch {
       announce("Copy failed");
     }
