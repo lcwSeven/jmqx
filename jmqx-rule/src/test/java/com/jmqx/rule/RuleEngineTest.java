@@ -1,0 +1,136 @@
+package com.jmqx.rule;
+
+import com.jmqx.rule.sink.CallbackRuleSink;
+import com.jmqx.rule.sink.RepublishRuleSink;
+import com.jmqx.rule.sql.RuleSqlException;
+import com.jmqx.rule.sql.RuleSqlParser;
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class RuleEngineTest {
+
+    @Test
+    void shouldCompileAndEvaluateSqlFunctionsWherePrecedenceAndNestedJson() throws Exception {
+        CountDownLatch delivered = new CountDownLatch(1);
+        List<RuleActionEvent> events = new CopyOnWriteArrayList<>();
+        CallbackRuleSink sink = new CallbackRuleSink("cb-1", batch -> {
+            events.addAll(batch);
+            delivered.countDown();
+        }, 128, 16, 20L, 1);
+
+        try (RuleEngine engine = new RuleEngine()) {
+            engine.registerRule(new RuleDefinition(
+                "r1",
+                "SELECT clientid, upper(payload.sensor.loc) AS loc, round(payload.sensor.temp, 1) AS temp, "
+                    + "coalesce(headers.trace, 'none') AS trace, strlen(clientid) AS id_len "
+                    + "FROM \"sensors/+/data\" "
+                    + "WHERE payload.sensor.temp > 80 AND (payload.sensor.loc LIKE 'lab%' OR qos IN (1, 2)) "
+                    + "AND payload.sensor.err IS NULL AND regex_match(topic, '^sensors/dev[0-9]+/data$')",
+                true,
+                List.of(sink)
+            ));
+
+            byte[] missJson = "{\"sensor\":{\"loc\":\"lab-a\",\"temp\":70}}".getBytes(StandardCharsets.UTF_8);
+            engine.onPublish(new RuleMessage("dev1", "u", "sensors/dev1/data", missJson, 1, false, 1000L, Map.of()));
+
+            byte[] hitJson = "{\"sensor\":{\"loc\":\"lab-a\",\"temp\":85.67}}".getBytes(StandardCharsets.UTF_8);
+            engine.onPublish(new RuleMessage("dev1", "u", "sensors/dev1/data", hitJson, 1, false, 2000L, Map.of("trace", "t-9")));
+
+            assertTrue(delivered.await(3, TimeUnit.SECONDS));
+            assertEquals(1, events.size());
+            Map<String, Object> data = events.get(0).data();
+            assertEquals("dev1", data.get("clientid"));
+            assertEquals("LAB-A", data.get("loc"));
+            assertEquals(85.7, data.get("temp"));
+            assertEquals("t-9", data.get("trace"));
+            assertEquals(4L, data.get("id_len"));
+            assertEquals(2L, engine.metrics("r1").evaluated());
+            assertEquals(1L, engine.metrics("r1").matched());
+        }
+    }
+
+    @Test
+    void shouldRejectInvalidSqlSyntax() {
+        assertThrows(RuleSqlException.class, () -> RuleSqlParser.parse("SELECT FROM"));
+        assertThrows(RuleSqlException.class, () -> RuleSqlParser.parse("DELETE FROM \"a/b\""));
+    }
+
+    @Test
+    void shouldIsolateSlowSinkAndRenderRepublishTemplateWithoutBlockingCaller() throws Exception {
+        CountDownLatch slowDelivered = new CountDownLatch(1);
+        CallbackRuleSink slowSink = new CallbackRuleSink("slow", batch -> {
+            Thread.sleep(300L);
+            slowDelivered.countDown();
+        }, 2, 10, 10L, 0);
+
+        CountDownLatch republishLatch = new CountDownLatch(1);
+        List<String> republishTopics = new CopyOnWriteArrayList<>();
+        RepublishRuleSink republishSink = new RepublishRuleSink(
+            "repub",
+            "alerts/${clientid}",
+            1,
+            false,
+            (topic, payload, qos, retain) -> {
+                republishTopics.add(topic);
+                republishLatch.countDown();
+            },
+            64,
+            16,
+            10L
+        );
+
+        try (RuleEngine engine = new RuleEngine()) {
+            engine.registerRule(new RuleDefinition(
+                "r-iso",
+                "SELECT * FROM \"alerts/#\"",
+                true,
+                List.of(slowSink, republishSink)
+            ));
+
+            long startNs = System.nanoTime();
+            for (int i = 0; i < 20; i++) {
+                engine.onPublish(new RuleMessage("c-" + i, "u", "alerts/fire", "{}".getBytes(StandardCharsets.UTF_8), 0, false, i, Map.of()));
+            }
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs);
+            assertTrue(elapsedMs < 100L, "RuleEngine.onPublish must stay non-blocking, elapsedMs=" + elapsedMs);
+
+            assertTrue(republishLatch.await(3, TimeUnit.SECONDS));
+            assertTrue(republishTopics.contains("alerts/c-0"));
+            assertTrue(slowDelivered.await(3, TimeUnit.SECONDS));
+            assertTrue(slowSink.metrics().dropped() > 0L, "bounded slow sink should drop overflow events instead of blocking");
+        }
+    }
+
+    @Test
+    void shouldSupportRetryAndDeadLetterAccounting() throws Exception {
+        AtomicInteger attempts = new AtomicInteger();
+        CallbackRuleSink failingSink = new CallbackRuleSink("fail", batch -> {
+            attempts.incrementAndGet();
+            throw new IllegalStateException("downstream down");
+        }, 16, 10, 10L, 2);
+
+        try (RuleEngine engine = new RuleEngine()) {
+            engine.registerRule(new RuleDefinition("r-dlq", "SELECT topic FROM \"dlq\"", true, List.of(failingSink)));
+            engine.onPublish(new RuleMessage("c1", "u", "dlq", new byte[0], 0, false, 1L, Map.of()));
+
+            long deadline = System.currentTimeMillis() + 3000L;
+            while (System.currentTimeMillis() < deadline && failingSink.metrics().deadLetter() == 0L) {
+                Thread.sleep(20L);
+            }
+            assertEquals(1L, failingSink.metrics().deadLetter());
+            assertEquals(2L, failingSink.metrics().retried());
+            assertEquals(3, attempts.get());
+        }
+    }
+}
