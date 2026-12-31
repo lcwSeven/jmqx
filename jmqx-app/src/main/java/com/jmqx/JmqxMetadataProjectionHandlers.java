@@ -6,6 +6,8 @@ import com.jmqx.admin.embedded.BuiltInDatabaseUserService;
 import com.jmqx.admin.embedded.EmbeddedAdminStateStore;
 import com.jmqx.cluster.ClusterMetadataCommandApplier;
 import com.jmqx.cluster.MetadataCommand;
+import com.jmqx.cluster.membership.ClusterMember;
+import com.jmqx.cluster.membership.ClusterMembershipRegistry;
 import com.jmqx.protocol.ClientBlacklist;
 import com.jmqx.protocol.ClientAuthenticator;
 import com.jmqx.router.global.GlobalSubscriptionEvent;
@@ -45,6 +47,32 @@ public class JmqxMetadataProjectionHandlers {
     private final AdminSecurityConfigApplier adminSecurityConfigApplier;
     private final AdminClusterConfigApplier adminClusterConfigApplier;
     private final AdminBridgeConfigApplier adminBridgeConfigApplier;
+    private volatile ClusterMembershipRegistry membershipRegistry;
+
+    public void setMembershipRegistry(ClusterMembershipRegistry membershipRegistry) {
+        this.membershipRegistry = membershipRegistry;
+    }
+
+    /**
+     * 应用动态集群成员租约命令。
+     */
+    public void applyClusterMembershipCommand(String localNodeId, MetadataCommand command) {
+        ClusterMembershipRegistry registry = this.membershipRegistry;
+        if (registry == null || command == null || command.key() == null || command.key().isBlank()) {
+            return;
+        }
+        String nodeId = command.key().trim();
+        if ("remove".equals(command.operation())) {
+            registry.remove(nodeId);
+            return;
+        }
+        if ("upsert".equals(command.operation())) {
+            ClusterMember member = ClusterMember.decodeValue(nodeId, command.value());
+            if (member != null) {
+                registry.upsert(member);
+            }
+        }
+    }
 
     public JmqxMetadataProjectionHandlers(
             GlobalSubscriptionRegistry globalSubscriptionRegistry,

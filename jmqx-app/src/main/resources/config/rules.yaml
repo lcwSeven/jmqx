@@ -1,0 +1,35 @@
+# EMQX-style SQL Rule Engine settings.
+# External override file can be specified via -Djmqx.rules.file=/path/to/rules.yaml
+# Rules persisted via /api/v2/rules (RocksDB cf_admin) take precedence over declarative defaults with the same id.
+jmqx:
+  rules:
+    enabled: true
+    definitions: []
+    # Example definitions:
+    # definitions:
+    #   - id: high_temp_alert
+    #     sql: SELECT clientid, topic, payload.temp AS temp FROM "sensors/+/data" WHERE payload.temp > 80
+    #     enabled: true
+    #     sinks:
+    #       - id: s1
+    #         type: republish
+    #         topic: alerts/${clientid}
+    #         qos: 1
+    #         retain: false
+    #       - id: s2
+    #         type: webhook
+    #         url: http://127.0.0.1:9000/hook
+    #         timeoutMs: 3000
+    #       - id: s3
+    #         type: kafka
+    #         bootstrapServers: 127.0.0.1:9092
+    #         topic: jmqx-alerts-${clientid}
+    #         keyField: clientid
+    #       - id: s4
+    #         type: jdbc
+    #         jdbcUrl: jdbc:mysql://127.0.0.1:3306/jmqx
+    #         username: root
+    #         password: ""
+    #         sql: INSERT INTO mqtt_alerts(client_id, temp, raw_json) VALUES (?, ?, ?)
+    #         paramFields: [clientid, temp, _json]
+    #         maxPoolSize: 4

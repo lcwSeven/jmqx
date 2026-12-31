@@ -9,6 +9,8 @@ import com.jmqx.admin.embedded.*;
 import com.jmqx.auth.AuthProperties;
 import com.jmqx.auth.AuthProviderFactory;
 import com.jmqx.auth.AuthRequest;
+import com.jmqx.auth.BuiltInUserStore;
+import com.jmqx.auth.BuiltInUserStoreRegistry;
 import com.jmqx.auth.ReloadableAuthProvider;
 import com.jmqx.bridge.BridgeProperties;
 import com.jmqx.bridge.MessageBridge;
@@ -20,8 +22,13 @@ import com.jmqx.broker.core.MqttBrokerMessageHandler;
 import com.jmqx.broker.core.SecurityPipelineMetrics;
 import com.jmqx.broker.ratelimit.BrokerRateLimitConfig;
 import com.jmqx.cluster.*;
+import com.jmqx.cluster.consensus.ConsensusEngine;
+import com.jmqx.cluster.consensus.SofaJraftConsensusEngine;
 import com.jmqx.cluster.core.MetadataSnapshot;
-import com.jmqx.cluster.core.SofaJraftMetadataCommandGateway;
+import com.jmqx.cluster.membership.ClusterMember;
+import com.jmqx.cluster.membership.ClusterMembershipHeartbeatService;
+import com.jmqx.cluster.membership.ClusterMembershipRegistry;
+import com.jmqx.cluster.membership.ClusterSeedDiscovery;
 import com.jmqx.cluster.netty.NettyClusterMessageTransport;
 import com.jmqx.cluster.netty.NettyMetadataCommandGateway;
 import com.jmqx.cluster.netty.NettyMetadataCoreServer;
@@ -29,6 +36,8 @@ import com.jmqx.cluster.netty.NettyMetadataReplicantSyncClient;
 import com.jmqx.common.BrokerProperties;
 import com.jmqx.common.logging.Loggers;
 import com.jmqx.common.logging.LoggingBootstrap;
+import com.jmqx.observability.BrokerMetricsRegistry;
+import com.jmqx.observability.GracefulDrainController;
 import com.jmqx.config.ClusterSettings;
 import com.jmqx.config.JmqxConfig;
 import com.jmqx.config.JmqxConfigMappers;
@@ -41,6 +50,9 @@ import com.jmqx.router.SharedSubscriptionManager;
 import com.jmqx.router.SubscriptionRegistry;
 import com.jmqx.router.global.DefaultGlobalSubscriptionRegistry;
 import com.jmqx.router.global.GlobalSubscriptionRegistry;
+import com.jmqx.rule.DeclarativeRuleLoader;
+import com.jmqx.rule.RocksDbRuleStore;
+import com.jmqx.rule.RuleEngine;
 import com.jmqx.session.LocalSessionRegistry;
 import com.jmqx.session.SessionRegistry;
 import com.jmqx.store.async.AsyncQos1InflightStore;
@@ -50,14 +62,27 @@ import com.jmqx.store.qos.Qos1InflightStore;
 import com.jmqx.store.qos.Qos2InflightStore;
 import com.jmqx.store.retained.RetainedMessageStore;
 import com.jmqx.store.retained.RetainedStoreProperties;
+import com.jmqx.store.rocksdb.RocksDbOfflineMQueueStore;
+import com.jmqx.store.rocksdb.RocksDbPersistentSessionStore;
 import com.jmqx.store.rocksdb.RocksDbQos1InflightStore;
 import com.jmqx.store.rocksdb.RocksDbQos2InflightStore;
 import com.jmqx.store.rocksdb.RocksDbRetainedMessageStore;
 import com.jmqx.store.rocksdb.RocksDbWillMessageStore;
+import com.jmqx.store.rocksdb.StorageDurabilityMode;
+import com.jmqx.store.rocksdb.UnifiedRocksDbEngine;
 import com.jmqx.store.will.WillMessageStore;
 import com.jmqx.transport.ConnectionMetrics;
 import com.jmqx.transport.NettyMqttEndpointServer;
+import com.jmqx.transport.NettyTransportSupport;
+import io.netty.channel.EventLoopGroup;
+import org.rocksdb.ColumnFamilyHandle;
+import org.rocksdb.RocksDBException;
+import org.rocksdb.RocksIterator;
 import org.slf4j.Logger;
+
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 import java.net.Inet4Address;
 import java.net.InetAddress;
@@ -145,9 +170,14 @@ public class JmqxApplication {
                 getIntProperty(config, "jmqx.storage.async.workerCount", 2),
                 getIntProperty(config, "jmqx.storage.async.enqueueTimeoutMs", 2)
         );
+        String unifiedRocksdbPath = getStringProperty(config, "jmqx.storage.rocksdb.path", "data/jmqx-rocksdb");
+        StorageDurabilityMode storageDurabilityMode = StorageDurabilityMode.from(
+                getStringProperty(config, "jmqx.storage.durability", "balanced"),
+                StorageDurabilityMode.BALANCED
+        );
         String nodeId = getStringProperty(config, "jmqx.node.id", "node-1");
         NodeRole nodeRole = NodeRole.from(getStringProperty(config, "jmqx.cluster.role", "core"), NodeRole.CORE);
-        Set<String> coreEndpoints = getStringSetProperty(config, "jmqx.cluster.coreEndpoints");
+        Set<String> coreEndpoints = ClusterSeedDiscovery.resolveSeeds(getStringSetProperty(config, "jmqx.cluster.coreEndpoints"));
         ClusterRoleProvider clusterRoleProvider = new StaticClusterRoleProvider(nodeRole, nodeId, coreEndpoints);
         SessionRegistry sessionRegistry = new LocalSessionRegistry();
         SubscriptionRegistry subscriptionRegistry = new LocalSubscriptionRegistry();
@@ -167,6 +197,8 @@ public class JmqxApplication {
                 sharedSlowThreshold,
                 clusterDispatchAsyncSettings,
                 storageAsyncSettings,
+                unifiedRocksdbPath,
+                storageDurabilityMode,
                 clusterRoleProvider,
                 sessionRegistry,
                 subscriptionRegistry,
@@ -186,13 +218,52 @@ public class JmqxApplication {
         );
         SecurityRuntime securityRuntime = buildSecurityRuntime(context);
         BridgeRuntime bridgeRuntime = buildBridgeRuntime(context, securityRuntime.adminStateRepository());
+        ClusterMembershipRegistry membershipRegistry = new ClusterMembershipRegistry();
         MetadataRuntime metadataRuntime = startMetadataRuntime(
                 context,
                 stores.retainedMessageStore(),
                 securityRuntime,
-                bridgeRuntime
+                bridgeRuntime,
+                membershipRegistry
         );
         ClusterDispatchRuntime clusterDispatchRuntime = buildClusterDispatchRuntime(context);
+        String localNodeId = context.clusterRoleProvider().nodeId();
+        membershipRegistry.addListener(new ClusterMembershipRegistry.MembershipListener() {
+            @Override
+            public void onMemberUpsert(ClusterMember member) {
+                if (member != null && !localNodeId.equals(member.nodeId()) && member.messageEndpoint() != null) {
+                    clusterDispatchRuntime.transport().updateNodeEndpoint(member.nodeId(), member.messageEndpoint());
+                }
+            }
+
+            @Override
+            public void onMemberRemoved(String nodeId) {
+                if (nodeId != null && !localNodeId.equals(nodeId)) {
+                    clusterDispatchRuntime.transport().removeNodeEndpoint(nodeId);
+                }
+            }
+        });
+        ClusterMembershipHeartbeatService membershipHeartbeat = null;
+        if (context.clusterSettings().membershipEnabled()) {
+            String advertiseMsgEndpoint = context.clusterSettings().clusterMessageAdvertiseEndpoint();
+            if (advertiseMsgEndpoint == null || advertiseMsgEndpoint.isBlank()) {
+                advertiseMsgEndpoint = resolveLocalNodeIp() + ":" + context.clusterSettings().clusterMessageBindPort();
+            }
+            String rpcEndpoint = context.clusterRoleProvider().role() == NodeRole.CORE
+                    ? resolveLocalNodeIp() + ":" + context.clusterSettings().coreBindPort()
+                    : "";
+            membershipHeartbeat = new ClusterMembershipHeartbeatService(
+                    localNodeId,
+                    context.clusterRoleProvider().role(),
+                    advertiseMsgEndpoint,
+                    rpcEndpoint,
+                    metadataRuntime.gateway(),
+                    membershipRegistry,
+                    context.clusterSettings().membershipHeartbeatIntervalMs(),
+                    context.clusterSettings().membershipLeaseTtlMs()
+            );
+            membershipHeartbeat.start();
+        }
         ConnectionMetrics connectionMetrics = new ConnectionMetrics();
         AdminReporter adminReporter = buildAdminReporter(
                 context.adminSyncSettings(),
@@ -212,6 +283,12 @@ public class JmqxApplication {
                 connectionMetrics,
                 adminReporter
         );
+        RuleEngine ruleEngine = new RuleEngine();
+        brokerMessageHandler.setRuleEngine(ruleEngine);
+        if (context.storageDurabilityMode() != StorageDurabilityMode.MEMORY_FIRST) {
+            brokerMessageHandler.setOfflineMQueueStore(new RocksDbOfflineMQueueStore(stores.unifiedRocksDbEngine()));
+            brokerMessageHandler.setPersistentSessionStore(new RocksDbPersistentSessionStore(stores.unifiedRocksDbEngine()));
+        }
         bridgeRuntime.brokerMessageHandlerRef().set(brokerMessageHandler);
         adminReporter.setSecurityMetricsSupplier(() -> {
             MqttBrokerMessageHandler current = bridgeRuntime.brokerMessageHandlerRef().get();
@@ -243,6 +320,76 @@ public class JmqxApplication {
                 connectionMetrics,
                 brokerMessageHandler
         );
+        GracefulDrainController drainController = new GracefulDrainController(
+                context.sessionRegistry(),
+                brokerMessageHandler,
+                membershipHeartbeat
+        );
+        BrokerMetricsRegistry metricsRegistry = new BrokerMetricsRegistry(
+                localNodeId,
+                context.clusterRoleProvider().role().name(),
+                connectionMetrics,
+                context.sessionRegistry(),
+                stores.retainedMessageStore(),
+                brokerMessageHandler::securityPipelineMetricsSnapshot,
+                membershipRegistry,
+                ruleEngine,
+                drainController
+        );
+        RocksDbRuleStore ruleStore = new RocksDbRuleStore(stores.unifiedRocksDbEngine());
+        AdminApiV2Router apiV2Router = new AdminApiV2Router(
+                localNodeId,
+                context.clusterRoleProvider().role().name(),
+                resolveLocalNodeIp(),
+                connectionMetrics,
+                context.sessionRegistry(),
+                membershipRegistry,
+                ruleEngine,
+                brokerMessageHandler,
+                drainController,
+                ruleStore
+        );
+        int loadedRules = apiV2Router.loadPersistedRules();
+        if (loadedRules > 0) {
+            LOG.info("Loaded {} persisted SQL rule(s) from unified RocksDB cf_admin", loadedRules);
+        }
+        int declarativeRules = apiV2Router.loadDeclarativeRules(DeclarativeRuleLoader.loadDefault());
+        if (declarativeRules > 0) {
+            LOG.info("Loaded {} declarative SQL rule(s) from rules.yaml", declarativeRules);
+        }
+        metadataRuntime.commandApplier().setAdminRuleCommandHandler((ignoredNodeId, command) -> {
+            if ("upsert".equals(command.operation())) {
+                apiV2Router.applyReplicatedRuleUpsert(command.key(), command.value());
+            } else if ("delete".equals(command.operation())) {
+                apiV2Router.applyReplicatedRuleDelete(command.key());
+            }
+        });
+        apiV2Router.setRuleReplicationGateway(new AdminApiV2Router.RuleReplicationGateway() {
+            @Override
+            public void upsertRule(String ruleId, String rawRuleJson) {
+                metadataRuntime.gateway().submit(new MetadataCommand(
+                        ClusterMetadataCommandApplier.ADMIN_RULES_NAMESPACE,
+                        "upsert",
+                        ruleId,
+                        rawRuleJson,
+                        localNodeId
+                ));
+            }
+
+            @Override
+            public void deleteRule(String ruleId) {
+                metadataRuntime.gateway().submit(new MetadataCommand(
+                        ClusterMetadataCommandApplier.ADMIN_RULES_NAMESPACE,
+                        "delete",
+                        ruleId,
+                        "",
+                        localNodeId
+                ));
+            }
+        });
+        adminPanelServer.setMetricsRegistry(metricsRegistry);
+        adminPanelServer.setDrainController(drainController);
+        adminPanelServer.setApiV2Router(apiV2Router);
         EndpointServers endpointServers = startEndpointServers(
                 context.brokerProperties(),
                 brokerMessageHandler,
@@ -258,20 +405,32 @@ public class JmqxApplication {
                 brokerMessageHandler,
                 stores.retainedMessageStore(),
                 stores.willMessageStore(),
+                stores.unifiedRocksDbEngine(),
+                context.authProperties().getBuiltInDatabasePath(),
                 bridgeRuntime.messageBridge(),
                 endpointServers,
                 dashboardPublisher,
-                adminPanelServer
+                adminPanelServer,
+                membershipHeartbeat,
+                ruleEngine,
+                metricsRegistry
         );
     }
 
     private static RuntimeStores buildRuntimeStores(StartupContext context) {
-        RetainedMessageStore retainedMessageStore = buildRetainedMessageStore(context.retainedStoreProperties());
+        UnifiedRocksDbEngine unifiedEngine = new UnifiedRocksDbEngine(
+                context.unifiedRocksdbPath(),
+                context.storageDurabilityMode()
+        );
+        BuiltInUserStore unifiedUserStore = new UnifiedBuiltInUserStore(unifiedEngine);
+        BuiltInUserStoreRegistry.register(context.authProperties().getBuiltInDatabasePath(), unifiedUserStore);
+        RetainedMessageStore retainedMessageStore = buildRetainedMessageStore(unifiedEngine, context.retainedStoreProperties());
         SharedAsyncStoreExecutor sharedAsyncStoreExecutor = buildSharedAsyncStoreExecutor(context.storageAsyncSettings());
-        Qos1InflightStore qos1InflightStore = buildQos1InflightStore(context, sharedAsyncStoreExecutor);
-        Qos2InflightStore qos2InflightStore = buildQos2InflightStore(context, sharedAsyncStoreExecutor);
-        WillMessageStore willMessageStore = buildWillMessageStore(context, sharedAsyncStoreExecutor);
+        Qos1InflightStore qos1InflightStore = buildQos1InflightStore(context, unifiedEngine, sharedAsyncStoreExecutor);
+        Qos2InflightStore qos2InflightStore = buildQos2InflightStore(context, unifiedEngine, sharedAsyncStoreExecutor);
+        WillMessageStore willMessageStore = buildWillMessageStore(context, unifiedEngine, sharedAsyncStoreExecutor);
         return new RuntimeStores(
+                unifiedEngine,
                 retainedMessageStore,
                 sharedAsyncStoreExecutor,
                 qos1InflightStore,
@@ -352,6 +511,14 @@ public class JmqxApplication {
             }
 
             @Override
+            public AuthResult tryAuthenticateFast(String clientId, String username, String password) {
+                if (isAdminDashboardClient(adminAuthRuntime, clientId, username, password)) {
+                    return AuthResult.allow(true);
+                }
+                return authProvider.tryAuthenticateFast(new AuthRequest(clientId, username, password));
+            }
+
+            @Override
             public CompletableFuture<AuthResult> authenticateAsync(String clientId, String username, String password) {
                 if (isAdminDashboardClient(adminAuthRuntime, clientId, username, password)) {
                     return CompletableFuture.completedFuture(AuthResult.allow(true));
@@ -399,7 +566,8 @@ public class JmqxApplication {
             StartupContext context,
             RetainedMessageStore retainedMessageStore,
             SecurityRuntime securityRuntime,
-            BridgeRuntime bridgeRuntime
+            BridgeRuntime bridgeRuntime,
+            ClusterMembershipRegistry membershipRegistry
     ) {
         MetadataRuntime metadataRuntime = buildMetadataRuntime(
                 context.clusterRoleProvider(),
@@ -411,6 +579,7 @@ public class JmqxApplication {
                 securityRuntime.builtInDatabaseUserService(),
                 securityRuntime.clientAuthenticator(),
                 securityRuntime.clientBlacklist(),
+                membershipRegistry,
                 (clusterId, securityConfig) -> applyRuntimeSecurityConfig(
                         context.authProperties(),
                         context.aclProperties(),
@@ -431,6 +600,8 @@ public class JmqxApplication {
                 context.clusterSettings().clusterRequestTimeoutMs(),
                 context.clusterSettings().clusterReplayMaxEvents(),
                 context.clusterSettings().raftGroupId(),
+                context.clusterSettings().raftRouteShards(),
+                context.clusterSettings().raftSessionShards(),
                 context.clusterSettings().raftServerId(),
                 context.clusterSettings().raftInitialConf(),
                 context.clusterSettings().raftDataPath(),
@@ -453,7 +624,8 @@ public class JmqxApplication {
                 context.clusterSettings().clusterMessageBindHost(),
                 context.clusterSettings().clusterMessageBindPort(),
                 context.clusterSettings().clusterRequestTimeoutMs(),
-                context.clusterSettings().clusterNodeEndpoints()
+                context.clusterSettings().clusterNodeEndpoints(),
+                context.clusterSettings().clusterMessageStripesPerPeer()
         );
         ClusterMessageDispatcher syncDispatcher = buildSyncClusterMessageDispatcher(transport);
         if (!context.clusterDispatchAsyncSettings().enabled()) {
@@ -734,79 +906,111 @@ public class JmqxApplication {
             BrokerProperties brokerProperties,
             MqttBrokerMessageHandler brokerMessageHandler,
             ConnectionMetrics connectionMetrics) throws InterruptedException {
-
-        // Start the plain MQTT endpoint.
-        NettyMqttEndpointServer mqttServer = new NettyMqttEndpointServer(
-                brokerProperties,
-                brokerMessageHandler,
-                connectionMetrics,
-                new NettyMqttEndpointServer.EndpointSpec(
-                        true,
-                        brokerProperties.getHost(),
-                        brokerProperties.getPort(),
-                        false,
-                        false,
-                        null,
-                        "mqtt",
-                        "MQTT"
-                )
+        NettyTransportSupport.TransportMode transportMode = NettyTransportSupport.resolveMode();
+        EventLoopGroup sharedBossGroup = NettyTransportSupport.newEventLoopGroup(
+                transportMode,
+                brokerProperties.getBossThreads(),
+                "jmqx-boss"
         );
-        mqttServer.start();
-
-        // Start the TLS MQTT endpoint.
-        NettyMqttEndpointServer mqttTlsServer = new NettyMqttEndpointServer(
-                brokerProperties,
-                brokerMessageHandler,
-                connectionMetrics,
-                new NettyMqttEndpointServer.EndpointSpec(
-                        brokerProperties.isMqttsEnabled(),
-                        brokerProperties.getMqttsHost(),
-                        brokerProperties.getMqttsPort(),
-                        true,
-                        false,
-                        null,
-                        "mqtts",
-                        "MQTTS"
-                )
+        EventLoopGroup sharedWorkerGroup = NettyTransportSupport.newEventLoopGroup(
+                transportMode,
+                Math.max(brokerProperties.getWorkerThreads(), 0),
+                "jmqx-io"
         );
-        mqttTlsServer.start();
 
-        // Start the WebSocket endpoint.
-        NettyMqttEndpointServer mqttWebSocketServer = new NettyMqttEndpointServer(
-                brokerProperties,
-                brokerMessageHandler,
-                connectionMetrics,
-                new NettyMqttEndpointServer.EndpointSpec(
-                        brokerProperties.isWebsocketEnabled(),
-                        brokerProperties.getWebsocketHost(),
-                        brokerProperties.getWebsocketPort(),
-                        false,
-                        true,
-                        brokerProperties.getWebsocketPath(),
-                        "websocket",
-                        "WS"
-                )
-        );
-        mqttWebSocketServer.start();
+        try {
+            // Start the plain MQTT endpoint.
+            NettyMqttEndpointServer mqttServer = new NettyMqttEndpointServer(
+                    brokerProperties,
+                    brokerMessageHandler,
+                    connectionMetrics,
+                    new NettyMqttEndpointServer.EndpointSpec(
+                            true,
+                            brokerProperties.getHost(),
+                            brokerProperties.getPort(),
+                            false,
+                            false,
+                            null,
+                            "mqtt",
+                            "MQTT"
+                    ),
+                    sharedBossGroup,
+                    sharedWorkerGroup
+            );
+            mqttServer.start();
 
-        // Start the secure WebSocket endpoint.
-        NettyMqttEndpointServer mqttWssServer = new NettyMqttEndpointServer(
-                brokerProperties,
-                brokerMessageHandler,
-                connectionMetrics,
-                new NettyMqttEndpointServer.EndpointSpec(
-                        brokerProperties.isWssEnabled(),
-                        brokerProperties.getWssHost(),
-                        brokerProperties.getWssPort(),
-                        true,
-                        true,
-                        brokerProperties.getWssPath(),
-                        "wss",
-                        "WSS"
-                )
-        );
-        mqttWssServer.start();
-        return new EndpointServers(mqttServer, mqttTlsServer, mqttWebSocketServer, mqttWssServer);
+            // Start the TLS MQTT endpoint.
+            NettyMqttEndpointServer mqttTlsServer = new NettyMqttEndpointServer(
+                    brokerProperties,
+                    brokerMessageHandler,
+                    connectionMetrics,
+                    new NettyMqttEndpointServer.EndpointSpec(
+                            brokerProperties.isMqttsEnabled(),
+                            brokerProperties.getMqttsHost(),
+                            brokerProperties.getMqttsPort(),
+                            true,
+                            false,
+                            null,
+                            "mqtts",
+                            "MQTTS"
+                    ),
+                    sharedBossGroup,
+                    sharedWorkerGroup
+            );
+            mqttTlsServer.start();
+
+            // Start the WebSocket endpoint.
+            NettyMqttEndpointServer mqttWebSocketServer = new NettyMqttEndpointServer(
+                    brokerProperties,
+                    brokerMessageHandler,
+                    connectionMetrics,
+                    new NettyMqttEndpointServer.EndpointSpec(
+                            brokerProperties.isWebsocketEnabled(),
+                            brokerProperties.getWebsocketHost(),
+                            brokerProperties.getWebsocketPort(),
+                            false,
+                            true,
+                            brokerProperties.getWebsocketPath(),
+                            "websocket",
+                            "WS"
+                    ),
+                    sharedBossGroup,
+                    sharedWorkerGroup
+            );
+            mqttWebSocketServer.start();
+
+            // Start the secure WebSocket endpoint.
+            NettyMqttEndpointServer mqttWssServer = new NettyMqttEndpointServer(
+                    brokerProperties,
+                    brokerMessageHandler,
+                    connectionMetrics,
+                    new NettyMqttEndpointServer.EndpointSpec(
+                            brokerProperties.isWssEnabled(),
+                            brokerProperties.getWssHost(),
+                            brokerProperties.getWssPort(),
+                            true,
+                            true,
+                            brokerProperties.getWssPath(),
+                            "wss",
+                            "WSS"
+                    ),
+                    sharedBossGroup,
+                    sharedWorkerGroup
+            );
+            mqttWssServer.start();
+            return new EndpointServers(
+                    mqttServer,
+                    mqttTlsServer,
+                    mqttWebSocketServer,
+                    mqttWssServer,
+                    sharedBossGroup,
+                    sharedWorkerGroup
+            );
+        } catch (Throwable throwable) {
+            sharedWorkerGroup.shutdownGracefully();
+            sharedBossGroup.shutdownGracefully();
+            throw throwable;
+        }
     }
 
     /**
@@ -815,20 +1019,29 @@ public class JmqxApplication {
     private static void registerShutdownHook(RuntimeComponents runtimeComponents) {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             runtimeComponents.adminPanelServer().stop();
+            if (runtimeComponents.metricsRegistry() != null) {
+                runtimeComponents.metricsRegistry().close();
+            }
             runtimeComponents.dashboardPublisher().shutdownNow();
+            if (runtimeComponents.ruleEngine() != null) {
+                runtimeComponents.ruleEngine().close();
+            }
             runtimeComponents.brokerMessageHandler().shutdown();
             runtimeComponents.authProvider().close();
             runtimeComponents.retainedMessageStore().close();
             runtimeComponents.willMessageStore().close();
+            BuiltInUserStoreRegistry.unregister(runtimeComponents.builtInAuthDbPath());
             closeQuietly(runtimeComponents.storageAsyncExecutorCloser());
+            closeQuietly(runtimeComponents.unifiedRocksDbEngine());
             runtimeComponents.messageBridge().close();
             closeQuietly(runtimeComponents.clusterMessageDispatcherCloser());
             runtimeComponents.clusterMessageTransport().stop();
+            if (runtimeComponents.membershipHeartbeatService() != null) {
+                runtimeComponents.membershipHeartbeatService().stop();
+            }
             runtimeComponents.metadataRuntime().replicator().stop();
-            runtimeComponents.endpointServers().mqttWssServer().stop();
-            runtimeComponents.endpointServers().mqttWebSocketServer().stop();
-            runtimeComponents.endpointServers().mqttTlsServer().stop();
-            runtimeComponents.endpointServers().mqttServer().stop();
+            runtimeComponents.metadataRuntime().gateway().close();
+            runtimeComponents.endpointServers().stopAll();
         }));
     }
 
@@ -931,15 +1144,22 @@ public class JmqxApplication {
                 clusterSettings.raftDataPath());
     }
 
-    private static RetainedMessageStore buildRetainedMessageStore(RetainedStoreProperties properties) {
-        return new RocksDbRetainedMessageStore(properties);
+    private static RetainedMessageStore buildRetainedMessageStore(
+            UnifiedRocksDbEngine unifiedEngine,
+            RetainedStoreProperties properties
+    ) {
+        return new RocksDbRetainedMessageStore(unifiedEngine, properties);
     }
 
     private static Qos1InflightStore buildQos1InflightStore(
             StartupContext context,
+            UnifiedRocksDbEngine unifiedEngine,
             SharedAsyncStoreExecutor sharedAsyncStoreExecutor
     ) {
-        Qos1InflightStore store = new RocksDbQos1InflightStore(context.qos1InflightRocksdbPath());
+        if (context.storageDurabilityMode() == StorageDurabilityMode.MEMORY_FIRST) {
+            return Qos1InflightStore.NOOP;
+        }
+        Qos1InflightStore store = new RocksDbQos1InflightStore(unifiedEngine);
         if (!context.storageAsyncSettings().enabled() || sharedAsyncStoreExecutor == null) {
             return store;
         }
@@ -948,20 +1168,25 @@ public class JmqxApplication {
 
     private static Qos2InflightStore buildQos2InflightStore(
             StartupContext context,
+            UnifiedRocksDbEngine unifiedEngine,
             SharedAsyncStoreExecutor sharedAsyncStoreExecutor
     ) {
+        if (context.storageDurabilityMode() == StorageDurabilityMode.MEMORY_FIRST) {
+            return Qos2InflightStore.NOOP;
+        }
         // QoS2 prefers synchronous persistence to keep the post-ACK crash window small.
-        return new RocksDbQos2InflightStore(context.qos2InflightRocksdbPath());
+        return new RocksDbQos2InflightStore(unifiedEngine);
     }
 
     private static WillMessageStore buildWillMessageStore(
             StartupContext context,
+            UnifiedRocksDbEngine unifiedEngine,
             SharedAsyncStoreExecutor sharedAsyncStoreExecutor
     ) {
-        if (!context.willPersistEnabled()) {
+        if (!context.willPersistEnabled() || context.storageDurabilityMode() == StorageDurabilityMode.MEMORY_FIRST) {
             return WillMessageStore.NOOP;
         }
-        WillMessageStore store = new RocksDbWillMessageStore(context.willRocksdbPath());
+        WillMessageStore store = new RocksDbWillMessageStore(unifiedEngine);
         if (!context.storageAsyncSettings().enabled() || sharedAsyncStoreExecutor == null) {
             return store;
         }
@@ -1209,6 +1434,7 @@ public class JmqxApplication {
             BuiltInDatabaseUserService builtInDatabaseUserService,
             ClientAuthenticator clientAuthenticator,
             ClientBlacklist clientBlacklist,
+            ClusterMembershipRegistry membershipRegistry,
             JmqxMetadataProjectionHandlers.AdminSecurityConfigApplier adminSecurityConfigApplier,
             JmqxMetadataProjectionHandlers.AdminClusterConfigApplier adminClusterConfigApplier,
             JmqxMetadataProjectionHandlers.AdminBridgeConfigApplier adminBridgeConfigApplier,
@@ -1217,6 +1443,8 @@ public class JmqxApplication {
             int clusterRequestTimeoutMs,
             int clusterReplayMaxEvents,
             String raftGroupId,
+            int raftRouteShards,
+            int raftSessionShards,
             String raftServerId,
             String raftInitialConf,
             String raftDataPath,
@@ -1242,6 +1470,7 @@ public class JmqxApplication {
                 adminClusterConfigApplier,
                 adminBridgeConfigApplier
         );
+        handlers.setMembershipRegistry(membershipRegistry);
         ClusterMetadataCommandApplier commandApplier = new ClusterMetadataCommandApplier(
                 clusterRoleProvider.nodeId(),
                 handlers::applyRouteSubscriptionCommand,
@@ -1251,36 +1480,39 @@ public class JmqxApplication {
                 handlers::applyAdminClusterConfigCommand,
                 handlers::applyAdminBridgeConfigCommand,
                 handlers::applyBuiltInUserCommand,
-                handlers::applyAdminBlacklistCommand
+                handlers::applyAdminBlacklistCommand,
+                handlers::applyClusterMembershipCommand
         );
         if (clusterRoleProvider.role() == NodeRole.CORE) {
-            SofaJraftMetadataCommandGateway raftGateway = new SofaJraftMetadataCommandGateway(
+            ConsensusEngine consensusEngine = new SofaJraftConsensusEngine(
                     raftGroupId,
                     raftServerId,
                     raftInitialConf,
                     raftDataPath,
+                    raftRouteShards,
+                    raftSessionShards,
                     raftElectionTimeoutMs,
                     raftSnapshotIntervalSecs,
                     clusterRequestTimeoutMs
             );
-            raftGateway.registerApplier(commandApplier::apply);
+            consensusEngine.registerApplier(commandApplier::apply);
             NettyMetadataCoreServer coreServer = new NettyMetadataCoreServer(
                     coreBindHost,
                     coreBindPort,
-                    raftGateway,
+                    consensusEngine,
                     () -> buildRouteSnapshot(globalSubscriptionRegistry),
                     clusterReplayMaxEvents,
                     clusterReplicantMaxInFlightEvents,
                     clusterReplicantPushBatchSize,
                     clusterNodeDownCleanupDelayMs
             );
-            raftGateway.registerApplier(coreServer);
+            consensusEngine.registerApplier(coreServer);
             MetadataCommandGateway coreWriteGateway = buildCoreWriteGateway(
-                    raftGateway,
+                    consensusEngine,
                     clusterRoleProvider.coreEndpoints(),
                     clusterRequestTimeoutMs
             );
-            return new MetadataRuntime(coreWriteGateway, new CompositeMetadataReplicator(raftGateway, coreServer));
+            return new MetadataRuntime(coreWriteGateway, new CompositeMetadataReplicator(consensusEngine, coreServer), commandApplier);
         }
         MetadataCommandGateway gateway = new NettyMetadataCommandGateway(
                 clusterRoleProvider.coreEndpoints(),
@@ -1295,11 +1527,11 @@ public class JmqxApplication {
                 commandApplier::apply,
                 globalSubscriptionRegistry::clear
         );
-        return new MetadataRuntime(gateway, replicator);
+        return new MetadataRuntime(gateway, replicator, commandApplier);
     }
 
     private static MetadataCommandGateway buildCoreWriteGateway(
-            SofaJraftMetadataCommandGateway localGateway,
+            ConsensusEngine localGateway,
             Set<String> coreEndpoints,
             int clusterRequestTimeoutMs
     ) {
@@ -1307,12 +1539,34 @@ public class JmqxApplication {
             throw new IllegalArgumentException("localGateway is null");
         }
         MetadataCommandGateway remoteGateway = new NettyMetadataCommandGateway(coreEndpoints, clusterRequestTimeoutMs);
-        return command -> {
-            long localCommitted = localGateway.submit(command);
-            if (localCommitted >= 0) {
-                return localCommitted;
+        return new MetadataCommandGateway() {
+            @Override
+            public long submit(MetadataCommand command) {
+                long localCommitted = localGateway.submit(command);
+                if (localCommitted >= 0) {
+                    return localCommitted;
+                }
+                return remoteGateway.submit(command);
             }
-            return remoteGateway.submit(command);
+
+            @Override
+            public long submitBatch(List<MetadataCommand> commands) {
+                long localCommitted = localGateway.submitBatch(commands);
+                if (localCommitted >= 0) {
+                    return localCommitted;
+                }
+                return remoteGateway.submitBatch(commands);
+            }
+
+            @Override
+            public String leaderEndpoint(MetadataCommand command) {
+                return localGateway.leaderEndpoint(command);
+            }
+
+            @Override
+            public void close() {
+                remoteGateway.close();
+            }
         };
     }
 
@@ -1767,6 +2021,8 @@ public class JmqxApplication {
             int sharedSlowThreshold,
             ClusterDispatchAsyncSettings clusterDispatchAsyncSettings,
             StorageAsyncSettings storageAsyncSettings,
+            String unifiedRocksdbPath,
+            StorageDurabilityMode storageDurabilityMode,
             ClusterRoleProvider clusterRoleProvider,
             SessionRegistry sessionRegistry,
             SubscriptionRegistry subscriptionRegistry,
@@ -1843,8 +2099,22 @@ public class JmqxApplication {
             NettyMqttEndpointServer mqttServer,
             NettyMqttEndpointServer mqttTlsServer,
             NettyMqttEndpointServer mqttWebSocketServer,
-            NettyMqttEndpointServer mqttWssServer
+            NettyMqttEndpointServer mqttWssServer,
+            EventLoopGroup sharedBossGroup,
+            EventLoopGroup sharedWorkerGroup
     ) {
+        private void stopAll() {
+            mqttWssServer.stop();
+            mqttWebSocketServer.stop();
+            mqttTlsServer.stop();
+            mqttServer.stop();
+            if (sharedWorkerGroup != null) {
+                sharedWorkerGroup.shutdownGracefully();
+            }
+            if (sharedBossGroup != null) {
+                sharedBossGroup.shutdownGracefully();
+            }
+        }
     }
 
     /**
@@ -1860,20 +2130,30 @@ public class JmqxApplication {
             MqttBrokerMessageHandler brokerMessageHandler,
             RetainedMessageStore retainedMessageStore,
             WillMessageStore willMessageStore,
+            UnifiedRocksDbEngine unifiedRocksDbEngine,
+            String builtInAuthDbPath,
             MessageBridge messageBridge,
             EndpointServers endpointServers,
             ScheduledExecutorService dashboardPublisher,
-            AdminPanelServer adminPanelServer
+            AdminPanelServer adminPanelServer,
+            ClusterMembershipHeartbeatService membershipHeartbeatService,
+            RuleEngine ruleEngine,
+            BrokerMetricsRegistry metricsRegistry
     ) {
     }
 
     /**
      * Metadata gateway plus replicator lifecycle.
      */
-    private record MetadataRuntime(MetadataCommandGateway gateway, MetadataReplicator replicator) {
+    private record MetadataRuntime(
+            MetadataCommandGateway gateway,
+            MetadataReplicator replicator,
+            ClusterMetadataCommandApplier commandApplier
+    ) {
         private MetadataRuntime {
             gateway = Objects.requireNonNull(gateway, "gateway");
             replicator = Objects.requireNonNull(replicator, "replicator");
+            commandApplier = Objects.requireNonNull(commandApplier, "commandApplier");
         }
     }
 
@@ -1881,12 +2161,102 @@ public class JmqxApplication {
      * Runtime stores created before the broker is assembled.
      */
     private record RuntimeStores(
+            UnifiedRocksDbEngine unifiedRocksDbEngine,
             RetainedMessageStore retainedMessageStore,
             SharedAsyncStoreExecutor sharedAsyncStoreExecutor,
             Qos1InflightStore qos1InflightStore,
             Qos2InflightStore qos2InflightStore,
             WillMessageStore willMessageStore
     ) {
+    }
+
+    /**
+     * Built-in auth user store backed by the unified RocksDB {@code cf_builtin_auth} column family
+     * with an in-memory read-through cache.
+     */
+    private static final class UnifiedBuiltInUserStore implements BuiltInUserStore {
+        private final UnifiedRocksDbEngine engine;
+        private final ColumnFamilyHandle cf;
+        private final ConcurrentMap<String, Optional<String>> cache = new ConcurrentHashMap<>();
+
+        private UnifiedBuiltInUserStore(UnifiedRocksDbEngine engine) {
+            this.engine = engine;
+            this.cf = engine.cfBuiltinAuth();
+        }
+
+        @Override
+        public String get(String principal) {
+            if (principal == null || principal.isBlank()) {
+                return null;
+            }
+            Optional<String> cached = cache.get(principal);
+            if (cached != null) {
+                return cached.orElse(null);
+            }
+            try {
+                byte[] raw = engine.get(cf, principal.getBytes(StandardCharsets.UTF_8));
+                String value = raw == null ? null : new String(raw, StandardCharsets.UTF_8);
+                cache.put(principal, Optional.ofNullable(value));
+                return value;
+            } catch (RocksDBException exception) {
+                LOG.warn("Read unified built-in auth user failed principal={}", principal, exception);
+                return null;
+            }
+        }
+
+        @Override
+        public Map<String, String> listAll() {
+            Map<String, String> result = new LinkedHashMap<>();
+            try (RocksIterator iterator = engine.newIterator(cf)) {
+                for (iterator.seekToFirst(); iterator.isValid(); iterator.next()) {
+                    String key = new String(iterator.key(), StandardCharsets.UTF_8);
+                    String value = new String(iterator.value(), StandardCharsets.UTF_8);
+                    result.put(key, value);
+                    cache.put(key, Optional.of(value));
+                }
+            }
+            return result;
+        }
+
+        @Override
+        public void put(String principal, String encodedCredential) {
+            if (principal == null || principal.isBlank() || encodedCredential == null) {
+                return;
+            }
+            String trimmed = principal.trim();
+            try {
+                engine.put(cf, trimmed.getBytes(StandardCharsets.UTF_8), encodedCredential.getBytes(StandardCharsets.UTF_8));
+                cache.put(trimmed, Optional.of(encodedCredential));
+            } catch (RocksDBException exception) {
+                throw new IllegalStateException("save built-in database user failed", exception);
+            }
+        }
+
+        @Override
+        public void delete(String principal) {
+            if (principal == null || principal.isBlank()) {
+                return;
+            }
+            String trimmed = principal.trim();
+            try {
+                engine.delete(cf, trimmed.getBytes(StandardCharsets.UTF_8));
+                cache.remove(trimmed);
+            } catch (RocksDBException exception) {
+                throw new IllegalStateException("delete built-in database user failed", exception);
+            }
+        }
+
+        @Override
+        public void deleteAll() {
+            try (RocksIterator iterator = engine.newIterator(cf)) {
+                for (iterator.seekToFirst(); iterator.isValid(); iterator.next()) {
+                    engine.delete(cf, iterator.key());
+                }
+                cache.clear();
+            } catch (RocksDBException exception) {
+                throw new IllegalStateException("delete all built-in database users failed", exception);
+            }
+        }
     }
 
     /**

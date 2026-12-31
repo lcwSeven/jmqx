@@ -1,62 +1,54 @@
 package com.jmqx.admin.embedded;
 
 import com.jmqx.auth.AuthProperties;
+import com.jmqx.auth.BuiltInUserStore;
+import com.jmqx.auth.BuiltInUserStoreRegistry;
 import org.mindrot.jbcrypt.BCrypt;
-import org.rocksdb.Options;
-import org.rocksdb.RocksDB;
-import org.rocksdb.RocksDBException;
-import org.rocksdb.RocksIterator;
 
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
- * 内置数据库用户管理服务。
+ * 内置数据库用户管理服务（复用持久 BuiltInUserStore 句柄，不再每次操作重复开闭 RocksDB）。
  *
  * @author liucaiwen
  * @date 2026/4/13
  */
 public final class BuiltInDatabaseUserService {
-    static {
-        RocksDB.loadLibrary();
-    }
-
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final int DEFAULT_PBKDF2_ITERATIONS = 65536;
 
-    private final String dbPath;
+    private final BuiltInUserStore store;
 
     public BuiltInDatabaseUserService() {
-        this.dbPath = new AuthProperties().getBuiltInDatabasePath();
-        ensureParentDirectory(dbPath);
+        this(BuiltInUserStoreRegistry.getOrOpen(new AuthProperties().getBuiltInDatabasePath()));
+    }
+
+    public BuiltInDatabaseUserService(BuiltInUserStore store) {
+        if (store == null) {
+            throw new IllegalArgumentException("store must not be null");
+        }
+        this.store = store;
     }
 
     public List<UserRecord> listUsers() {
         List<UserRecord> records = new ArrayList<>();
-        try (Options options = new Options().setCreateIfMissing(true);
-             RocksDB db = RocksDB.openReadOnly(options, dbPath);
-             RocksIterator iterator = db.newIterator()) {
-            for (iterator.seekToFirst(); iterator.isValid(); iterator.next()) {
-                String userId = new String(iterator.key(), StandardCharsets.UTF_8);
-                StoredCredential credential = StoredCredential.parse(new String(iterator.value(), StandardCharsets.UTF_8));
-                records.add(new UserRecord(
-                        userId,
-                        credential.salt() != null && !credential.salt().isBlank(),
-                        credential.iterations(),
-                        credential.superuser()
-                ));
-            }
-        } catch (RocksDBException exception) {
-            throw new IllegalStateException("list built-in database users failed", exception);
+        for (Map.Entry<String, String> entry : store.listAll().entrySet()) {
+            StoredCredential credential = StoredCredential.parse(entry.getValue());
+            records.add(new UserRecord(
+                    entry.getKey(),
+                    credential.salt() != null && !credential.salt().isBlank(),
+                    credential.iterations(),
+                    credential.superuser()
+            ));
         }
         records.sort(Comparator.comparing(UserRecord::userId));
         return records;
@@ -75,15 +67,7 @@ public final class BuiltInDatabaseUserService {
             throw new IllegalArgumentException("password is required");
         }
         StoredCredential credential = encodeCredential(config, rawPassword, superuser);
-        try (Options options = new Options().setCreateIfMissing(true);
-             RocksDB db = RocksDB.open(options, dbPath)) {
-            db.put(
-                    userId.trim().getBytes(StandardCharsets.UTF_8),
-                    credential.toJson().getBytes(StandardCharsets.UTF_8)
-            );
-        } catch (RocksDBException exception) {
-            throw new IllegalStateException("save built-in database user failed", exception);
-        }
+        store.put(userId.trim(), credential.toJson());
     }
 
     public int importUsers(EmbeddedAdminStateStore.AuthBuiltInDatabaseConfig config, List<UserInput> users) {
@@ -119,39 +103,18 @@ public final class BuiltInDatabaseUserService {
         if (encodedCredential == null || encodedCredential.isBlank()) {
             throw new IllegalArgumentException("encoded credential is required");
         }
-        try (Options options = new Options().setCreateIfMissing(true);
-             RocksDB db = RocksDB.open(options, dbPath)) {
-            db.put(
-                    userId.trim().getBytes(StandardCharsets.UTF_8),
-                    encodedCredential.getBytes(StandardCharsets.UTF_8)
-            );
-        } catch (RocksDBException exception) {
-            throw new IllegalStateException("save built-in database user failed", exception);
-        }
+        store.put(userId.trim(), encodedCredential);
     }
 
     public void deleteUser(String userId) {
         if (userId == null || userId.isBlank()) {
             return;
         }
-        try (Options options = new Options().setCreateIfMissing(true);
-             RocksDB db = RocksDB.open(options, dbPath)) {
-            db.delete(userId.trim().getBytes(StandardCharsets.UTF_8));
-        } catch (RocksDBException exception) {
-            throw new IllegalStateException("delete built-in database user failed", exception);
-        }
+        store.delete(userId.trim());
     }
 
     public void deleteAllUsers() {
-        try (Options options = new Options().setCreateIfMissing(true);
-             RocksDB db = RocksDB.open(options, dbPath);
-             RocksIterator iterator = db.newIterator()) {
-            for (iterator.seekToFirst(); iterator.isValid(); iterator.next()) {
-                db.delete(iterator.key());
-            }
-        } catch (RocksDBException exception) {
-            throw new IllegalStateException("delete all built-in database users failed", exception);
-        }
+        store.deleteAll();
     }
 
     private static StoredCredential encodeCredential(
@@ -245,21 +208,6 @@ public final class BuiltInDatabaseUserService {
         byte[] bytes = new byte[8];
         RANDOM.nextBytes(bytes);
         return toHex(bytes);
-    }
-
-    private static void ensureParentDirectory(String rawPath) {
-        if (rawPath == null || rawPath.isBlank()) {
-            return;
-        }
-        try {
-            Path path = Path.of(rawPath).toAbsolutePath();
-            Path parent = path.getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-        } catch (Exception exception) {
-            throw new IllegalStateException("prepare built-in auth db path failed", exception);
-        }
     }
 
     private static String normalize(String value, String defaultValue) {

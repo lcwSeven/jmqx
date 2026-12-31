@@ -1,7 +1,11 @@
-# Retained message store and QoS inflight persistence paths.
+# Retained message store and unified RocksDB persistence settings.
 jmqx:
-  # Async persistence for Will/QoS inflight stores.
+  # Unified single RocksDB engine (9 column families sharing block cache & write buffer).
   storage:
+    rocksdb:
+      path: data/jmqx-rocksdb
+    # Durability mode: strict (fsync), balanced (WAL without fsync, default), memory_first (in-memory QoS/Will).
+    durability: balanced
     async:
       enabled: true
       queueCapacity: 20000
@@ -10,7 +14,7 @@ jmqx:
   retained:
     # Enable retained feature globally.
     enabled: true
-    # RocksDB path for retained messages.
+    # Legacy standalone RocksDB path (used only when unified engine is not provided).
     rocksdb:
       path: data/retained-rocksdb
     # Retained in-memory cache limits.
@@ -19,20 +23,19 @@ jmqx:
     maxPayloadBytes: 1048576
     # Overflow policy: evict_lru or reject_new.
     overflowStrategy: evict_lru
-  # QoS1 outbound inflight persistence.
+  # QoS1 outbound inflight persistence (uses cf_qos1 in unified engine).
   qos1:
     inflight:
       rocksdb:
         path: data/qos1-inflight-rocksdb
-  # QoS2 inbound/outbound inflight persistence.
+  # QoS2 inbound/outbound inflight persistence (uses cf_qos2 in unified engine).
   qos2:
     inflight:
       rocksdb:
         path: data/qos2-inflight-rocksdb
-  # Will message persistence. Enable to survive broker restart/crash.
+  # Will message persistence (uses cf_will in unified engine).
   will:
     persist:
-      # Persist CONNECT will message on disk, and publish on unexpected disconnect.
       enabled: true
       rocksdb:
         path: data/will-rocksdb

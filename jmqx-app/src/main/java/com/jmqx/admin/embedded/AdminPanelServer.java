@@ -1,6 +1,8 @@
 package com.jmqx.admin.embedded;
 
 import com.jmqx.broker.core.SecurityPipelineMetrics;
+import com.jmqx.observability.BrokerMetricsRegistry;
+import com.jmqx.observability.GracefulDrainController;
 import com.jmqx.router.SubscriptionRegistry;
 import com.jmqx.session.ClientSession;
 import com.jmqx.session.SessionRegistry;
@@ -75,6 +77,26 @@ public class AdminPanelServer {
     private final BuiltInDatabaseUsersUpdater builtInDatabaseUsersUpdater;
     private final OkHttpClient httpClient;
     private HttpServer server;
+    private volatile int boundPort;
+    private volatile BrokerMetricsRegistry metricsRegistry;
+    private volatile GracefulDrainController drainController;
+    private volatile AdminApiV2Router apiV2Router;
+
+    public void setMetricsRegistry(BrokerMetricsRegistry metricsRegistry) {
+        this.metricsRegistry = metricsRegistry;
+    }
+
+    public void setDrainController(GracefulDrainController drainController) {
+        this.drainController = drainController;
+    }
+
+    public void setApiV2Router(AdminApiV2Router apiV2Router) {
+        this.apiV2Router = apiV2Router;
+    }
+
+    public int boundPort() {
+        return boundPort;
+    }
 
     public AdminPanelServer(String host,
                             int port,
@@ -101,7 +123,7 @@ public class AdminPanelServer {
                             BuiltInDatabaseUsersUpdater builtInDatabaseUsersUpdater,
                             BuiltInDatabaseUserService builtInDatabaseUserService) {
         this.host = (host == null || host.isBlank()) ? "0.0.0.0" : host.trim();
-        this.port = port <= 0 ? 18081 : port;
+        this.port = port < 0 ? 18081 : port;
         this.basePath = normalizeBasePath(basePath);
         this.backendBaseUrl = stripTrailingSlash(backendBaseUrl == null || backendBaseUrl.isBlank()
                 ? "http://127.0.0.1:18080"
@@ -175,10 +197,11 @@ public class AdminPanelServer {
         }
         try {
             server = HttpServer.create(new InetSocketAddress(host, port), 0);
+            boundPort = server.getAddress().getPort();
             server.createContext("/", new RootHandler());
-            server.setExecutor(Executors.newCachedThreadPool());
+            server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
             server.start();
-            LOG.info(() -> "[ADMIN-PANEL] started at http://127.0.0.1:" + port + basePath
+            LOG.info(() -> "[ADMIN-PANEL] started at http://127.0.0.1:" + boundPort + basePath
                     + ", backend=" + backendBaseUrl);
         } catch (IOException exception) {
             throw new RuntimeException("failed to start admin panel server", exception);
@@ -198,6 +221,30 @@ public class AdminPanelServer {
         public void handle(HttpExchange exchange) throws IOException {
             try {
                 String path = exchange.getRequestURI().getPath();
+                if ("/healthz".equals(path)) {
+                    writeJson(exchange, 200, "{\"status\":\"UP\"}");
+                    return;
+                }
+                if ("/readyz".equals(path)) {
+                    GracefulDrainController dc = drainController;
+                    if (dc != null && dc.isDraining()) {
+                        writeJson(exchange, 503, "{\"status\":\"DRAINING\",\"remainingSessions\":"
+                            + dc.status().remainingSessions() + "}");
+                    } else {
+                        writeJson(exchange, 200, "{\"status\":\"READY\"}");
+                    }
+                    return;
+                }
+                if ("/metrics".equals(path)) {
+                    BrokerMetricsRegistry mr = metricsRegistry;
+                    if (mr == null) {
+                        write(exchange, 503, "text/plain; charset=UTF-8", "metrics unavailable".getBytes(StandardCharsets.UTF_8));
+                    } else {
+                        write(exchange, 200, "text/plain; version=0.0.4; charset=utf-8",
+                            mr.scrape().getBytes(StandardCharsets.UTF_8));
+                    }
+                    return;
+                }
                 if (isApiPath(path)) {
                     handleApi(exchange);
                     return;
@@ -251,6 +298,16 @@ public class AdminPanelServer {
         String clusterId = normalize(query.get("clusterId"), defaultClusterId);
         byte[] requestBody = readAll(exchange.getRequestBody());
         String body = new String(requestBody, StandardCharsets.UTF_8);
+
+        if (path.startsWith("/api/v2/")) {
+            AdminApiV2Router router = apiV2Router;
+            if (router == null) {
+                writeJson(exchange, 503, "{\"error\":\"api v2 unavailable\"}");
+                return;
+            }
+            router.tryHandle(method, path, body, (status, json) -> writeJson(exchange, status, json));
+            return;
+        }
 
         if ("/api/v1/admin/session".equals(path) && "GET".equals(method)) {
             writeJson(exchange, 200, toAdminSessionJson(adminPrincipal));
@@ -545,12 +602,18 @@ public class AdminPanelServer {
         return path.startsWith("/api/v1/")
                 || "/api/v1".equals(path)
                 || path.startsWith(basePath + "/api/v1/")
-                || (basePath + "/api/v1").equals(path);
+                || (basePath + "/api/v1").equals(path)
+                || path.startsWith("/api/v2/")
+                || path.startsWith(basePath + "/api/v2/");
     }
 
     private String normalizeApiPath(String path) {
         if (path == null || path.isBlank()) {
             return path;
+        }
+        String prefixedV2Path = basePath + "/api/v2";
+        if (path.startsWith(prefixedV2Path + "/")) {
+            return path.substring(basePath.length());
         }
         String prefixedApiPath = basePath + "/api/v1";
         if (path.equals(prefixedApiPath)) {

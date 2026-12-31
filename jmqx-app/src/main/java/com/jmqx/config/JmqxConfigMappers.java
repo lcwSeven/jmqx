@@ -193,7 +193,14 @@ public final class JmqxConfigMappers {
                 config.getString("jmqx.cluster.raft.initialConf", raftServerId),
                 config.getString("jmqx.cluster.raft.dataPath", "data/raft-metadata"),
                 config.getInt("jmqx.cluster.raft.electionTimeoutMs", 1000),
-                config.getInt("jmqx.cluster.raft.snapshotIntervalSecs", 30)
+                config.getInt("jmqx.cluster.raft.snapshotIntervalSecs", 30),
+                config.getInt("jmqx.cluster.raft.routeShards", 4),
+                config.getInt("jmqx.cluster.raft.sessionShards", 4),
+                config.getInt("jmqx.cluster.message.stripesPerPeer", 2),
+                config.getString("jmqx.cluster.message.advertiseEndpoint", ""),
+                config.getBoolean("jmqx.cluster.membership.enabled", true),
+                config.getInt("jmqx.cluster.membership.heartbeatIntervalMs", 5000),
+                config.getInt("jmqx.cluster.membership.leaseTtlMs", 15000)
         );
     }
 

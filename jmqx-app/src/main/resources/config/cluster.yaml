@@ -1,4 +1,4 @@
-# Cluster role, metadata replication, and node-to-node transport.
+# Cluster role, Multi-Raft consensus, metadata replication, dynamic membership, and node-to-node transport.
 jmqx:
   node:
     # Unique node id in current cluster.
@@ -6,13 +6,13 @@ jmqx:
   cluster:
     # Node role: core or replicant.
     role: core
-    # Core endpoints for metadata command forwarding.
+    # Core endpoints for metadata command forwarding (supports static host:port and dns://service:port).
     coreEndpoints: 127.0.0.1:7800
     # Core metadata service bind address.
     core:
       bindHost: 0.0.0.0
       port: 7800
-    # Replication and request path tuning.
+    # Replication and full-duplex multiplexed RPC tuning.
     netty:
       requestTimeoutMs: 3000
       reconnectBackoffMs: 1000
@@ -25,26 +25,31 @@ jmqx:
     # Core replay buffer limit.
     replay:
       maxEvents: 200000
-    # Cross-node publish transport bind address.
+    # Dynamic cluster membership lease settings.
+    membership:
+      enabled: true
+      heartbeatIntervalMs: 5000
+      leaseTtlMs: 15000
+    # Cross-node publish transport settings (zero-copy direct ByteBuf TLV + striped connections).
     message:
       bindHost: 0.0.0.0
       port: 7900
-    # Static nodeId -> endpoint map for cross-node routing.
+      stripesPerPeer: 2
+      advertiseEndpoint: ""
+    # Static seed nodeId -> endpoint map for cross-node routing (auto-updated by membership heartbeats).
     nodeEndpoints: node-1=127.0.0.1:7900
     # Async dispatch for cross-node publish forwarding.
     dispatch:
       async:
-        # Enable bounded-queue async forwarding.
         enabled: true
-        # Queue capacity for pending cross-node publish tasks.
         queueCapacity: 20000
-        # Worker thread count processing dispatch queue.
         workerCount: 2
-        # Enqueue timeout in milliseconds before dropping message.
         enqueueTimeoutMs: 2
-    # Raft metadata consensus settings for Core nodes.
+    # Multi-Raft metadata consensus settings for Core nodes (set routeShards=0 & sessionShards=0 for legacy single-group).
     raft:
       groupId: jmqx-metadata
+      routeShards: 4
+      sessionShards: 4
       serverId: 127.0.0.1:17800
       initialConf: 127.0.0.1:17800
       dataPath: data/raft-metadata
