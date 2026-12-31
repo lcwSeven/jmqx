@@ -1,0 +1,154 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jmqx-replicant
+  labels:
+    app.kubernetes.io/name: jmqx
+    app.kubernetes.io/component: replicant
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: jmqx
+      app.kubernetes.io/component: replicant
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jmqx
+        app.kubernetes.io/component: replicant
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /metrics
+        prometheus.io/port: "18081"
+    spec:
+      terminationGracePeriodSeconds: 90
+      containers:
+        - name: jmqx
+          image: jmqx:2.1.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: JMQX_JAVA_OPTS
+              value: >-
+                -Xms2g -Xmx2g
+                -XX:+UseZGC -XX:+UseCompactObjectHeaders
+                --add-opens=java.base/java.util=ALL-UNNAMED
+                --add-opens=java.base/java.lang=ALL-UNNAMED
+                -Djmqx.broker.host=0.0.0.0
+                -Djmqx.cluster.role=replicant
+                -Djmqx.cluster.coreEndpoints=dns://jmqx-core-headless:7800
+                -Djmqx.storage.durability=memory_first
+                -Djmqx.storage.rocksdb.path=/opt/jmqx/data/jmqx-rocksdb
+          command:
+            - sh
+            - -c
+            - |
+              exec java $JMQX_JAVA_OPTS \
+                -Djmqx.node.id="${POD_NAME}" \
+                -Djmqx.cluster.message.advertiseEndpoint="${POD_IP}:7900" \
+                -jar /opt/jmqx/jmqx-app.jar
+          ports:
+            - name: mqtt
+              containerPort: 1883
+            - name: mqtts
+              containerPort: 8883
+            - name: ws
+              containerPort: 8083
+            - name: wss
+              containerPort: 8084
+            - name: cluster-msg
+              containerPort: 7900
+            - name: admin
+              containerPort: 18081
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: admin
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: admin
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sh
+                  - -c
+                  - |
+                    if command -v curl >/dev/null 2>&1; then
+                      curl -sf -u "${JMQX_ADMIN_USER:-admin}:${JMQX_ADMIN_PASS:-public}" \
+                        -X POST http://127.0.0.1:18081/api/v2/node/drain \
+                        -H 'Content-Type: application/json' -d '{"ratePerSecond":500}' || true
+                    fi
+                    sleep 15
+          resources:
+            requests:
+              cpu: "2"
+              memory: 3Gi
+            limits:
+              cpu: "4"
+              memory: 4Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jmqx-mqtt
+  labels:
+    app.kubernetes.io/name: jmqx
+    app.kubernetes.io/component: replicant
+spec:
+  type: LoadBalancer
+  selector:
+    app.kubernetes.io/name: jmqx
+    app.kubernetes.io/component: replicant
+  ports:
+    - name: mqtt
+      port: 1883
+      targetPort: 1883
+    - name: mqtts
+      port: 8883
+      targetPort: 8883
+    - name: ws
+      port: 8083
+      targetPort: 8083
+    - name: wss
+      port: 8084
+      targetPort: 8084
+    - name: admin
+      port: 18081
+      targetPort: 18081
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: jmqx-replicant
+  labels:
+    app.kubernetes.io/name: jmqx
+    app.kubernetes.io/component: replicant
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: jmqx-replicant
+  minReplicas: 2
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

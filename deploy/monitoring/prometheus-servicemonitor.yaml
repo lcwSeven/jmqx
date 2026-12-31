@@ -1,0 +1,27 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: jmqx
+  labels:
+    app.kubernetes.io/name: jmqx
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: jmqx
+  endpoints:
+    - port: admin
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s
+---
+# Standalone prometheus.yml static scrape configuration example:
+#
+# scrape_configs:
+#   - job_name: jmqx
+#     metrics_path: /metrics
+#     scrape_interval: 15s
+#     static_configs:
+#       - targets:
+#           - jmqx-core-0.jmqx-core-headless:18081
+#           - jmqx-core-1.jmqx-core-headless:18081
+#           - jmqx-core-2.jmqx-core-headless:18081

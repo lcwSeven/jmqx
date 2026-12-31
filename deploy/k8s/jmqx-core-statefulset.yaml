@@ -1,0 +1,156 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: jmqx-core-headless
+  labels:
+    app.kubernetes.io/name: jmqx
+    app.kubernetes.io/component: core
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: jmqx
+    app.kubernetes.io/component: core
+  ports:
+    - name: mqtt
+      port: 1883
+      targetPort: 1883
+    - name: ws
+      port: 8083
+      targetPort: 8083
+    - name: metadata-rpc
+      port: 7800
+      targetPort: 7800
+    - name: cluster-msg
+      port: 7900
+      targetPort: 7900
+    - name: raft
+      port: 17800
+      targetPort: 17800
+    - name: admin
+      port: 18081
+      targetPort: 18081
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: jmqx-core
+  labels:
+    app.kubernetes.io/name: jmqx
+    app.kubernetes.io/component: core
+spec:
+  serviceName: jmqx-core-headless
+  replicas: 3
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: jmqx
+      app.kubernetes.io/component: core
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jmqx
+        app.kubernetes.io/component: core
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /metrics
+        prometheus.io/port: "18081"
+    spec:
+      terminationGracePeriodSeconds: 90
+      containers:
+        - name: jmqx
+          image: jmqx:2.1.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              POD_FQDN="${POD_NAME}.jmqx-core-headless.${POD_NAMESPACE}.svc.cluster.local"
+              INITIAL_CONF="jmqx-core-0.jmqx-core-headless.${POD_NAMESPACE}.svc.cluster.local:17800,jmqx-core-1.jmqx-core-headless.${POD_NAMESPACE}.svc.cluster.local:17800,jmqx-core-2.jmqx-core-headless.${POD_NAMESPACE}.svc.cluster.local:17800"
+              exec java $JMQX_JAVA_OPTS \
+                -Djmqx.node.id="${POD_NAME}" \
+                -Djmqx.cluster.raft.serverId="${POD_FQDN}:17800" \
+                -Djmqx.cluster.raft.initialConf="${INITIAL_CONF}" \
+                -Djmqx.cluster.message.advertiseEndpoint="${POD_FQDN}:7900" \
+                -jar /opt/jmqx/jmqx-app.jar
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: JMQX_JAVA_OPTS
+              value: >-
+                -Xms2g -Xmx2g
+                -XX:+UseZGC -XX:+UseCompactObjectHeaders
+                --add-opens=java.base/java.util=ALL-UNNAMED
+                --add-opens=java.base/java.lang=ALL-UNNAMED
+                -Djmqx.broker.host=0.0.0.0
+                -Djmqx.cluster.role=core
+                -Djmqx.cluster.coreEndpoints=dns://jmqx-core-headless:7800
+                -Djmqx.cluster.raft.routeShards=4
+                -Djmqx.cluster.raft.sessionShards=4
+                -Djmqx.storage.durability=balanced
+                -Djmqx.storage.rocksdb.path=/opt/jmqx/data/jmqx-rocksdb
+          ports:
+            - name: mqtt
+              containerPort: 1883
+            - name: ws
+              containerPort: 8083
+            - name: metadata-rpc
+              containerPort: 7800
+            - name: cluster-msg
+              containerPort: 7900
+            - name: raft
+              containerPort: 17800
+            - name: admin
+              containerPort: 18081
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: admin
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: admin
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sh
+                  - -c
+                  - |
+                    if command -v curl >/dev/null 2>&1; then
+                      curl -sf -u "${JMQX_ADMIN_USER:-admin}:${JMQX_ADMIN_PASS:-public}" \
+                        -X POST http://127.0.0.1:18081/api/v2/node/drain \
+                        -H 'Content-Type: application/json' -d '{"ratePerSecond":500}' || true
+                    fi
+                    sleep 15
+          resources:
+            requests:
+              cpu: "2"
+              memory: 3Gi
+            limits:
+              cpu: "4"
+              memory: 4Gi
+          volumeMounts:
+            - name: data
+              mountPath: /opt/jmqx/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 50Gi

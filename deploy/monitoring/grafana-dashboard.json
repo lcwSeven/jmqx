@@ -1,0 +1,128 @@
+{
+  "uid": "jmqx-v2-overview",
+  "title": "JMQX v2 Cluster Overview",
+  "tags": ["jmqx", "mqtt", "zgc"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Active Connections",
+      "type": "stat",
+      "gridPos": {"x": 0, "y": 0, "w": 4, "h": 4},
+      "targets": [
+        {"expr": "sum(jmqx_connections_active)", "legendFormat": "Connections", "refId": "A"}
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Active Sessions",
+      "type": "stat",
+      "gridPos": {"x": 4, "y": 0, "w": 4, "h": 4},
+      "targets": [
+        {"expr": "sum(jmqx_sessions_active)", "legendFormat": "Sessions", "refId": "A"}
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Active Cluster Members",
+      "type": "stat",
+      "gridPos": {"x": 8, "y": 0, "w": 4, "h": 4},
+      "targets": [
+        {"expr": "max(jmqx_cluster_members_active)", "legendFormat": "Members", "refId": "A"}
+      ]
+    },
+    {
+      "id": 4,
+      "title": "SQL Rules Count",
+      "type": "stat",
+      "gridPos": {"x": 12, "y": 0, "w": 4, "h": 4},
+      "targets": [
+        {"expr": "max(jmqx_rules_count)", "legendFormat": "Rules", "refId": "A"}
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Draining Nodes",
+      "type": "stat",
+      "gridPos": {"x": 16, "y": 0, "w": 4, "h": 4},
+      "targets": [
+        {"expr": "sum(jmqx_node_draining)", "legendFormat": "Draining", "refId": "A"}
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Retained Entries",
+      "type": "stat",
+      "gridPos": {"x": 20, "y": 0, "w": 4, "h": 4},
+      "targets": [
+        {"expr": "max(jmqx_retained_entries)", "legendFormat": "Entries", "refId": "A"}
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Inbound & Outbound Bytes/s",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 4, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "rate(jmqx_bytes_inbound[1m])", "legendFormat": "inbound {{node}}", "refId": "A"},
+        {"expr": "rate(jmqx_bytes_outbound[1m])", "legendFormat": "outbound {{node}}", "refId": "B"}
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Retained Storage Bytes & Evicted",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 4, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "jmqx_retained_bytes", "legendFormat": "bytes {{node}}", "refId": "A"},
+        {"expr": "jmqx_retained_evicted", "legendFormat": "evicted {{node}}", "refId": "B"}
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Auth Rate (success / failure / error)",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 12, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "rate(jmqx_security_auth_success[1m])", "legendFormat": "success {{node}}", "refId": "A"},
+        {"expr": "rate(jmqx_security_auth_failure[1m])", "legendFormat": "failure {{node}}", "refId": "B"},
+        {"expr": "rate(jmqx_security_auth_error[1m])", "legendFormat": "error {{node}}", "refId": "C"}
+      ]
+    },
+    {
+      "id": 10,
+      "title": "ACL Rate (allow / deny)",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 12, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "rate(jmqx_security_acl_allow[1m])", "legendFormat": "allow {{node}}", "refId": "A"},
+        {"expr": "rate(jmqx_security_acl_deny[1m])", "legendFormat": "deny {{node}}", "refId": "B"}
+      ]
+    },
+    {
+      "id": 11,
+      "title": "JVM Heap Used Bytes",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 20, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "sum by (node) (jvm_memory_used_bytes{area=\"heap\"})", "legendFormat": "heap {{node}}", "refId": "A"}
+      ]
+    },
+    {
+      "id": 12,
+      "title": "JVM GC Max Pause (seconds)",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 20, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "jvm_gc_pause_seconds_max", "legendFormat": "gc max {{node}} {{action}}", "refId": "A"}
+      ]
+    }
+  ]
+}
