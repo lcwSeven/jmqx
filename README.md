@@ -2,6 +2,8 @@
 
 JMQX 是一个基于 **Java 25 LTS + Netty 4.2 原生传输（`io_uring` / Epoll / KQueue / NIO）** 的高性能分布式 MQTT 3.1.1 & 5.0 Broker，面向百万级连接、亚毫秒级 P99 延迟、高吞吐扇出、EMQX 风格 SQL 规则引擎与水平扩展，目标是对标并可替代 EMQX 5.x。
 
+- 官方网站（GitHub Pages）：https://lcwseven.github.io/jmqx/ （源码位于 [website/](website/)，由 [pages.yml](.github/workflows/pages.yml) 自动部署）
+
 ## 文档导航
 
 - 架构设计与演进路线：[JMQX v2 架构重设计方案（对标 EMQX）](docs/10-v2-architecture-design.md)
@@ -231,6 +233,7 @@ curl -u admin:public -X POST http://127.0.0.1:18081/api/v2/node/drain \
 - Prometheus `ServiceMonitor`：[prometheus-servicemonitor.yaml](deploy/monitoring/prometheus-servicemonitor.yaml)
 - Grafana 监控大盘：[grafana-dashboard.json](deploy/monitoring/grafana-dashboard.json)
 - GitHub Actions CI 工作流（JDK 25 测试、Fat JAR 打包与 Docker 验证）：[ci.yml](.github/workflows/ci.yml)
+- GitHub Pages 官网自动部署工作流：[pages.yml](.github/workflows/pages.yml)
 
 ## 插件与规则引擎能力
 
