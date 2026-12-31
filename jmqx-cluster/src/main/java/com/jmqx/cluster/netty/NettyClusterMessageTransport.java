@@ -40,8 +40,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 
 /**
- * 集群跨节点 PUBLISH 消息转发通道（零拷贝 Direct ByteBuf TLV 编解码 + 每 Peer 多连接条带化 + 动态节点端点热更新）。
- * 按 topic 哈希选择条带通道，保证同主题 FIFO 顺序并充分并行利用多核与多 socket。
+ * Cross-node cluster PUBLISH message forwarding channel (zero-copy direct ByteBuf TLV codec + per-peer multi-connection striping + hot-reloadable dynamic node endpoints).
+ * Selects a striped channel by hashing the topic to preserve per-topic FIFO ordering while fully utilizing multiple cores and sockets in parallel.
  */
 public class NettyClusterMessageTransport implements MetadataReplicator {
     private static final Logger LOG = Logger.getLogger(NettyClusterMessageTransport.class.getName());
@@ -520,7 +520,7 @@ public class NettyClusterMessageTransport implements MetadataReplicator {
                         }
                     }
                     default -> {
-                        // 忽略未知 tag，保证向前兼容
+                        // Ignore unknown tags for forward compatibility
                     }
                 }
                 in.readerIndex(fieldEnd);

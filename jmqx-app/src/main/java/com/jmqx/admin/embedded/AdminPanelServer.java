@@ -43,8 +43,8 @@ import java.util.function.Supplier;
 import java.util.logging.Logger;
 
 /**
- * jmqx 内嵌管理页面服务。
- * 页面资源由 jmqx-app 提供，API 由 jmqx-app 内嵌实现。
+ * Embedded jmqx admin panel server.
+ * Page assets are provided by jmqx-app, and the API is implemented embedded in jmqx-app.
  *
  * @author liucaiwen
  * @since 2026-04-10

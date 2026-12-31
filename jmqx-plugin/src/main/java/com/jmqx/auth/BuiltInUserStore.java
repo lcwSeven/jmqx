@@ -3,8 +3,8 @@ package com.jmqx.auth;
 import java.util.Map;
 
 /**
- * 内置认证用户存储抽象。
- * 允许同时适配 UnifiedRocksDbEngine 的 cf_builtin_auth 列族与独立持久化 RocksDB 实例。
+ * Abstraction for built-in authentication user storage.
+ * Supports both the cf_builtin_auth column family of UnifiedRocksDbEngine and standalone persistent RocksDB instances.
  */
 public interface BuiltInUserStore extends AutoCloseable {
     String get(String principal);

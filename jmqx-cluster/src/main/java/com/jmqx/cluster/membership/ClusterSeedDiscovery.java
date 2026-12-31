@@ -7,8 +7,8 @@ import java.util.Set;
 import java.util.logging.Logger;
 
 /**
- * 集群种子节点发现器。
- * 同时支持静态 {@code host:port} 与 Kubernetes Headless Service DNS 格式 {@code dns://service.ns.svc.cluster.local:7800}。
+ * Cluster seed node discoverer.
+ * Supports both static {@code host:port} and Kubernetes Headless Service DNS format {@code dns://service.ns.svc.cluster.local:7800}.
  */
 public final class ClusterSeedDiscovery {
     private static final Logger LOG = Logger.getLogger(ClusterSeedDiscovery.class.getName());

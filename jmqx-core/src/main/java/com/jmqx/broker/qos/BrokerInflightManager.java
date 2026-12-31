@@ -22,9 +22,9 @@ import java.util.function.Consumer;
 import java.util.logging.Logger;
 
 /**
- * QoS inflight 状态管理器。
- * 负责 packetId 分配、QoS1/QoS2 出入站状态机、时间轮 O(1) 重试调度、流控计数与重连恢复。
- * 已消除跨存储冗余 delete 与 DelayQueue 僵尸任务堆积。
+ * QoS inflight state manager.
+ * Handles packetId allocation, QoS 1/QoS 2 inbound/outbound state machines, O(1) timer-wheel retry scheduling, flow-control counting, and reconnect recovery.
+ * Eliminates redundant cross-store deletes and DelayQueue zombie task buildup.
  *
  * @author liucaiwen
  * @date 2026/4/12
@@ -274,7 +274,7 @@ public class BrokerInflightManager {
     }
 
     /**
-     * 兼容旧周期调用入口：重试已由 BrokerTimerWheel 自动驱动，此处仅确保 sessionRegistry 已绑定。
+     * Legacy periodic entrypoint retained for compatibility: retries are driven by BrokerTimerWheel; this only ensures sessionRegistry is bound.
      */
     public void retryInflight(SessionRegistry sessionRegistry) {
         if (this.sessionRegistry == null && sessionRegistry != null) {
@@ -346,7 +346,7 @@ public class BrokerInflightManager {
         ClientSession session = registry == null ? null : registry.get(clientId).orElse(null);
         Channel channel = session == null ? null : session.channel();
         if (channel == null || !channel.isActive()) {
-            // 离线时不消耗重试次数，仅在时间轮中延后等待重连
+            // Do not consume retry attempts while offline; defer in the timer wheel until reconnect
             scheduleRetry(clientId, packetId, entry);
             return;
         }

@@ -17,8 +17,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 基于 Kafka Producer 的隔离微批规则引擎 Sink。
- * 支持 {@code ${topic}} / {@code ${clientid}} / {@code ${field}} 动态主题模板。
+ * Isolated micro-batched rule engine sink backed by Kafka Producer.
+ * Supports dynamic topic templates with {@code ${topic}}, {@code ${clientid}}, and {@code ${field}}.
  */
 public final class KafkaBatchedRuleSink extends AbstractBatchedRuleSink {
     private static final ObjectMapper MAPPER = new ObjectMapper();

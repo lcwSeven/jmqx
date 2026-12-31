@@ -12,8 +12,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 /**
- * 基于 JDK 25 虚拟线程 + Semaphore Bulkhead 舱壁限流的异步执行器。
- * 外部 Auth / ACL / I/O 慢调用既不会阻塞 Netty EventLoop，也不会无限创建虚拟线程拖垮下游。
+ * Async executor backed by JDK 25 virtual threads and a Semaphore bulkhead.
+ * Prevents slow external Auth/ACL/I/O calls from blocking Netty EventLoops or spawning unbounded virtual threads.
  */
 public final class VirtualThreadBulkheadExecutor implements AutoCloseable {
     private final String name;

@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * 管理端数据上报器。
+ * Admin console data reporter.
  *
  * @author liucaiwen
  * @since 2026-04-10

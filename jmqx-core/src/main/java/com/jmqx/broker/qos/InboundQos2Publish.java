@@ -1,7 +1,7 @@
 package com.jmqx.broker.qos;
 
 /**
- * QoS2 上行阶段暂存消息（等待 PUBREL）。
+ * Staged inbound QoS 2 publish message (awaiting PUBREL).
  *
  * @author liucaiwen
  * @date 2026/4/12

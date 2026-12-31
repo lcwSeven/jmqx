@@ -17,8 +17,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 内置数据库用户存储注册表。
- * 保持长生命周期句柄与内存读穿透缓存，彻底消除每次认证重复 open/close RocksDB 的严重性能瓶颈。
+ * Registry for built-in database user stores.
+ * Maintains long-lived handles and an in-memory read-through cache to eliminate the severe overhead of repeatedly opening and closing RocksDB per authentication request.
  */
 public final class BuiltInUserStoreRegistry {
     static {

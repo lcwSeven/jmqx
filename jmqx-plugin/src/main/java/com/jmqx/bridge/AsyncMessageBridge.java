@@ -12,8 +12,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 
 /**
- * 基于有界队列 + 固定线程池的异步消息桥接器。
- * 生产线程只负责快速入队；多个 worker 并行执行真正的桥接发送。
+ * Asynchronous message bridge backed by a bounded queue and a fixed thread pool.
+ * Producer threads only enqueue quickly; multiple workers perform the actual bridge dispatch in parallel.
  *
  * @author liucaiwen
  * @date 2026/4/7

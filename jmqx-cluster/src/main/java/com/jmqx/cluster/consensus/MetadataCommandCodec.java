@@ -12,7 +12,8 @@ import java.util.List;
 import java.util.logging.Logger;
 
 /**
- * 共识日志命令编解码器，支持单条与批量（BatchMetadataCommand）编码，并向后兼容旧版无头单条格式。
+ * Consensus log command codec supporting both single and batch (BatchMetadataCommand) encoding,
+ * with backward compatibility for the legacy headerless single-command format.
  */
 public final class MetadataCommandCodec {
     private static final Logger LOG = Logger.getLogger(MetadataCommandCodec.class.getName());
@@ -92,7 +93,7 @@ public final class MetadataCommandCodec {
                 LOG.warning("[CLUSTER][CODEC] unknown command tag=" + tag);
                 return List.of();
             }
-            // 向后兼容旧版无 magic/tag 单条格式
+            // Backward compatibility with legacy single-command format without magic/tag
             DataInputStream legacy = new DataInputStream(new ByteArrayInputStream(bytes));
             MetadataCommand command = readCommand(legacy);
             return command == null ? List.of() : List.of(command);

@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Republish 动作 Sink：支持 {@code ${topic}}、{@code ${clientid}}、{@code ${field}} 模板渲染并重新投递回 Broker。
+ * Republish action sink: renders {@code ${topic}}, {@code ${clientid}}, and {@code ${field}} templates and republishes back to the broker.
  */
 public final class RepublishRuleSink extends AbstractBatchedRuleSink {
     private final String topicTemplate;

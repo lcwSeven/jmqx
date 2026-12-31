@@ -14,8 +14,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基于 {@link UnifiedRocksDbEngine} {@code cf_session} 列族的持久化会话订阅快照存储。
- * 保存完整 MQTT 5.0 {@link SubscriptionOptions}（qos / noLocal / retainAsPublished / retainHandling / subscriptionId）。
+ * Persistent session subscription snapshot store backed by the {@code cf_session} column family of {@link UnifiedRocksDbEngine}.
+ * Stores full MQTT 5.0 {@link SubscriptionOptions} (qos / noLocal / retainAsPublished / retainHandling / subscriptionId).
  */
 public final class RocksDbPersistentSessionStore implements PersistentSessionStore {
     private static final Logger LOG = Logger.getLogger(RocksDbPersistentSessionStore.class.getName());

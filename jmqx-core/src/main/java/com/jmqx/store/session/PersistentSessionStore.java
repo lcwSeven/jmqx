@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 持久化离线会话订阅快照存储接口（对应统一 RocksDB {@code cf_session} 列族）。
+ * Persistent offline session subscription snapshot store interface (mapped to the unified RocksDB {@code cf_session} column family).
  */
 public interface PersistentSessionStore {
     PersistentSessionStore NOOP = new PersistentSessionStore() {

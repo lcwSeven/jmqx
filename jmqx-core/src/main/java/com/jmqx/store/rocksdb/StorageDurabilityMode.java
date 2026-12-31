@@ -3,19 +3,19 @@ package com.jmqx.store.rocksdb;
 import java.util.Locale;
 
 /**
- * RocksDB 持久化耐久性模式。
+ * RocksDB persistence durability mode.
  */
 public enum StorageDurabilityMode {
     /**
-     * 每次写入强制 fsync，强一致但吞吐较低。
+     * Forces fsync on every write; strong consistency with lower throughput.
      */
     STRICT,
     /**
-     * 写入 WAL 但不强制每次 fsync，崩溃可容忍极短窗口，兼顾性能与可靠性（默认）。
+     * Writes to WAL without forcing fsync on every write; tolerates a very brief crash window while balancing performance and reliability (default).
      */
     BALANCED,
     /**
-     * 仅保留必要元数据持久化，QoS1/2 与遗嘱消息走内存优先路径，吞吐最高。
+     * Persists only essential metadata; QoS 1/2 and will messages take a memory-first path for highest throughput.
      */
     MEMORY_FIRST;
 

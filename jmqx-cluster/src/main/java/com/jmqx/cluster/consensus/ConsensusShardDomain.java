@@ -1,19 +1,19 @@
 package com.jmqx.cluster.consensus;
 
 /**
- * Multi-Raft 共识分片领域。
+ * Multi-Raft consensus shard domains.
  */
 public enum ConsensusShardDomain {
     /**
-     * 控制面配置、成员租约、黑名单、内置用户等低频强一致数据。
+     * Low-frequency strongly consistent data such as control-plane config, membership leases, blacklists, and built-in users.
      */
     CONTROL,
     /**
-     * 订阅路由与 Retained 元数据，按 topicFilter 哈希分片。
+     * Subscription routing and Retained metadata, sharded by topicFilter hash.
      */
     ROUTE,
     /**
-     * 会话上线/踢人/认证缓存失效，按 clientId 哈希分片。
+     * Session online/kick/auth-cache invalidation, sharded by clientId hash.
      */
     SESSION
 }

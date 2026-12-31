@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 基于 HikariCP + JDBC {@code PreparedStatement.addBatch()/executeBatch()} 的隔离微批规则引擎 Sink。
+ * Isolated micro-batched rule engine sink backed by HikariCP and JDBC {@code PreparedStatement.addBatch()/executeBatch()}.
  */
 public final class JdbcBatchedRuleSink extends AbstractBatchedRuleSink {
     private static final ObjectMapper MAPPER = new ObjectMapper();

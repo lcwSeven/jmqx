@@ -3,7 +3,7 @@ package com.jmqx.config;
 import java.util.Map;
 
 /**
- * 集群相关配置集合（含 Multi-Raft 分片、条带化传输与动态成员发现参数）。
+ * Cluster configuration settings (including Multi-Raft sharding, striped transport, and dynamic membership discovery parameters).
  *
  * @author liucaiwen
  * @date 2026/4/12

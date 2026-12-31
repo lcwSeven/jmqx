@@ -1,7 +1,7 @@
 package com.jmqx.broker.ratelimit;
 
 /**
- * Broker 限流配置快照。
+ * Broker rate-limit configuration snapshot.
  *
  * @author liucaiwen
  * @date 2026/4/12

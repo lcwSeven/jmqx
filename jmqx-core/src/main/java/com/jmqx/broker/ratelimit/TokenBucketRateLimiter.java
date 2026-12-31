@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 令牌桶限流器（按 key 独立桶，桶容量=每秒速率）。
+ * Token-bucket rate limiter (one bucket per key, capacity = rate per second).
  *
  * @author liucaiwen
  * @date 2026/4/12

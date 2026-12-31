@@ -8,8 +8,8 @@ import com.jmqx.cluster.MetadataReplicator;
 import java.util.List;
 
 /**
- * 共识引擎 SPI。
- * 隔离上层 Broker 与具体共识实现（SOFAJRaft 单组 / Multi-Raft / 后续可替换实现）。
+ * Consensus engine SPI.
+ * Decouples the upper-layer Broker from concrete consensus implementations (SOFAJRaft single-group / Multi-Raft / future pluggable implementations).
  */
 public interface ConsensusEngine extends MetadataCommandGateway, MetadataReplicator {
     void registerApplier(MetadataLogApplier applier);

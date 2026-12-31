@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.logging.Logger;
 
 /**
- * 异步化遗嘱存储包装器。
+ * Asynchronous wrapper for will message storage.
  *
  * @author liucaiwen
  * @date 2026/4/13

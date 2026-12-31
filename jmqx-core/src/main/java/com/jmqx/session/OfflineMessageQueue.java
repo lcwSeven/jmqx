@@ -6,7 +6,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
- * 有界离线消息与流控背压队列（每会话一个实例，线程安全）。
+ * Bounded offline and flow-control backpressure queue (one thread-safe instance per session).
  */
 public final class OfflineMessageQueue {
     public static final int DEFAULT_MAX_CAPACITY = 1000;

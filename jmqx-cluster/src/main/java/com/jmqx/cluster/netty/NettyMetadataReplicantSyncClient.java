@@ -30,8 +30,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
 
 /**
- * REPLICANT 侧 Netty 元数据同步客户端。
- * 通过长连接订阅 CORE 已提交日志，按顺序应用并上报 ACK。
+ * REPLICANT-side Netty metadata sync client.
+ * Subscribes to CORE committed logs over a persistent connection, applies them in order, and reports ACKs.
  *
  * @author liucaiwen
  * @date 2026/4/9
@@ -286,8 +286,8 @@ public class NettyMetadataReplicantSyncClient implements MetadataReplicator {
     }
 
     /**
-     * Core 节点可用性状态。
-     * 失败后短暂熔断，避免持续打到异常节点。
+     * Availability state of a Core node.
+     * Opens a brief circuit breaker after failures to avoid hammering unhealthy nodes.
      *
      * @author liucaiwen
      * @date 2026/4/9

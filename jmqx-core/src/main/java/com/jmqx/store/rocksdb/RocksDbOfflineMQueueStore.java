@@ -18,8 +18,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基于 {@link UnifiedRocksDbEngine} {@code cf_mqueue} 列族的持久化离线会话消息队列存储。
- * Key 格式：{@code UTF-8(clientId) + 0x00 + 8-byte big-endian seq}，按客户端前缀有序扫描。
+ * Persistent offline session MQueue store backed by the {@code cf_mqueue} column family of {@link UnifiedRocksDbEngine}.
+ * Key format: {@code UTF-8(clientId) + 0x00 + 8-byte big-endian seq}, scanned in order by client prefix.
  */
 public final class RocksDbOfflineMQueueStore implements OfflineMQueueStore {
     private static final Logger LOG = Logger.getLogger(RocksDbOfflineMQueueStore.class.getName());

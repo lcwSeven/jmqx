@@ -1,9 +1,9 @@
 package com.jmqx.store.qos;
 
 /**
- * QoS2 上行状态：
- * WAIT_PUBREL 表示已收到 PUBLISH 并回了 PUBREC，等待客户端发送 PUBREL；
- * COMPLETED 表示业务投递已完成，重复 PUBREL 只需重回 PUBCOMP。
+ * QoS 2 inbound state:
+ * WAIT_PUBREL indicates PUBLISH was received and PUBREC sent, awaiting PUBREL from the client;
+ * COMPLETED indicates delivery is complete, and duplicate PUBREL only requires resending PUBCOMP.
  *
  * @author liucaiwen
  * @date 2026/4/15

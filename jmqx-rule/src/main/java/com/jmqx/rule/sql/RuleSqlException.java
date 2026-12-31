@@ -1,7 +1,7 @@
 package com.jmqx.rule.sql;
 
 /**
- * SQL 规则语法或编译异常。
+ * SQL rule syntax or compilation exception.
  */
 public final class RuleSqlException extends RuntimeException {
     private final int position;

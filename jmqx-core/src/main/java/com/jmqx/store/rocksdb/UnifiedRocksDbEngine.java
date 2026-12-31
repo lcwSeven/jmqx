@@ -24,8 +24,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 
 /**
- * 统一单 RocksDB 存储引擎（9 列族共享 Block Cache、Write Buffer Manager 与 Bloom Filter）。
- * 替代过去 Retained / QoS1 / QoS2 / Will / Admin / BuiltInAuth 各自打开独立 RocksDB 实例带来的内存与 FD 碎片。
+ * Unified single RocksDB storage engine (9 column families sharing Block Cache, Write Buffer Manager, and Bloom Filter).
+ * Replaces separate per-store RocksDB instances (Retained / QoS1 / QoS2 / Will / Admin / BuiltInAuth) to eliminate memory and file descriptor fragmentation.
  */
 public final class UnifiedRocksDbEngine implements AutoCloseable {
     static {
@@ -231,7 +231,7 @@ public final class UnifiedRocksDbEngine implements AutoCloseable {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
-        // RocksDB JNI 必须严格按照逆序释放：CF Handles -> DB -> WriteOptions -> Options -> WriteBufferManager -> Filter -> Cache
+        // RocksDB JNI resources must be released strictly in reverse order: CF Handles -> DB -> WriteOptions -> Options -> WriteBufferManager -> Filter -> Cache
         for (int i = allHandles.size() - 1; i >= 0; i--) {
             safeClose(allHandles.get(i));
         }

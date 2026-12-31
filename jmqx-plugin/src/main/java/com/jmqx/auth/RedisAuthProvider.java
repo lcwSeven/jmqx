@@ -8,7 +8,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基于 Lettuce 多路复用长连接的 Redis 认证提供器。
+ * Redis authentication provider backed by a multiplexed Lettuce persistent connection.
  *
  * @author liucaiwen
  * @date 2026/4/4

@@ -13,7 +13,7 @@ import io.netty.handler.codec.mqtt.MqttQoS;
 import io.netty.handler.codec.mqtt.MqttReasonCodeAndPropertiesVariableHeader;
 
 /**
- * MQTT 报文构建与解析工具。
+ * Utility for building and parsing MQTT packets.
  *
  * @author liucaiwen
  * @date 2026/4/12

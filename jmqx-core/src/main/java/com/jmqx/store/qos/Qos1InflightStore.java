@@ -4,7 +4,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * QoS1 下行 inflight 存储接口。
+ * QoS 1 outbound inflight store interface.
  *
  * @author liucaiwen
  * @date 2026/4/12

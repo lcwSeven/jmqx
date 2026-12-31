@@ -1,13 +1,13 @@
 package com.jmqx.store.retained;
 
 /**
- * 保留消息实体。
+ * Retained message entity.
  *
- * @param topic      消息主题
- * @param payload    消息体
- * @param qos        QoS 等级
- * @param retain     是否保留标记
- * @param expireAtMs 过期时间戳（毫秒，0 表示永不过期）
+ * @param topic      message topic
+ * @param payload    message payload
+ * @param qos        QoS level
+ * @param retain     retain flag
+ * @param expireAtMs expiration timestamp in milliseconds (0 means never expires)
  * @author liucaiwen
  * @date 2026/4/2
  */

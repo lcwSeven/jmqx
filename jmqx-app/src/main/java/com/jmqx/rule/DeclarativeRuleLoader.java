@@ -15,8 +15,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 声明式 SQL 规则加载器：从 classpath {@code config/rules.yaml} 及可选外部文件 {@code -Djmqx.rules.file}
- * 读取规则定义并序列化为统一 JSON，交由 {@link com.jmqx.admin.embedded.AdminApiV2Router#loadDeclarativeRules(List)} 注册。
+ * Declarative SQL rule loader: reads rule definitions from classpath {@code config/rules.yaml} and optional external file {@code -Djmqx.rules.file},
+ * serializes them to unified JSON, and registers them via {@link com.jmqx.admin.embedded.AdminApiV2Router#loadDeclarativeRules(List)}.
  */
 public final class DeclarativeRuleLoader {
     private static final Logger LOG = Logger.getLogger(DeclarativeRuleLoader.class.getName());

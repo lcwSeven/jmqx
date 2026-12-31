@@ -3,7 +3,7 @@ package com.jmqx.cluster.membership;
 import com.jmqx.cluster.NodeRole;
 
 /**
- * 动态集群成员租约记录。
+ * Dynamic cluster member lease record.
  */
 public record ClusterMember(
     String nodeId,

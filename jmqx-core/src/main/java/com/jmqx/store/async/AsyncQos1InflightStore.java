@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.logging.Logger;
 
 /**
- * 异步化 QoS1 inflight 存储包装器。
+ * Asynchronous wrapper for QoS 1 inflight storage.
  *
  * @author liucaiwen
  * @date 2026/4/13

@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 订阅匹配结果：普通订阅与共享订阅候选分开返回。
+ * Subscription match result separating normal subscribers from shared-group candidates.
  *
  * @author liucaiwen
  * @date 2026/4/7

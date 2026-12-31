@@ -10,7 +10,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.logging.Logger;
 
 /**
- * Retained 元数据提交与失败重试协调器。
+ * Coordinator for submitting and retrying retained-message metadata commands.
  *
  * @author liucaiwen
  * @date 2026/4/12

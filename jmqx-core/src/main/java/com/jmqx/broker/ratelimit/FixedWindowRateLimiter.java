@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 轻量固定窗口限流器（按 key 统计每秒请求数）。
+ * Lightweight fixed-window rate limiter counting requests per second per key.
  *
  * @author liucaiwen
  * @date 2026/4/12
@@ -20,9 +20,9 @@ public class FixedWindowRateLimiter implements RateLimitStrategy {
     }
 
     /**
-     * 尝试申请一次令牌。
+     * Attempts to acquire one permit.
      *
-     * @return true=通过，false=超限
+     * @return true if allowed, false if rate-limited
      */
     @Override
     public boolean tryAcquire(String key, long nowMs) {
@@ -49,7 +49,7 @@ public class FixedWindowRateLimiter implements RateLimitStrategy {
     }
 
     /**
-     * 清理长时间未访问的 key，避免 map 持续膨胀。
+     * Evicts idle keys to prevent unbounded map growth.
      */
     @Override
     public void cleanup(long nowMs) {

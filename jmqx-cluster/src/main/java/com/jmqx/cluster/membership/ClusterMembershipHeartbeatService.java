@@ -13,8 +13,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 
 /**
- * 动态集群成员心跳租约服务。
- * 周期性向 {@code raft-control} 上报本节点地址、角色与 draining 状态，并驱逐过期成员。
+ * Dynamic cluster membership heartbeat lease service.
+ * Periodically reports this node's address, role, and draining state to {@code raft-control}, and evicts expired members.
  */
 public final class ClusterMembershipHeartbeatService implements MetadataReplicator {
     private static final Logger LOG = Logger.getLogger(ClusterMembershipHeartbeatService.class.getName());

@@ -26,9 +26,9 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基于 RocksDB 的 Retained 存储实现。
- * 支持共享 UnifiedRocksDbEngine（cf_retained 列族）或独立 RocksDB 实例；
- * 内存维护轻量级 topic 前缀索引树与受控热缓存，通配符查询无需全表扫描，并支持 MQTT 5.0 过期时间 (TTL)。
+ * RocksDB-backed retained message store implementation.
+ * Supports either a shared UnifiedRocksDbEngine (cf_retained column family) or a standalone RocksDB instance;
+ * maintains a lightweight in-memory topic prefix trie and bounded hot cache to avoid full scans on wildcard queries, with MQTT 5.0 TTL expiry support.
  *
  * @author liucaiwen
  * @date 2026/4/7
@@ -52,7 +52,7 @@ public class RocksDbRetainedMessageStore implements RetainedMessageStore {
     private final RetainedTopicIndex topicIndex = new RetainedTopicIndex();
 
     /**
-     * RocksDB 之上的热缓存，access-order 用于 LRU。
+     * Hot cache layered over RocksDB, using access-order for LRU eviction.
      */
     private final LinkedHashMap<String, RetainedMessage> cache = new LinkedHashMap<>(16, 0.75f, true);
     private final AtomicLong evictedCount = new AtomicLong(0);

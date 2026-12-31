@@ -4,7 +4,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 运行时黑名单实现。
+ * Runtime blacklist implementation.
  *
  * @author liucaiwen
  * @since 2026-04-13

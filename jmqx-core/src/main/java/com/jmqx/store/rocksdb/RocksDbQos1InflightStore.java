@@ -21,7 +21,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基于 RocksDB 的 QoS1 inflight 持久化存储。
+ * RocksDB-backed persistent QoS 1 inflight store.
  *
  * @author liucaiwen
  * @date 2026/4/12

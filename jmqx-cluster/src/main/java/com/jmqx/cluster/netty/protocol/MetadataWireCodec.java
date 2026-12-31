@@ -13,8 +13,8 @@ import java.util.List;
 import java.util.zip.CRC32;
 
 /**
- * 元数据自定义二进制协议编解码器（直接读写 Netty ByteBuf，零 ByteArrayOutputStream 拷贝）。
- * 协议结构：magic(2) / version(1) / type(1) / requestId(8) / payloadLength(4) / payload(N) / crc32(4)。
+ * Custom binary protocol codec for metadata (reads and writes Netty ByteBuf directly without ByteArrayOutputStream copies).
+ * Wire layout: magic(2) / version(1) / type(1) / requestId(8) / payloadLength(4) / payload(N) / crc32(4).
  *
  * @author liucaiwen
  * @date 2026/4/9

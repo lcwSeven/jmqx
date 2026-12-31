@@ -10,7 +10,7 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * 管理端配置编解码器。
+ * Admin configuration codec.
  *
  * @author liucaiwen
  * @date 2026/4/13

@@ -1,9 +1,9 @@
 package com.jmqx.cluster;
 
 /**
- * 集群节点角色定义。
- * CORE 负责强一致元数据写入；
- * REPLICANT 负责承接连接并维护本地只读副本。
+ * Cluster node role definition.
+ * CORE handles strongly consistent metadata writes;
+ * REPLICANT handles client connections and maintains a local read-only replica.
  *
  * @author liucaiwen
  * @date 2026/4/9

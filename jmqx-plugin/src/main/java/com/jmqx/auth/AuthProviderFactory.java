@@ -8,8 +8,8 @@ import java.util.Map;
 import java.util.ServiceLoader;
 
 /**
- * Auth provider 装配工厂。
- * 支持内置插件、SPI 扩展、链式鉴权以及统一缓存包装。
+ * Auth provider assembly factory.
+ * Supports built-in plugins, SPI extensions, chained authentication, and unified cache wrapping.
  *
  * @author liucaiwen
  * @date 2026/4/4
@@ -23,7 +23,7 @@ public final class AuthProviderFactory {
         registerBuiltins(plugins);
         loadExtensions(plugins);
 
-        // 先构建真实 provider，再按需统一加缓存，避免每个插件都重复实现缓存逻辑。
+        // Build the underlying provider first, then wrap it with caching as needed to avoid duplicating cache logic in every plugin.
         AuthProvider delegate = createDelegate(properties, plugins);
         if (properties.getCacheMillis() <= 0) {
             return delegate;

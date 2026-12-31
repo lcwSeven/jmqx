@@ -1,8 +1,8 @@
 package com.jmqx.cluster;
 
 /**
- * 元数据日志应用器。
- * 把已提交命令按日志顺序应用到本地读模型（例如全局路由表）。
+ * Metadata log applier.
+ * Applies committed commands in log order to local read models (such as the global routing table).
  *
  * @author liucaiwen
  * @date 2026/4/9

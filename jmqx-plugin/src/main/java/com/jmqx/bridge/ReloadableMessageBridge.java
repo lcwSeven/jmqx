@@ -1,7 +1,7 @@
 package com.jmqx.bridge;
 
 /**
- * 支持运行时替换的桥接器包装。
+ * Message bridge wrapper supporting runtime replacement.
  *
  * @author liucaiwen
  * @date 2026/4/14

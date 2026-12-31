@@ -42,8 +42,8 @@ import java.util.function.Supplier;
 import java.util.logging.Logger;
 
 /**
- * CORE 侧元数据 Netty 服务端。
- * 提供命令提交、订阅事件流、ACK 水位上报、重放和快照重置能力。
+ * CORE-side metadata Netty server.
+ * Provides command submission, event stream subscription, ACK watermark reporting, replay, and snapshot reset capabilities.
  *
  * @author liucaiwen
  * @date 2026/4/9
@@ -57,12 +57,12 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
     private final Supplier<MetadataSnapshot> snapshotSupplier;
     private final int maxReplayEvents;
     /**
-     * 单个 replicant 允许的最大未 ACK 事件数窗口。
-     * 超过窗口后暂停继续推送，等待 ACK 回补后再发送。
+     * Maximum window of un-ACKed events allowed per replicant.
+     * Pauses pushing when the window is full until ACKs replenish capacity.
      */
     private final int replicantMaxInFlightEvents;
     /**
-     * 每次触发推送时的最大批量条数，避免单次循环占用过久。
+     * Maximum batch size per push trigger to avoid holding a single loop iteration too long.
      */
     private final int replicantPushBatchSize;
     private final long nodeDownCleanupDelayMs;
@@ -340,7 +340,7 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
     private void catchupReplicant(ReplicantSession session, long lastAppliedIndex) {
         ChannelHandlerContext ctx = session.ctx();
         if (isReplayAvailableFrom(lastAppliedIndex)) {
-            // 重放命中历史缓冲时走窗口化推送，避免一次性灌满慢节点。
+            // Use windowed pushing on history buffer replay hits to avoid flooding slow nodes.
             trySendAvailable(session.nodeId(), session);
             return;
         }
@@ -379,8 +379,8 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
     }
 
     /**
-     * 判断指定索引后是否仍可直接通过历史事件缓存重放。
-     * 返回 false 代表断档过大，需要下发快照重置。
+     * Determines whether events after the given index can still be replayed directly from the history event buffer.
+     * Returning false indicates the gap is too large and a snapshot reset must be sent.
      */
     private boolean isReplayAvailableFrom(long lastAppliedIndex) {
         if (eventHistory.isEmpty()) {
@@ -395,10 +395,10 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
     }
 
     /**
-     * 按窗口推进向 replicant 的增量事件发送。
-     * 窗口受两个参数约束：
-     * 1. 最大未 ACK 事件数（in-flight）
-     * 2. 单次推送批量上限
+     * Advances incremental event delivery to the replicant using a sliding window.
+     * The window is bounded by two parameters:
+     * 1. Maximum un-ACKed events (in-flight)
+     * 2. Maximum batch size per push
      */
     private void trySendAvailable(String nodeId, ReplicantSession session) {
         if (session == null) {
@@ -508,8 +508,8 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
     }
 
     /**
-     * Replicant 会话状态。
-     * ackedLogIndex 表示对端已确认的日志位置，sentLogIndex 表示 CORE 已下发的位置。
+     * Replicant session state.
+     * ackedLogIndex tracks the log position acknowledged by the peer, and sentLogIndex tracks the position already sent by CORE.
      *
      * @author liucaiwen
      * @date 2026/4/9

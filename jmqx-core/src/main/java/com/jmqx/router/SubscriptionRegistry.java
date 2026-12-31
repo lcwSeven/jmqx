@@ -29,8 +29,8 @@ public interface SubscriptionRegistry {
     boolean unsubscribeAndCheckLast(String clientId, String topicFilter);
 
     /**
-     * 批量退订并返回本节点引用计数降为 0 的 topicFilter 集合。
-     * 默认实现为逐条调用，具体实现可重写为单次加锁批处理。
+     * Unsubscribes in batch and returns the topicFilters whose local ref count dropped to 0.
+     * Default implementation delegates one by one; subclasses may override for single-lock batching.
      */
     default Set<String> unsubscribeBatchAndCollectLast(String clientId, List<String> topicFilters) {
         if (topicFilters == null || topicFilters.isEmpty()) {

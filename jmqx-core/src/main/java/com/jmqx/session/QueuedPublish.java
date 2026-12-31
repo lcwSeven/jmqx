@@ -3,7 +3,7 @@ package com.jmqx.session;
 import io.netty.handler.codec.mqtt.MqttProperties;
 
 /**
- * 离线队列 / Receive Maximum 背压队列中的待投递消息。
+ * Pending message in the offline queue or Receive Maximum backpressure queue.
  */
 public record QueuedPublish(
         String topic,

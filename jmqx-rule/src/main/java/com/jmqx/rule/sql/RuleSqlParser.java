@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 轻量级手写递归下降 SQL 编译器（零第三方重型解析器依赖）。
- * 支持 EMQX 风格语法：{@code SELECT <items> FROM "<topicFilter>" [, ...] [WHERE <expr>]}。
+ * Lightweight hand-written recursive-descent SQL compiler (zero heavy third-party parser dependencies).
+ * Supports EMQX-style syntax: {@code SELECT <items> FROM "<topicFilter>" [, ...] [WHERE <expr>]}.
  */
 public final class RuleSqlParser {
     private RuleSqlParser() {

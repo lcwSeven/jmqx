@@ -16,8 +16,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基于 RocksDB 的遗嘱消息持久化存储。
- * 支持共享 UnifiedRocksDbEngine（cf_will 列族）或独立 RocksDB 实例，兼容 v1/v2 记录格式（含 MQTT 5.0 willDelay/messageExpiry）。
+ * RocksDB-backed persistent will message store.
+ * Supports either a shared UnifiedRocksDbEngine (cf_will column family) or a standalone RocksDB instance, compatible with v1/v2 record formats (including MQTT 5.0 willDelay/messageExpiry).
  *
  * @author liucaiwen
  * @date 2026/4/13

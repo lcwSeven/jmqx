@@ -3,8 +3,8 @@ package com.jmqx.cluster;
 import java.util.Set;
 
 /**
- * 集群节点角色与身份提供器。
- * 用于统一获取节点角色、节点 ID 和 Core 节点地址列表。
+ * Provider for cluster node role and identity.
+ * Used to uniformly obtain the node role, node ID, and Core node address list.
  *
  * @author liucaiwen
  * @date 2026/4/9

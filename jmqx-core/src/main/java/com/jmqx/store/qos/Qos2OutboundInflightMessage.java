@@ -1,7 +1,7 @@
 package com.jmqx.store.qos;
 
 /**
- * QoS2 下行 inflight 消息模型。
+ * QoS 2 outbound inflight message model.
  *
  * @author liucaiwen
  * @date 2026/4/12

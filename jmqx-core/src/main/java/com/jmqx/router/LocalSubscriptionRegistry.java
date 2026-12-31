@@ -30,7 +30,7 @@ import java.util.concurrent.locks.StampedLock;
  */
 public class LocalSubscriptionRegistry implements SubscriptionRegistry {
     /**
-     * 客户端维度订阅快照：clientId -> (topicFilter -> qos)。
+     * Per-client subscription snapshot: clientId -> (topicFilter -> qos).
      */
     private final ConcurrentMap<String, ClientSubscriptions> subscriptionsByClient = new ConcurrentHashMap<>();
     /**
@@ -47,11 +47,11 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
      */
     private final AtomicInteger wildcardSubscriptionCount = new AtomicInteger(0);
     /**
-     * 本地主题引用计数：topicFilter -> 引用次数。
+     * Local topic reference counts: topicFilter -> ref count.
      */
     private final ConcurrentMap<String, AtomicInteger> topicRefCount = new ConcurrentHashMap<>();
     /**
-     * 保护通配符 Trie 结构修改与读遍历一致性。
+     * Guards wildcard Trie mutations and read-traversal consistency.
      */
     private final StampedLock trieLock = new StampedLock();
 
@@ -513,7 +513,7 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
     }
 
     /**
-     * 引用计数 +1，并返回是否为本节点首次订阅该主题。
+     * Increments ref count and returns whether this is the first local subscription to the topic.
      */
     private boolean incrementAndCheckFirst(String topicFilter) {
         AtomicInteger ref = topicRefCount.computeIfAbsent(topicFilter, ignored -> new AtomicInteger(0));
@@ -521,7 +521,7 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
     }
 
     /**
-     * 引用计数 减1，并返回是否已经成为 0（最后一个本地订阅已移除）。
+     * Decrements ref count and returns whether it reached 0 (last local subscription removed).
      */
     private boolean decrementAndCheckLast(String topicFilter) {
         final boolean[] last = {false};

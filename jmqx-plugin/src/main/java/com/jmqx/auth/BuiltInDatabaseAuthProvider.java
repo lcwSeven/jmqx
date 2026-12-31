@@ -12,9 +12,9 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基于持久化 RocksDB 句柄（及可选 UnifiedRocksDbEngine 列族）的内置数据库认证。
- * 支持无线程切换快路径：plain/md5/sha/sha256/sha512 在读穿透缓存命中时可直接于 EventLoop 返回，
- * bcrypt/pbkdf2 等慢哈希自动回退至异步认证线程池。
+ * Built-in database authentication backed by a persistent RocksDB handle (and optional UnifiedRocksDbEngine column family).
+ * Supports a thread-switch-free fast path: plain/md5/sha/sha256/sha512 return directly on the EventLoop on read-through cache hits,
+ * while slow hashes such as bcrypt/pbkdf2 automatically fall back to the async authentication thread pool.
  *
  * @author liucaiwen
  * @since 2026/4/13

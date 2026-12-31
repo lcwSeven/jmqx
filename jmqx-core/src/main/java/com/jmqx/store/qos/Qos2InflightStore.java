@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * QoS2 inflight 存储接口（包含上行与下行状态）。
+ * QoS 2 inflight store interface (covers both inbound and outbound states).
  *
  * @author liucaiwen
  * @date 2026/4/12

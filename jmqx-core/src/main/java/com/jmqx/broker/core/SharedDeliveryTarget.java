@@ -1,9 +1,9 @@
 package com.jmqx.broker.core;
 
 /**
- * 共享订阅投递目标：
- * 1. localClientId 不为空：投递到本地客户端；
- * 2. remoteNodeId 不为空：转发到远端节点。
+ * Shared subscription delivery target:
+ * 1. localClientId non-null: deliver to a local client;
+ * 2. remoteNodeId non-null: forward to a remote node.
  *
  * @author liucaiwen
  * @date 2026/4/12

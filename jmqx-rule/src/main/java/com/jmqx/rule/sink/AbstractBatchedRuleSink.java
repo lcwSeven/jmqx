@@ -12,8 +12,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 隔离的异步微批 Sink 基类。
- * 每个 Sink 拥有独立的有界队列与虚拟线程消费者，支持攒批、退避重试、丢弃计数与死信计数。
+ * Base class for isolated asynchronous micro-batch sinks.
+ * Each sink has its own bounded queue and virtual-thread consumer, supporting batching, backoff retries, drop counts, and dead-letter counts.
  */
 public abstract class AbstractBatchedRuleSink implements RuleSink {
     private static final Logger LOG = Logger.getLogger(AbstractBatchedRuleSink.class.getName());

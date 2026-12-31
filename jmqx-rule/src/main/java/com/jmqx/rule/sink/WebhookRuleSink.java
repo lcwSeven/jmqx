@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Webhook 批量 HTTP Sink（复用 OkHttpClient 连接池，异步隔离攒批 POST JSON 数组）。
+ * Webhook batched HTTP sink (reuses the OkHttpClient connection pool and asynchronously posts batched JSON arrays in isolation).
  */
 public final class WebhookRuleSink extends AbstractBatchedRuleSink {
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");

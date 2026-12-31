@@ -10,14 +10,14 @@ import io.netty.handler.codec.mqtt.MqttMessage;
  */
 public interface BrokerMessageHandler {
     /**
-     * 处理连接消息
+     * Handles a connection message.
      * @param ctx ctx
-     * @param message 消息
+     * @param message message
      */
     void onMessage(ChannelHandlerContext ctx, MqttMessage message);
 
     /**
-     * 处理断开连接的消息
+     * Handles a disconnect message.
      * @param channel channel
      */
     void onDisconnect(Channel channel);

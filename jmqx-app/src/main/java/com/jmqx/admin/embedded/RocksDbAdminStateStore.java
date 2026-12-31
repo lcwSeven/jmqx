@@ -20,7 +20,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基于 RocksDB 的管理端状态仓储。
+ * RocksDB-backed admin state repository.
  *
  * @author liucaiwen
  * @since 2026-04-13

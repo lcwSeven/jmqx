@@ -18,8 +18,8 @@ import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import java.util.function.Supplier;
 
 /**
- * Micrometer + Prometheus 统一可观测性指标注册表。
- * 暴露 JVM（含 Generational ZGC 停顿）、连接/会话、字节流量、Retained 存储、安全管线、集群成员与规则引擎指标。
+ * Unified Micrometer + Prometheus observability metrics registry.
+ * Exposes JVM (including Generational ZGC pauses), connection/session, byte traffic, retained storage, security pipeline, cluster membership, and rule engine metrics.
  */
 public final class BrokerMetricsRegistry implements AutoCloseable {
     private final PrometheusMeterRegistry registry;

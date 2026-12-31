@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 编译完成的 EMQX 风格 SQL 规则。
+ * Compiled EMQX-style SQL rule.
  */
 public record CompiledRuleSql(
     String rawSql,
@@ -16,8 +16,8 @@ public record CompiledRuleSql(
     SqlExpr whereExpr
 ) {
     /**
-     * 对消息上下文执行 {@code WHERE} 过滤与 {@code SELECT} 投影。
-     * 未命中时返回 {@code null}。
+     * Evaluates the {@code WHERE} filter and {@code SELECT} projection against the message context.
+     * Returns {@code null} when the rule does not match.
      */
     public Map<String, Object> evaluate(RuleEvalContext ctx) {
         if (whereExpr != null && !whereExpr.evalBool(ctx)) {

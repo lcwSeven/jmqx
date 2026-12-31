@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * 动态集群成员注册表（维护 nodeId -> 租约与端点，支持监听动态上下线以实时更新数据面路由）。
+ * Dynamic cluster membership registry (maintains nodeId -> lease and endpoint, supporting join/leave listeners for real-time data-plane routing updates).
  */
 public final class ClusterMembershipRegistry {
     private final ConcurrentMap<String, ClusterMember> members = new ConcurrentHashMap<>();

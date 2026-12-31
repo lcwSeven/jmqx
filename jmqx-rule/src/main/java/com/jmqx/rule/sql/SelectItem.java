@@ -1,7 +1,7 @@
 package com.jmqx.rule.sql;
 
 /**
- * SQL SELECT 投影项。
+ * SQL SELECT projection item.
  */
 public record SelectItem(SqlExpr expr, String alias, boolean wildcard) {
     public static SelectItem star() {

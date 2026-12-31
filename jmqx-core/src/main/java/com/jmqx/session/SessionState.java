@@ -5,7 +5,7 @@ import io.netty.util.Timeout;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 统一会话状态机（支持 MQTT 3.1.1 Clean Session 与 MQTT 5.0 Session Expiry / Receive Maximum / MQueue / Will Delay）。
+ * Unified session state machine supporting MQTT 3.1.1 Clean Session and MQTT 5.0 Session Expiry / Receive Maximum / MQueue / Will Delay.
  */
 public final class SessionState {
     public static final int DEFAULT_RECEIVE_MAXIMUM = 65535;

@@ -1,7 +1,7 @@
 package com.jmqx.broker.qos;
 
 /**
- * QoS2 下行消息状态机阶段。
+ * Outbound QoS 2 message state machine phase.
  *
  * @author liucaiwen
  * @date 2026/4/12

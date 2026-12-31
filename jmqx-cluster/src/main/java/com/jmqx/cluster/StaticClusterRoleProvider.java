@@ -5,8 +5,8 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * 基于本地配置的静态角色提供器。
- * 适用于当前单进程部署与基础集群场景。
+ * Static role provider backed by local configuration.
+ * Suitable for single-process deployments and basic cluster scenarios.
  *
  * @author liucaiwen
  * @date 2026/4/9

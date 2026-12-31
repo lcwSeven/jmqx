@@ -5,7 +5,7 @@ import com.jmqx.session.QueuedPublish;
 import java.util.List;
 
 /**
- * 持久化离线会话 MQueue 存储接口。
+ * Persistent MQueue store interface for offline sessions.
  */
 public interface OfflineMQueueStore {
     OfflineMQueueStore NOOP = new OfflineMQueueStore() {

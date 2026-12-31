@@ -3,7 +3,7 @@ package com.jmqx.admin.embedded;
 import java.util.List;
 
 /**
- * 管理端状态仓储。
+ * Admin state repository.
  *
  * @author liucaiwen
  * @since 2026-04-13

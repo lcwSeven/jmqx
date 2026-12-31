@@ -16,12 +16,12 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
 
 /**
- * 优雅排水控制器（用于 K8s 滚动升级与无损摘流）。
- * 开启排水后：
+ * Graceful drain controller for Kubernetes rolling upgrades and lossless traffic removal.
+ * Once draining starts:
  * <ol>
- *   <li>健康检查 {@code /readyz} 立即返回 {@code 503 DRAINING}；</li>
- *   <li>Broker 拒绝新 {@code CONNECT} 并上报 {@code draining=true} 心跳；</li>
- *   <li>按指定速率平滑断开存量连接（MQTT 5.0 下发 {@code DISCONNECT 0x8B Server Shutting Down}），避免重连风暴。</li>
+ *   <li>Health check {@code /readyz} immediately returns {@code 503 DRAINING};</li>
+ *   <li>The broker rejects new {@code CONNECT} packets and reports {@code draining=true} heartbeats;</li>
+ *   <li>Existing connections are smoothly disconnected at the configured rate (sending {@code DISCONNECT 0x8B Server Shutting Down} for MQTT 5.0) to avoid reconnect storms.</li>
  * </ol>
  */
 public final class GracefulDrainController {

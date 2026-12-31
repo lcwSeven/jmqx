@@ -1,7 +1,7 @@
 package com.jmqx.broker.core;
 
 /**
- * 连接建立时缓存的遗嘱消息（支持 MQTT 5.0 延迟发布与消息过期时间）。
+ * Cached Will message registered at connect time (supports MQTT 5.0 delay interval and message expiry).
  *
  * @author liucaiwen
  * @date 2026/4/12

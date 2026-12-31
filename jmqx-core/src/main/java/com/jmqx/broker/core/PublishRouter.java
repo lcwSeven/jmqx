@@ -421,7 +421,7 @@ public final class PublishRouter {
                     ? buildOutboundProperties(mqtt5Properties, subscriptionId, expireAtMs)
                     : MqttProperties.NO_PROPERTIES;
                 if (outProps == null) {
-                    // 消息在投递前已过期
+                    // Message expired before delivery
                     continue;
                 }
 

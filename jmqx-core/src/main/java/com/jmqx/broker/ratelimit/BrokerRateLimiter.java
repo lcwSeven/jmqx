@@ -1,7 +1,7 @@
 package com.jmqx.broker.ratelimit;
 
 /**
- * MQTT Broker 连接/发布限流控制器。
+ * MQTT broker connect/publish rate limiter.
  *
  * @author liucaiwen
  * @date 2026/4/12
@@ -41,9 +41,9 @@ public class BrokerRateLimiter {
     }
 
     /**
-     * 检查 PUBLISH 是否触发限流。
+     * Checks whether a PUBLISH triggers rate limiting.
      *
-     * @return 命中类型（clientId/ip），未命中返回 null
+     * @return matched limit type (clientId/ip), or null if allowed
      */
     public String checkPublish(String clientId, String clientIp, long nowMs) {
         if (publishClientIdRateLimitEnabled && !publishClientIdRateLimiter.tryAcquire(clientId, nowMs)) {
@@ -56,9 +56,9 @@ public class BrokerRateLimiter {
     }
 
     /**
-     * 检查 CONNECT 是否触发限流。
+     * Checks whether a CONNECT triggers rate limiting.
      *
-     * @return 命中类型（global/ip），未命中返回 null
+     * @return matched limit type (global/ip), or null if allowed
      */
     public String checkConnect(String clientIp, long nowMs) {
         if (!connectRateLimitEnabled) {
@@ -74,7 +74,7 @@ public class BrokerRateLimiter {
     }
 
     /**
-     * 按周期清理限流状态。
+     * Periodically cleans up expired rate-limit state.
      */
     public void cleanupIfDue(long nowMs) {
         if (nowMs < nextCleanupAtMs) {

@@ -1,7 +1,7 @@
 package com.jmqx.admin.embedded;
 
 /**
- * 管理端账号运行时配置。
+ * Runtime configuration for admin accounts.
  *
  * @author liucaiwen
  * @since 2026-04-13

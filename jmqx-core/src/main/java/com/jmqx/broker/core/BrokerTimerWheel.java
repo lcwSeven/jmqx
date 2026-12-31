@@ -7,9 +7,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Broker 统一时间轮（基于 Netty HashedWheelTimer）。
- * 以 O(1) 注册与取消替代 DelayQueue 的 O(log n) 堆操作与僵尸任务堆积，
- * 用于 QoS 重试、Session 过期清理与 MQTT 5.0 Will 延迟发布。
+ * Unified broker timer wheel backed by Netty HashedWheelTimer.
+ * Replaces DelayQueue O(log n) heap operations and zombie task buildup with O(1) scheduling and cancellation
+ * for QoS retries, session expiry cleanup, and MQTT 5.0 delayed Will publishing.
  */
 public final class BrokerTimerWheel implements AutoCloseable {
     private static final long DEFAULT_TICK_DURATION_MS = 100L;

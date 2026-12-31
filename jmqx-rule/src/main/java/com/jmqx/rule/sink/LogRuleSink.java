@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.logging.Logger;
 
 /**
- * 调试/审计日志 Sink。
+ * Debug/audit logging sink.
  */
 public final class LogRuleSink extends AbstractBatchedRuleSink {
     private static final Logger LOG = Logger.getLogger(LogRuleSink.class.getName());

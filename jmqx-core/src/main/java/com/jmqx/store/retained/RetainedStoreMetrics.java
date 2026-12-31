@@ -1,7 +1,7 @@
 package com.jmqx.store.retained;
 
 /**
- * Retained 存储运行指标快照。
+ * Snapshot of retained store runtime metrics.
  *
  * @author liucaiwen
  * @date 2026/4/7

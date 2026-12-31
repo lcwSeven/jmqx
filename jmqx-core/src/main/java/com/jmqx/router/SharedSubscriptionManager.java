@@ -14,12 +14,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 
 /**
- * 共享订阅管理器（无锁读路径）。
+ * Shared subscription manager (lock-free read path).
  *
- * <p>功能：
- * 1. 限制每个共享组的最大订阅成员数
- * 2. 基于不可变快照数组实现零锁轮询负载均衡，跳过 inactive session
- * 3. 识别慢消费者并从共享组中剔除</p>
+ * <p>Responsibilities:
+ * 1. Cap the maximum number of subscribers per shared group
+ * 2. Perform lock-free round-robin load balancing over an immutable snapshot array, skipping inactive sessions
+ * 3. Detect and evict slow consumers from shared groups</p>
  *
  * @author liucaiwen
  * @date 2026/4/7
@@ -44,7 +44,7 @@ public class SharedSubscriptionManager {
     }
 
     /**
-     * 动态更新共享订阅限流参数。
+     * Dynamically updates shared subscription limits.
      */
     public void reconfigure(int maxSubscribersPerGroup, int slowConsumerStrikeThreshold) {
         this.maxSubscribersPerGroup = Math.max(maxSubscribersPerGroup, 1);
@@ -52,9 +52,9 @@ public class SharedSubscriptionManager {
     }
 
     /**
-     * 注册共享组成员。
+     * Registers a member in a shared group.
      *
-     * @return true 表示注册成功；false 表示达到容量限制
+     * @return true if registered, false if the group is full
      */
     public boolean register(String group, String clientId) {
         if (group == null || group.isBlank() || clientId == null || clientId.isBlank()) {
@@ -135,8 +135,8 @@ public class SharedSubscriptionManager {
     }
 
     /**
-     * 选择共享组内一个可用订阅者（完全无锁、零拷贝快照）。
-     * 会跳过 inactive session，并对慢消费者做剔除。
+     * Selects an available subscriber in a shared group (lock-free, zero-copy snapshot).
+     * Skips inactive sessions and evicts slow consumers.
      */
     public String selectSubscriber(String group, Set<String> candidates, SessionRegistry sessionRegistry) {
         if (group == null || group.isBlank() || candidates == null || candidates.isEmpty()) {

@@ -3,7 +3,7 @@ package com.jmqx.rule;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * 单条规则的运行指标。
+ * Runtime metrics for a single rule.
  */
 public final class RuleMetrics {
     private final AtomicLong evaluatedCount = new AtomicLong(0L);

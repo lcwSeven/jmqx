@@ -9,8 +9,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 
 /**
- * 异步存储执行器。
- * 使用有界队列 + 固定工作线程执行存储写操作，避免协议线程被磁盘 IO 拖慢。
+ * Asynchronous storage executor.
+ * Uses a bounded queue with fixed worker threads for storage writes to avoid blocking protocol threads on disk I/O.
  *
  * @author liucaiwen
  * @date 2026/4/13

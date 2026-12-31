@@ -1,8 +1,8 @@
 package com.jmqx.cluster;
 
 /**
- * 元数据写命令模型。
- * REPLICANT 节点会把订阅路由等元数据操作封装为该命令发送给 CORE。
+ * Metadata write command model.
+ * REPLICANT nodes wrap metadata operations such as subscription routing into this command and send it to CORE.
  *
  * @author liucaiwen
  * @date 2026/4/9

@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * 内嵌管理端状态存储。
+ * Embedded admin state store.
  *
  * @author liucaiwen
  * @since 2026-04-10
@@ -251,13 +251,13 @@ public class EmbeddedAdminStateStore implements AdminStateRepository {
     }
 
     /**
-     * 集群摘要。
+     * Cluster summary.
      */
     public record ClusterSummary(String clusterId, String displayName, String seedCoreNode, long createdAt) {
     }
 
     /**
-     * 集群配置。
+     * Cluster configuration.
      */
     public record ClusterConfig(
             List<String> coreNodes,
@@ -268,7 +268,7 @@ public class EmbeddedAdminStateStore implements AdminStateRepository {
     }
 
     /**
-     * 安全配置。
+     * Security configuration.
      */
     public record SecurityConfig(
             boolean aclEnabled,
@@ -801,13 +801,13 @@ public class EmbeddedAdminStateStore implements AdminStateRepository {
     }
 
     /**
-     * 完整配置。
+     * Full cluster configuration.
      */
     public record ClusterFullConfig(ClusterSummary summary, ClusterConfig clusterConfig, SecurityConfig securityConfig) {
     }
 
     /**
-     * 节点指标快照。
+     * Node metrics snapshot.
      */
     public record NodeMetrics(
             String nodeId,
@@ -833,7 +833,7 @@ public class EmbeddedAdminStateStore implements AdminStateRepository {
     }
 
     /**
-     * 客户端会话快照。
+     * Client session snapshot.
      */
     public record ClientSnapshot(
             String clientId,
@@ -859,7 +859,7 @@ public class EmbeddedAdminStateStore implements AdminStateRepository {
     }
 
     /**
-     * 黑名单条目。
+     * Blacklist entry.
      */
     public record BlacklistEntry(
             String type,
@@ -876,7 +876,7 @@ public class EmbeddedAdminStateStore implements AdminStateRepository {
     }
 
     /**
-     * 配置变更审计日志。
+     * Configuration change audit log entry.
      */
     public record AuditLogEntry(
             String id,

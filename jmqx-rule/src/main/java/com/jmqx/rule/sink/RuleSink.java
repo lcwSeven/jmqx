@@ -4,8 +4,8 @@ import com.jmqx.rule.RuleActionEvent;
 import com.jmqx.rule.SinkMetrics;
 
 /**
- * 规则动作输出 Sink 接口。
- * 实现必须保证 {@link #accept(RuleActionEvent)} 非阻塞且快速返回，慢下游绝不得反压 Broker 主链路。
+ * Rule action output sink interface.
+ * Implementations must guarantee that {@link #accept(RuleActionEvent)} is non-blocking and returns quickly; slow downstreams must never apply backpressure to the broker hot path.
  */
 public interface RuleSink extends AutoCloseable {
     String id();

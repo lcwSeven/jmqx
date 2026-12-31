@@ -1,23 +1,23 @@
 package com.jmqx.store.retained;
 
 /**
- * Retained 存储参数。
+ * Retained store configuration properties.
  *
  * @author liucaiwen
  * @date 2026/4/7
  */
 public class RetainedStoreProperties {
-    // 是否启用保留消息 默认启用
+    // Whether retained messages are enabled (default: true)
     private boolean retainedEnabled = true;
-    // 存储路径 默认 data/retained-rocksdb
+    // Storage path (default: data/retained-rocksdb)
     private String rocksdbPath = "data/retained-rocksdb";
-    // 最大保留消息数量默认 100_000
+    // Maximum number of retained messages (default: 100_000)
     private int maxEntries = 100_000;
-    // 最大保留消息字节数 默认 2M
+    // Maximum total retained message bytes (default: 2M)
     private long maxBytes = 2 * 1024 * 1024;
-    // 最大保留消息负载字节数 默认 1M
+    // Maximum retained message payload bytes (default: 1M)
     private int maxPayloadBytes = 1024 * 1024;
-    // 溢出策略 默认 EVICT_LRU
+    // Overflow strategy (default: EVICT_LRU)
     private RetainedOverflowStrategy overflowStrategy = RetainedOverflowStrategy.EVICT_LRU;
 
     public String getRocksdbPath() {

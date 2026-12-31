@@ -21,8 +21,8 @@ import java.util.Base64;
 import java.util.logging.Logger;
 
 /**
- * JMQX 应用层元数据投影处理器。
- * 把 cluster 模块分发过来的命令投影到本地读模型（路由表、会话表）。
+ * JMQX application-layer metadata projection handlers.
+ * Projects commands dispatched from the cluster module onto local read models (routing table, session table).
  *
  * @author liucaiwen
  * @date 2026/4/11
@@ -54,7 +54,7 @@ public class JmqxMetadataProjectionHandlers {
     }
 
     /**
-     * 应用动态集群成员租约命令。
+     * Applies a dynamic cluster membership lease command.
      */
     public void applyClusterMembershipCommand(String localNodeId, MetadataCommand command) {
         ClusterMembershipRegistry registry = this.membershipRegistry;
@@ -101,7 +101,7 @@ public class JmqxMetadataProjectionHandlers {
     }
 
     /**
-     * 应用全局订阅路由命令。
+     * Applies a global subscription routing command.
      */
     public void applyRouteSubscriptionCommand(long logIndex, MetadataCommand command) {
         if (command == null || globalSubscriptionRegistry == null) {
@@ -126,8 +126,8 @@ public class JmqxMetadataProjectionHandlers {
     }
 
     /**
-     * 应用客户端上线命令。
-     * 当其他节点声明某个 clientId 已上线时，本节点若存在同 clientId 会话则主动断开，保证全局唯一。
+     * Applies a client-online command.
+     * When another node reports a clientId as online, disconnect any local session with the same clientId to ensure global uniqueness.
      */
     public void applyClientOnlineCommand(String localNodeId, MetadataCommand command) {
         if (sessionRegistry == null || command == null) {
@@ -162,7 +162,7 @@ public class JmqxMetadataProjectionHandlers {
                 return;
             }
             long localConnectedAtMs = session.connectedAt() == null ? 0L : session.connectedAt().toEpochMilli();
-            // 忽略明显过期的事件，避免重放老日志误踢当前新会话。
+            // Ignore clearly stale events to avoid kicking a newer session when replaying old logs.
             if (eventConnectedAtMs > 0L && localConnectedAtMs > eventConnectedAtMs) {
                 return;
             }
@@ -205,7 +205,7 @@ public class JmqxMetadataProjectionHandlers {
     }
 
     /**
-     * 应用 retained 命令，确保各节点 retained 存储一致。
+     * Applies a retained command to keep retained stores consistent across nodes.
      */
     public void applyRetainedCommand(long logIndex, String localNodeId, MetadataCommand command) {
         if (retainedMessageStore == null || command == null) {

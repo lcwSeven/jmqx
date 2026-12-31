@@ -5,7 +5,7 @@ import org.slf4j.bridge.SLF4JBridgeHandler;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 统一初始化日志系统，把 JUL 日志桥接到 SLF4J。
+ * Initializes the logging system and bridges JUL logs to SLF4J.
  *
  * @author liucaiwen
  * @since 2026-04-13

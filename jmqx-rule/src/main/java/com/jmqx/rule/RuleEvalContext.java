@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 规则求值上下文（懒解析 JSON payload，仅当 SQL 引用 {@code payload.*} 或 {@code SELECT *} 时才解析一次）。
+ * Rule evaluation context (lazily parses the JSON payload once, only when SQL references {@code payload.*} or {@code SELECT *}).
  */
 public final class RuleEvalContext {
     public static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();

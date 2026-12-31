@@ -3,7 +3,7 @@ package com.jmqx.rule;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * 单个规则 Sink 的吞吐、丢弃与死信指标。
+ * Throughput, drop, and dead-letter metrics for a single rule sink.
  */
 public final class SinkMetrics {
     private final AtomicLong enqueuedCount = new AtomicLong(0L);

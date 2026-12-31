@@ -7,18 +7,18 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 /**
- * 本地节点会话注册表（内存实现）。
+ * In-memory session registry for the local node.
  *
  * @author liucaiwen
  * @date 2026/4/11
  */
 public class LocalSessionRegistry implements SessionRegistry {
-    // 本地会话
+    // Local sessions
     private final ConcurrentMap<String, ClientSession> sessions = new ConcurrentHashMap<>();
 
     @Override
     public void register(ClientSession session) {
-        // 这里需要确保会话对象是唯一的，因此需要检查当前会话对象是否已经存在。
+        // Ensure each clientId has a single active session by closing any previous active channel.
         ClientSession previous = sessions.put(session.clientId(), session);
         if (previous != null && previous.channel().isActive()) {
             previous.channel().close();

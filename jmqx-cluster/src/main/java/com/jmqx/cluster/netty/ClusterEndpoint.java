@@ -3,7 +3,7 @@ package com.jmqx.cluster.netty;
 import java.util.Objects;
 
 /**
- * 集群节点地址模型。
+ * Cluster node endpoint address model.
  *
  * @author liucaiwen
  * @date 2026/4/9

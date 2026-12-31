@@ -3,8 +3,8 @@ package com.jmqx.broker.qos;
 import io.netty.handler.codec.mqtt.MqttQoS;
 
 /**
- * 统一的出站 inflight 消息模型。
- * 同时承载 QoS1 与 QoS2 的状态信息，降低处理分支重复。
+ * Unified outbound inflight message model.
+ * Holds state for both QoS 1 and QoS 2 to reduce branching duplication.
  *
  * @author liucaiwen
  * @date 2026/4/12

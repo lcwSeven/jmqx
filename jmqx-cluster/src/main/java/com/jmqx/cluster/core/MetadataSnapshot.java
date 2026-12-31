@@ -6,8 +6,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 元数据快照模型。
- * 用于 REPLICANT 断档过大时执行全量重建。
+ * Metadata snapshot model.
+ * Used to perform a full rebuild when a REPLICANT falls too far behind.
  *
  * @author liucaiwen
  * @date 2026/4/9

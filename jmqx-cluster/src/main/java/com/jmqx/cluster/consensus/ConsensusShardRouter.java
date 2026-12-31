@@ -8,8 +8,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Multi-Raft 共识分片路由器。
- * 当 {@code routeShards <= 0 && sessionShards <= 0} 时退化为单 Raft 组模式，兼容旧部署。
+ * Multi-Raft consensus shard router.
+ * Falls back to single Raft group mode when {@code routeShards <= 0 && sessionShards <= 0} for backward compatibility with legacy deployments.
  */
 public final class ConsensusShardRouter {
     private final String baseGroupId;

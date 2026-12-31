@@ -7,7 +7,7 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * 基于 Caffeine 有界 W-TinyLFU 缓存的 ACL 授权包装器（防止高频主题导致内存无界增长）。
+ * ACL authorizer wrapper backed by a bounded Caffeine W-TinyLFU cache (prevents unbounded memory growth from high-frequency topics).
  *
  * @author liucaiwen
  * @date 2026/4/4

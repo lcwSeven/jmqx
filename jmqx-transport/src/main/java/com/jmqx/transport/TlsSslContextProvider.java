@@ -7,7 +7,7 @@ import io.netty.handler.ssl.SslContextBuilder;
 import java.io.File;
 
 /**
- * TLS 证书上下文构建器，供 MQTTS/WSS 服务复用。
+ * TLS SSLContext builder shared by MQTTS and WSS servers.
  *
  * @author liucaiwen
  * @date 2026/4/7

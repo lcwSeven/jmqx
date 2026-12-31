@@ -11,8 +11,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基于 Lettuce 多路复用长连接的 Redis ACL 授权器。
- * 将 6 条候选规则合并为单次 {@code MGET} 往返，消除串行多 RTT 与每次新建 Socket 开销。
+ * Redis ACL authorizer backed by a multiplexed Lettuce persistent connection.
+ * Batches the 6 candidate rules into a single {@code MGET} round trip, eliminating sequential RTTs and per-request socket creation.
  *
  * @author liucaiwen
  * @date 2026/4/4

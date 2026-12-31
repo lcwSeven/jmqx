@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 仅在消息主题命中过滤器时才转发给下游桥接器。
+ * Forwards messages to the downstream bridge only when the topic matches the filter.
  *
  * @author liucaiwen
  * @date 2026/4/15

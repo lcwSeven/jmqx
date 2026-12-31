@@ -5,8 +5,8 @@ import com.jmqx.cluster.MetadataCommand;
 import java.util.List;
 
 /**
- * 元数据网络层通用消息模型。
- * 通过 type 区分具体业务语义，字段按需使用。
+ * Generic network-layer message model for metadata.
+ * Concrete business semantics are distinguished by type, with fields used as needed.
  *
  * @author liucaiwen
  * @date 2026/4/9

@@ -1,8 +1,8 @@
 package com.jmqx.cluster;
 
 /**
- * 元数据复制组件生命周期抽象。
- * 统一管理复制通道的启动与停止。
+ * Lifecycle abstraction for metadata replication components.
+ * Uniformly manages starting and stopping the replication channel.
  *
  * @author liucaiwen
  * @date 2026/4/9

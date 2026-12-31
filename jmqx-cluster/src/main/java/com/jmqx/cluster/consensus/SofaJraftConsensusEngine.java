@@ -36,9 +36,10 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基于 SOFAJRaft 的 Multi-Raft 共识引擎。
- * 所有分片（control / route-0..K / session-0..K）共享单个 RpcServer 端口与定时器池，
- * 并通过节点级单调 {@code globalSequence} 对外提供统一递增日志序号，兼容下游读模型幂等门控与 RLOG 同步。
+ * SOFAJRaft-based Multi-Raft consensus engine.
+ * All shards (control / route-0..K / session-0..K) share a single RpcServer port and timer pool,
+ * and expose a uniformly increasing log sequence via a node-level monotonic {@code globalSequence},
+ * compatible with downstream read-model idempotency gating and RLOG replication.
  */
 public final class SofaJraftConsensusEngine implements ConsensusEngine {
     private static final Logger LOG = Logger.getLogger(SofaJraftConsensusEngine.class.getName());

@@ -17,7 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 内置数据库用户管理服务（复用持久 BuiltInUserStore 句柄，不再每次操作重复开闭 RocksDB）。
+ * Built-in database user management service (reuses a persistent BuiltInUserStore handle instead of reopening RocksDB on every operation).
  *
  * @author liucaiwen
  * @date 2026/4/13

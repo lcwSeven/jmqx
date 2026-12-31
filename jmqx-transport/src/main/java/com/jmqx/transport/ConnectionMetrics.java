@@ -8,11 +8,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * @date 2026/4/5
  */
 public class ConnectionMetrics {
-    // 连接数
+    // Active connection count
     private final AtomicInteger activeConnections = new AtomicInteger();
-    // 流入量
+    // Inbound bytes
     private final AtomicLong inboundBytes = new AtomicLong();
-    // 流出量
+    // Outbound bytes
     private final AtomicLong outboundBytes = new AtomicLong();
 
     public void onConnected() {

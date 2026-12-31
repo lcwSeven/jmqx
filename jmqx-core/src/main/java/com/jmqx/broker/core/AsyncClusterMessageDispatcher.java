@@ -10,8 +10,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
 
 /**
- * 异步集群消息分发器。
- * 通过有界队列 + 工作线程隔离网络发送抖动对 MQTT 主链路的影响。
+ * Asynchronous cluster message dispatcher.
+ * Uses a bounded queue and worker threads to isolate network jitter from the main MQTT path.
  *
  * @author liucaiwen
  * @date 2026/4/13
@@ -95,19 +95,19 @@ public class AsyncClusterMessageDispatcher implements ClusterMessageDispatcher, 
     }
 
     /**
-     * 运行工作线程。
+     * Runs a worker thread.
      *
-     * @param index 工作线程索引
+     * @param index worker thread index
      */
     private void runWorker(int index) {
         while (running.get()) {
             try {
-                // 从队列中获取任务
+                // Fetch task from the queue
                 DispatchTask task = queue.poll(500, TimeUnit.MILLISECONDS);
                 if (task == null) {
                     continue;
                 }
-                // 分发任务
+                // Dispatch task
                 delegate.dispatch(task.topic(), task.payload(), task.publishQos(), task.targetPlans());
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
@@ -119,10 +119,10 @@ public class AsyncClusterMessageDispatcher implements ClusterMessageDispatcher, 
     }
 
     /**
-     * 拷贝目标计划。
+     * Copies the target dispatch plans.
      *
-     * @param targetPlans 目标计划
-     * @return 拷贝的目标计划
+     * @param targetPlans target dispatch plans
+     * @return copied target dispatch plans
      */
     private Map<String, DispatchTarget> copyTargetPlans(Map<String, DispatchTarget> targetPlans) {
         Map<String, DispatchTarget> copied = new HashMap<>(targetPlans.size());
@@ -136,10 +136,10 @@ public class AsyncClusterMessageDispatcher implements ClusterMessageDispatcher, 
     }
 
     /**
-     * 丢弃消息日志的间隔。
+     * Logs dropped messages at a rate-limited interval.
      *
-     * @param dropped 丢弃消息数量
-     * @param topic   丢弃消息的 topic
+     * @param dropped total dropped message count
+     * @param topic   topic of the dropped message
      */
     private void logDropIfDue(long dropped, String topic) {
         long now = System.currentTimeMillis();
@@ -150,7 +150,7 @@ public class AsyncClusterMessageDispatcher implements ClusterMessageDispatcher, 
         if (!lastDropLogAtMs.compareAndSet(last, now)) {
             return;
         }
-        // 打印丢弃消息日志
+        // Log dropped message warning
         LOG.warning(() -> "[CLUSTER][ASYNC_DISPATCH] queue full, drop message"
                 + ", droppedTotal=" + dropped + ", queueSize=" + queue.size() + ", topic=" + topic);
     }

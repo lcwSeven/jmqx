@@ -4,7 +4,7 @@ import java.util.Collections;
 import java.util.Map;
 
 /**
- * 传入规则引擎的消息事件模型。
+ * Message event model passed into the rule engine.
  */
 public record RuleMessage(
     String clientId,

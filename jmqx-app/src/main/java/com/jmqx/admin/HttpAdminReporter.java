@@ -27,7 +27,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基于 HTTP 的管理端上报器。
+ * HTTP-based admin reporter.
  *
  * @author liucaiwen
  * @since 2026-04-10

@@ -5,7 +5,7 @@ import com.jmqx.rule.RuleActionEvent;
 import java.util.List;
 
 /**
- * 回调式批量 Sink（用于扩展自定义下游及集成测试）。
+ * Callback-based batched sink for custom downstream extensions and integration tests.
  */
 public final class CallbackRuleSink extends AbstractBatchedRuleSink {
     private final BatchConsumer consumer;

@@ -23,7 +23,7 @@ import io.netty.util.AttributeKey;
 import java.util.logging.Logger;
 
 /**
- * MQTT 接入统一服务实现，支持 MQTT/MQTTS/WS/WSS 四种端点形态。
+ * Unified MQTT ingress server supporting MQTT, MQTTS, WS, and WSS endpoints.
  *
  * @author liucaiwen
  * @date 2026/4/7
@@ -192,7 +192,7 @@ public class NettyMqttEndpointServer {
     }
 
     /**
-     * 端点描述配置。
+     * Endpoint descriptor configuration.
      *
      * @author liucaiwen
      * @date 2026/4/7

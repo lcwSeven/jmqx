@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * 编译后零反射 SQL 表达式 AST 节点。
+ * Compiled, reflection-free SQL expression AST node.
  */
 public sealed interface SqlExpr {
     Object eval(RuleEvalContext ctx);

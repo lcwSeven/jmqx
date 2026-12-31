@@ -5,7 +5,7 @@ import com.jmqx.rule.sink.RuleSink;
 import java.util.List;
 
 /**
- * 规则定义。
+ * Rule definition.
  */
 public record RuleDefinition(
     String id,

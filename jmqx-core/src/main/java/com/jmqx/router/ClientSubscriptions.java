@@ -7,31 +7,31 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 /**
- * 客户端订阅快照容器。
- * 使用 topicFilter -> SubscriptionOptions 的并发映射，同时兼容旧的 QoS 视图。
+ * Per-client subscription snapshot container.
+ * Maintains a concurrent topicFilter -> SubscriptionOptions map while staying compatible with the legacy QoS view.
  *
  * @author liucaiwen
  * @date 2026/4/11
  */
 public class ClientSubscriptions {
     /**
-     * 当前客户端的订阅集合，key 为 topicFilter，value 为 SubscriptionOptions。
+     * Subscriptions for this client, mapping topicFilter to SubscriptionOptions.
      */
     private final ConcurrentMap<String, SubscriptionOptions> subscriptions = new ConcurrentHashMap<>();
 
     /**
-     * 新增或更新订阅（兼容旧接口）。
+     * Adds or updates a subscription (legacy API).
      *
-     * @return true 表示新增订阅；false 表示更新已有订阅
+     * @return true if added, false if an existing subscription was updated
      */
     public boolean put(String topicFilter, int qos) {
         return put(topicFilter, SubscriptionOptions.qosOnly(qos));
     }
 
     /**
-     * 新增或更新带 MQTT 5.0 选项的订阅。
+     * Adds or updates a subscription with MQTT 5.0 options.
      *
-     * @return true 表示新增订阅；false 表示更新已有订阅
+     * @return true if added, false if an existing subscription was updated
      */
     public boolean put(String topicFilter, SubscriptionOptions options) {
         SubscriptionOptions effective = options == null ? SubscriptionOptions.qosOnly(0) : options;
@@ -40,28 +40,28 @@ public class ClientSubscriptions {
     }
 
     /**
-     * 获取指定 topicFilter 的订阅选项。
+     * Returns the subscription options for the given topicFilter.
      */
     public SubscriptionOptions getOptions(String topicFilter) {
         return subscriptions.get(topicFilter);
     }
 
     /**
-     * 删除订阅。
+     * Removes a subscription.
      */
     public boolean removeIfPresent(String topicFilter) {
         return subscriptions.remove(topicFilter) != null;
     }
 
     /**
-     * 当前客户端是否没有任何订阅。
+     * Returns whether this client has no subscriptions.
      */
     public boolean isEmpty() {
         return subscriptions.isEmpty();
     }
 
     /**
-     * 生成只读订阅快照（topicFilter -> qos）。
+     * Returns an immutable snapshot of subscriptions (topicFilter -> qos).
      */
     public Map<String, Integer> snapshot() {
         if (subscriptions.isEmpty()) {
@@ -73,7 +73,7 @@ public class ClientSubscriptions {
     }
 
     /**
-     * 生成只读订阅选项快照（topicFilter -> SubscriptionOptions）。
+     * Returns an immutable snapshot of subscription options (topicFilter -> SubscriptionOptions).
      */
     public Map<String, SubscriptionOptions> optionsSnapshot() {
         if (subscriptions.isEmpty()) {

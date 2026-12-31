@@ -9,8 +9,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 /**
- * 统一会话状态管理器。
- * 协调在线/持久化离线会话生命周期、有界 MQueue、Session 过期定时器与 MQTT 5.0 Will Delay 定时器。
+ * Unified session state manager.
+ * Coordinates online/persistent offline session lifecycles, bounded MQueue, Session expiry timers, and MQTT 5.0 Will Delay timers.
  */
 public final class SessionStateManager {
     private final BrokerTimerWheel timerWheel;
@@ -93,8 +93,8 @@ public final class SessionStateManager {
     }
 
     /**
-     * 处理连接断开，返回是否保留离线会话状态。
-     * 按 MQTT 5.0 §3.1.3.2.2 规范：Will Delay Interval 取 min(willDelay, sessionExpiry)。
+     * Handles connection disconnect and returns whether offline session state should be retained.
+     * Per MQTT 5.0 §3.1.3.2.2, Will Delay Interval is capped at min(willDelay, sessionExpiry).
      */
     public boolean onDisconnect(
             String clientId,
@@ -117,7 +117,7 @@ public final class SessionStateManager {
         boolean infiniteExpiry = sessionExpiry >= SessionState.INFINITE_SESSION_EXPIRY_SECONDS;
         boolean retainOffline = state.isPersistent() && sessionExpiry > 0L;
 
-        // MQTT 5.0 §3.1.3.2.2: 实际遗嘱延迟不能超过会话过期间隔
+        // MQTT 5.0 §3.1.3.2.2: effective will delay must not exceed session expiry interval
         long effectiveWillDelay = infiniteExpiry
                 ? Math.max(0L, willDelayIntervalSeconds)
                 : Math.min(Math.max(0L, willDelayIntervalSeconds), Math.max(0L, sessionExpiry));

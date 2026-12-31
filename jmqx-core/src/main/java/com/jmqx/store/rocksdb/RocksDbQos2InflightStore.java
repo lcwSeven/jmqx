@@ -23,7 +23,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基于 RocksDB 的 QoS2 inflight 持久化存储。
+ * RocksDB-backed persistent QoS 2 inflight store.
  *
  * @author liucaiwen
  * @date 2026/4/12
@@ -320,7 +320,7 @@ public class RocksDbQos2InflightStore implements Qos2InflightStore {
     private static byte[] encodeOutbound(Qos2OutboundInflightMessage message) {
         byte[] topicBytes = message.topic() == null ? new byte[0] : message.topic().getBytes(StandardCharsets.UTF_8);
         byte[] payloadBytes = message.payload() == null ? new byte[0] : message.payload();
-        // v2: state 压缩为 1 byte，降低 inflight value 占用。
+        // v2: compress state to 1 byte to reduce inflight value size.
         ByteBuffer buffer = ByteBuffer.allocate(1 + 4 + 8 + 1 + 4 + topicBytes.length + 4 + payloadBytes.length);
         buffer.put(VALUE_OUTBOUND_V2);
         buffer.putInt(message.packetId());

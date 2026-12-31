@@ -1,7 +1,7 @@
 package com.jmqx.protocol;
 
 /**
- * 客户端黑名单。
+ * Client blacklist.
  *
  * @author liucaiwen
  * @since 2026-04-13

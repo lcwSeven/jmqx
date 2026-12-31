@@ -1,13 +1,13 @@
 package com.jmqx.router;
 
 /**
- * MQTT 5.0 订阅选项（同时兼容 MQTT 3.1.1）。
+ * MQTT 5.0 subscription options (compatible with MQTT 3.1.1).
  *
- * @param qos               最大 QoS（0/1/2）
- * @param noLocal           是否禁止将本客户端发布的消息回投给自己（MQTT 5.0）
- * @param retainAsPublished 转发时是否保留原消息的 retain 标记（MQTT 5.0）
- * @param retainHandling    订阅时保留消息下发策略：0=总是下发，1=仅新订阅下发，2=不下发
- * @param subscriptionId    MQTT 5.0 Subscription Identifier（0 表示未设置）
+ * @param qos               maximum QoS (0/1/2)
+ * @param noLocal           whether to suppress loopback delivery of messages published by this client (MQTT 5.0)
+ * @param retainAsPublished whether to preserve the original retain flag when forwarding (MQTT 5.0)
+ * @param retainHandling    retained message handling on subscribe: 0=always send, 1=send only for new subscriptions, 2=do not send
+ * @param subscriptionId    MQTT 5.0 Subscription Identifier (0 if unset)
  */
 public record SubscriptionOptions(
         int qos,

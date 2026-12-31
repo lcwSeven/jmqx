@@ -36,8 +36,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * SOFAJRaft 元数据写网关。
- * 使用 JRaft 自带日志存储保证元数据命令的一致复制与持久化。
+ * SOFAJRaft metadata write gateway.
+ * Uses JRaft's built-in log storage to ensure consistent replication and persistence of metadata commands.
  *
  * @author liucaiwen
  * @date 2026/4/9
@@ -45,30 +45,30 @@ import java.util.logging.Logger;
 public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
     private static final Logger LOG = Logger.getLogger(SofaJraftMetadataCommandGateway.class.getName());
 
-    /** Raft group 标识。 */
+    /** Raft group identifier. */
     private final String groupId;
-    /** 当前节点 serverId（ip:port）。 */
+    /** Current node serverId (ip:port). */
     private final String serverId;
-    /** 初始集群配置（多个 ip:port）。 */
+    /** Initial cluster configuration (multiple ip:port entries). */
     private final String initialConf;
-    /** Raft 数据目录根路径。 */
+    /** Root path of the Raft data directory. */
     private final String dataPath;
-    /** 选举超时时间（毫秒）。 */
+    /** Election timeout in milliseconds. */
     private final int electionTimeoutMs;
-    /** 快照间隔（秒）。 */
+    /** Snapshot interval in seconds. */
     private final int snapshotIntervalSecs;
-    /** 提交等待超时（毫秒）。 */
+    /** Commit wait timeout in milliseconds. */
     private final int submitTimeoutMs;
-    /** 日志应用回调列表（读模型投影器）。 */
+    /** Log apply callback list (read-model projectors). */
     private final List<MetadataLogApplier> appliers = new CopyOnWriteArrayList<>();
-    /** 最近已应用日志索引。 */
+    /** Last applied log index. */
     private final AtomicLong lastAppliedLogIndex = new AtomicLong(0L);
-    /** 组件启动状态。 */
+    /** Component startup state. */
     private final AtomicBoolean started = new AtomicBoolean(false);
 
-    /** JRaft 组服务实例。 */
+    /** JRaft group service instance. */
     private RaftGroupService raftGroupService;
-    /** JRaft 节点句柄。 */
+    /** JRaft node handle. */
     private Node node;
 
     public SofaJraftMetadataCommandGateway(
@@ -109,17 +109,17 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
 
     @Override
     public void start() {
-        // 仅允许启动一次，避免重复初始化底层 Raft 资源。
+        // Allow starting only once to avoid re-initializing underlying Raft resources.
         if (!started.compareAndSet(false, true)) {
             return;
         }
         try {
-            // 准备 Raft 日志、元数据、快照目录。
+            // Prepare Raft log, metadata, and snapshot directories.
             ensureRaftDataDirs();
             PeerId peerId = JRaftUtils.getPeerId(serverId);
             Configuration conf = JRaftUtils.getConfiguration(initialConf);
             NodeOptions options = new NodeOptions();
-            // 注册状态机：所有提交日志最终都会在这里顺序回放。
+            // Register state machine: all committed logs are eventually replayed sequentially here.
             options.setFsm(new MetadataFsm(appliers, lastAppliedLogIndex));
             options.setInitialConf(conf);
             options.setElectionTimeoutMs(electionTimeoutMs);
@@ -139,11 +139,11 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
 
     @Override
     public void stop() {
-        // 停机只执行一次，避免并发停机导致状态错乱。
+        // Perform shutdown only once to prevent state corruption from concurrent shutdowns.
         if (!started.compareAndSet(true, false)) {
             return;
         }
-        // 先关 Node，再关 GroupService，遵循 JRaft 资源释放顺序。
+        // Shut down Node before GroupService, following JRaft resource release order.
         if (node != null) {
             node.shutdown();
             node = null;
@@ -157,19 +157,19 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
 
     @Override
     public long submit(MetadataCommand command) {
-        // 非法命令或节点未就绪时直接失败。
+        // Fail immediately on invalid command or when the node is not ready.
         if (command == null || !started.get() || node == null) {
             return -1L;
         }
         CompletableFuture<Long> future = new CompletableFuture<>();
         try {
-            // 将业务命令编码为二进制后提交给 Raft 日志。
+            // Encode business command to binary and submit it to the Raft log.
             Task task = new Task();
             task.setData(ByteBuffer.wrap(CommandCodec.encode(command)));
-            // done 回调在日志提交完成后触发，用于回填提交结果。
+            // The done callback fires once log commit completes to populate the result.
             task.setDone((Closure) status -> handleClosure(status, future));
             node.apply(task);
-            // 阻塞等待提交结果，超时则返回失败。
+            // Block waiting for the commit result; return failure on timeout.
             return future.get(submitTimeoutMs, TimeUnit.MILLISECONDS);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
@@ -181,8 +181,8 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
     }
 
     /**
-     * 返回当前已知 leader 地址，格式为 host:port。
-     * follower 节点可通过该地址引导客户端重定向。
+     * Returns the currently known leader address in host:port format.
+     * Follower nodes can use this address to guide client redirection.
      *
      * @author liucaiwen
      * @date 2026/4/9
@@ -205,7 +205,7 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
     }
 
     private void handleClosure(Status status, CompletableFuture<Long> future) {
-        // 提交成功时返回当前已应用索引，作为提交确认位置。
+        // Return the current applied index on commit success as the commit confirmation position.
         if (status == null || status.isOk()) {
             future.complete(lastAppliedLogIndex.get());
             return;
@@ -226,8 +226,8 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
     }
 
     /**
-     * 元数据状态机。
-     * 负责按 raft 提交顺序应用命令并回调读模型更新器。
+     * Metadata state machine.
+     * Applies commands in Raft commit order and invokes read-model updaters.
      *
      * @author liucaiwen
      * @date 2026/4/9
@@ -243,12 +243,12 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
 
         @Override
         public void onApply(com.alipay.sofa.jraft.Iterator iterator) {
-            // 按日志顺序逐条应用，保证元数据投影的顺序一致性。
+            // Apply entries one by one in log order to preserve sequential consistency of metadata projections.
             while (iterator.hasNext()) {
                 MetadataCommand command = CommandCodec.decode(iterator.getData());
                 long logIndex = iterator.getIndex();
                 if (command != null) {
-                    // 把命令广播给所有读模型投影器（全局路由表、会话去重等）。
+                    // Broadcast command to all read-model projectors (global routing table, session deduplication, etc.).
                     for (MetadataLogApplier applier : appliers) {
                         try {
                             applier.apply(logIndex, command);
@@ -260,7 +260,7 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
                 }
                 Closure done = iterator.done();
                 if (done != null) {
-                    // 通知 JRaft 该日志已完成状态机应用。
+                    // Notify JRaft that this log entry has finished state machine application.
                     done.run(Status.OK());
                 }
                 iterator.next();
@@ -279,8 +279,8 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
     }
 
     /**
-     * 元数据命令编解码器。
-     * 采用轻量二进制格式，避免额外 JSON 依赖。
+     * Metadata command codec.
+     * Uses a lightweight binary format to avoid extra JSON dependencies.
      *
      * @author liucaiwen
      * @date 2026/4/9

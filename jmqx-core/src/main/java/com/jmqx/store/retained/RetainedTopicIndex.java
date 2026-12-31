@@ -7,8 +7,8 @@ import java.util.Map;
 import java.util.concurrent.locks.StampedLock;
 
 /**
- * 轻量级内存 Retained Topic 前缀索引树。
- * 仅索引 topic 字符串（不缓存 payload），使通配符订阅查询从 RocksDB 全表扫描降级为 Trie 定向匹配。
+ * Lightweight in-memory prefix index trie for retained topics.
+ * Indexes only topic strings (without caching payloads), replacing full RocksDB scans on wildcard subscriptions with targeted trie lookups.
  */
 public final class RetainedTopicIndex {
     private static final int MAX_LEVEL_SEGMENTS = 128;
@@ -137,7 +137,7 @@ public final class RetainedTopicIndex {
         Node exact = node.children.get(seg);
         if (exact != null) {
             if (index + 1 < filterSegments.length && "#".equals(filterSegments[index + 1])) {
-                // MQTT 规则：sensor/# 同样匹配 sensor
+                // MQTT rule: sensor/# also matches sensor
                 collectAll(exact, out);
             } else {
                 collectMatching(exact, filterSegments, index + 1, out);

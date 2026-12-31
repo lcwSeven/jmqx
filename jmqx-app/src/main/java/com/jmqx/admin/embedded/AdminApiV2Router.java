@@ -28,8 +28,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 模块化 REST API v2 路由器（独立于旧版 {@link AdminPanelServer} 单体）。
- * 覆盖节点状态、动态集群成员、SQL 规则热管理与优雅排水控制。
+ * Modular REST API v2 router (decoupled from the legacy {@link AdminPanelServer} monolith).
+ * Covers node status, dynamic cluster membership, hot SQL rule management, and graceful drain control.
  */
 public final class AdminApiV2Router {
     private static final Logger LOG = Logger.getLogger(AdminApiV2Router.class.getName());

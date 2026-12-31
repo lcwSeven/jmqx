@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * JMQX 业务配置对象映射器。
+ * JMQX business configuration object mappers.
  *
  * @author liucaiwen
  * @date 2026/4/12

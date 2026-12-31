@@ -24,7 +24,7 @@ public interface ClusterMessageDispatcher {
     void dispatch(String topic, byte[] payload, int publishQos, Map<String, DispatchTarget> targetPlans);
 
     /**
-     * Dispatch target.  转发目标
+     * Dispatch target.
      */
     record DispatchTarget(boolean includeNormal, Set<String> sharedGroups) {
         public DispatchTarget {

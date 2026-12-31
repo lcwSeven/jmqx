@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.logging.Logger;
 
 /**
- * 异步化 QoS2 inflight 存储包装器。
+ * Asynchronous wrapper for QoS 2 inflight storage.
  *
  * @author liucaiwen
  * @date 2026/4/13

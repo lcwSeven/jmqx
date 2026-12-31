@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 滑动窗口限流器（按 key 统计最近 1 秒请求数）。
+ * Sliding-window rate limiter counting requests over the last 1 second per key.
  *
  * @author liucaiwen
  * @date 2026/4/12

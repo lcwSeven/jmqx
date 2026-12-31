@@ -18,9 +18,9 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * EMQX 风格 SQL 规则引擎运行时。
- * 发布热路径采用不可变索引快照（Tier 1 精确主题哈希表 + Tier 2 通配符过滤列表），无锁无反射匹配，
- * 命中后以 O(1) 非阻塞方式投递给各自隔离的微批 Sink。
+ * EMQX-style SQL rule engine runtime.
+ * The publish hot path uses an immutable index snapshot (Tier 1 exact-topic hash table + Tier 2 wildcard filter list)
+ * for lock-free, reflection-free matching, and dispatches matches to isolated micro-batch sinks in O(1) non-blocking time.
  */
 public final class RuleEngine implements AutoCloseable {
     private static final Logger LOG = Logger.getLogger(RuleEngine.class.getName());

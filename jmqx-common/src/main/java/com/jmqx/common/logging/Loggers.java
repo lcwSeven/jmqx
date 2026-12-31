@@ -4,7 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * 项目统一日志入口。
+ * Unified logging entry point for the project.
  *
  * @author liucaiwen
  * @since 2026-04-13

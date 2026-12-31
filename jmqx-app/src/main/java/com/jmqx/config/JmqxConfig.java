@@ -12,14 +12,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * YAML 配置读取与点分键访问工具。
+ * YAML configuration loader and dotted-key access utility.
  *
  * @author liucaiwen
  * @date 2026/4/12
  */
 public final class JmqxConfig {
     /**
-     * YAML 默认配置加载顺序（先模块默认，再根文件覆盖）。
+     * Default YAML configuration load order (module defaults first, overridden by root file).
      */
     private static final List<String> DEFAULT_YAML_CONFIG_RESOURCES = List.of(
             "config/broker.yaml",

@@ -5,7 +5,7 @@ import com.jmqx.broker.core.WillMessage;
 import java.util.Optional;
 
 /**
- * 遗嘱消息持久化存储接口。
+ * Persistent will message store interface.
  *
  * @author liucaiwen
  * @date 2026/4/13

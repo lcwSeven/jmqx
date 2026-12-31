@@ -12,8 +12,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基于 {@link UnifiedRocksDbEngine} {@code cf_admin} 列族的 SQL 规则持久化存储。
- * Key 格式：{@code rule:<ruleId>}，Value 为原始规则 JSON 定义。
+ * Persistent SQL rule store backed by the {@link UnifiedRocksDbEngine} {@code cf_admin} column family.
+ * Key format: {@code rule:<ruleId>}; value is the raw rule JSON definition.
  */
 public final class RocksDbRuleStore {
     private static final Logger LOG = Logger.getLogger(RocksDbRuleStore.class.getName());

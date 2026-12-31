@@ -12,7 +12,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基于 JDBC + HikariCP 的数据库认证。
+ * Database authentication backed by JDBC and HikariCP.
  *
  * @author liucaiwen
  * @date 2026/4/13

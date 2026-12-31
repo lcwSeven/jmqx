@@ -3,7 +3,7 @@ package com.jmqx.rule;
 import java.util.Map;
 
 /**
- * 规则命中后投递给各隔离 Sink 的动作事件。
+ * Action event dispatched to isolated sinks after a rule matches.
  */
 public record RuleActionEvent(
     String ruleId,

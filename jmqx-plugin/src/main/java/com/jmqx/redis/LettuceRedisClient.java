@@ -14,8 +14,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 基于 Lettuce 的线程安全长连接多路复用 Redis 客户端。
- * 替代过去每次认证/ACL 请求新建 TCP Socket 的性能瓶颈。
+ * Thread-safe, long-lived multiplexed Redis client backed by Lettuce.
+ * Eliminates the bottleneck of creating a new TCP socket for every authentication or ACL request.
  */
 public final class LettuceRedisClient implements AutoCloseable {
     private final RedisURI uri;

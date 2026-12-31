@@ -3,8 +3,8 @@ package com.jmqx.store.async;
 import java.util.Objects;
 
 /**
- * 存储异步共享执行器。
- * 由启动层创建一次，并在多个异步存储包装器间复用，减少线程池数量。
+ * Shared asynchronous storage executor.
+ * Created once at startup and reused across multiple async storage wrappers to reduce thread pool count.
  *
  * @author liucaiwen
  * @date 2026/4/13

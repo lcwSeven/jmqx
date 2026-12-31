@@ -4,8 +4,8 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * 元数据命令提交网关。
- * 返回值为已提交的日志索引（或全局单调序号），用于后续重放与断点续传。
+ * Gateway for submitting metadata commands.
+ * Returns the committed log index (or global monotonic sequence) for subsequent replay and resumption.
  *
  * @author liucaiwen
  * @date 2026/4/9
@@ -14,7 +14,7 @@ public interface MetadataCommandGateway {
     long submit(MetadataCommand command);
 
     /**
-     * 批量提交元数据命令。默认逐条提交；Multi-Raft / 多路复用实现可按分片打包一次提交。
+     * Submits metadata commands in batch. Defaults to one-by-one submission; Multi-Raft / multiplexed implementations may pack commands per shard into a single commit.
      */
     default long submitBatch(List<MetadataCommand> commands) {
         if (commands == null || commands.isEmpty()) {
@@ -35,21 +35,21 @@ public interface MetadataCommandGateway {
     }
 
     /**
-     * 异步提交元数据命令。
+     * Asynchronously submits a metadata command.
      */
     default CompletableFuture<Long> submitAsync(MetadataCommand command) {
         return CompletableFuture.completedFuture(submit(command));
     }
 
     /**
-     * 返回承载该命令的共识分片当前已知 leader 地址（host:port）。
+     * Returns the currently known leader address (host:port) of the consensus shard hosting this command.
      */
     default String leaderEndpoint(MetadataCommand command) {
         return null;
     }
 
     /**
-     * 释放网关持有的网络/线程资源。
+     * Releases network and thread resources held by this gateway.
      */
     default void close() {
         // default no-op

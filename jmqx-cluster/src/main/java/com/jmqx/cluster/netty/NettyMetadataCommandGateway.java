@@ -37,9 +37,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
 
 /**
- * 全双工多路复用 Netty 元数据写网关。
- * 移除旧版 synchronized + 单 CountDownLatch 串行等待，单连接支持数千级并发在途请求、
- * 批量提交（SUBMIT_BATCH_REQUEST）、按领域缓存 Leader 提示并支持自动重定向与动态节点列表刷新。
+ * Full-duplex multiplexed Netty metadata write gateway.
+ * Replaces the legacy synchronized + single CountDownLatch serial wait with support for thousands of concurrent in-flight requests per connection,
+ * batch submission (SUBMIT_BATCH_REQUEST), per-domain Leader hint caching, automatic redirection, and dynamic node list refresh.
  */
 public class NettyMetadataCommandGateway implements MetadataCommandGateway {
     private static final Logger LOG = Logger.getLogger(NettyMetadataCommandGateway.class.getName());

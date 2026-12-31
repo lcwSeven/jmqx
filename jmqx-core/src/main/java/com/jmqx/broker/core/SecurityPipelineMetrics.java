@@ -6,7 +6,7 @@ import java.util.function.Supplier;
 import java.util.logging.Logger;
 
 /**
- * 连接鉴权与 ACL 鉴权链路指标。
+ * Metrics for connection authentication and publish ACL pipelines.
  *
  * @author liucaiwen
  * @date 2026/4/15
