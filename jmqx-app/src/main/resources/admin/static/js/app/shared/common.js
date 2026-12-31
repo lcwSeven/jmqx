@@ -52,6 +52,12 @@ export const commonMethods = {
         if (menu === "bridge" && typeof this.loadBridgeConfig === "function") {
             this.loadBridgeConfig();
         }
+        if (menu === "rules" && typeof this.loadV2Rules === "function") {
+            this.loadV2Rules();
+        }
+        if (menu === "ops" && typeof this.loadV2Ops === "function") {
+            this.loadV2Ops();
+        }
         this.clearTips();
     },
     resetAdminWorkspace() {
@@ -94,6 +100,13 @@ export const commonMethods = {
         this.adminSession = initial.adminSession;
         this.adminDialogs = initial.adminDialogs;
         this.adminPasswordForm = initial.adminPasswordForm;
+        this.v2Rules = initial.v2Rules;
+        this.v2RuleDialog = initial.v2RuleDialog;
+        this.v2RuleForm = initial.v2RuleForm;
+        this.v2Status = initial.v2Status;
+        this.v2ClusterMembers = initial.v2ClusterMembers;
+        this.v2DrainStatus = initial.v2DrainStatus;
+        this.v2DrainRate = initial.v2DrainRate;
     },
     async reloadCurrentClusterData() {
         this.clearTips();

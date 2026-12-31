@@ -7,7 +7,9 @@ export const adminComputed = {
             acl: this.aclCreateMode ? "menu.aclCreate" : "menu.acl",
             auth: this.authCreateMode ? "menu.authCreate" : "menu.auth",
             "built-in-users": "menu.builtInUsers",
-            bridge: "menu.bridge"
+            bridge: "menu.bridge",
+            rules: "menu.rules",
+            ops: "menu.ops"
         };
         return this.tr(labels[this.activeMenu] || "app.brand.console");
     },
@@ -19,7 +21,9 @@ export const adminComputed = {
             acl: "description.acl",
             auth: "description.auth",
             "built-in-users": "description.builtInUsers",
-            bridge: "description.bridge"
+            bridge: "description.bridge",
+            rules: "description.rules",
+            ops: "description.ops"
         };
         return this.tr(descriptions[this.activeMenu] || "");
     },

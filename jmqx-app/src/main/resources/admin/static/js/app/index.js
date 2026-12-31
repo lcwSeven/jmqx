@@ -8,6 +8,8 @@ import { blacklistPageMethods } from "./pages/blacklist.js";
 import { securityPageMethods } from "./pages/security.js";
 import { builtInUsersPageMethods } from "./pages/built-in-users.js";
 import { bridgePageMethods } from "./pages/bridge.js";
+import { rulesPageMethods } from "./pages/rules.js";
+import { opsPageMethods } from "./pages/ops.js";
 import { auditPageMethods } from "./pages/audit.js";
 import { adminTemplate } from "./template.js";
 import { getStoredAdminAuth } from "../api.js";
@@ -48,6 +50,8 @@ export function createAdminApp() {
             ...securityPageMethods,
             ...builtInUsersPageMethods,
             ...bridgePageMethods,
+            ...rulesPageMethods,
+            ...opsPageMethods,
             ...auditPageMethods
         },
         template: adminTemplate

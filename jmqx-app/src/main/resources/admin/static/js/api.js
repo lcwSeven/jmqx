@@ -223,3 +223,41 @@ export function deleteAllBuiltInUsers(clusterId) {
         method: "DELETE"
     });
 }
+
+const API_V2_BASE = "/api/v2";
+
+export function fetchV2Status() {
+    return request(API_V2_BASE + "/status");
+}
+
+export function fetchV2ClusterMembers() {
+    return request(API_V2_BASE + "/cluster/members");
+}
+
+export function fetchV2Rules() {
+    return request(API_V2_BASE + "/rules");
+}
+
+export function saveV2Rule(payload) {
+    return request(API_V2_BASE + "/rules", {
+        method: "POST",
+        body: JSON.stringify(payload)
+    });
+}
+
+export function deleteV2Rule(ruleId) {
+    return request(API_V2_BASE + "/rules/" + encodeURIComponent(ruleId), {
+        method: "DELETE"
+    });
+}
+
+export function fetchV2DrainStatus() {
+    return request(API_V2_BASE + "/node/drain");
+}
+
+export function triggerV2Drain(ratePerSecond) {
+    return request(API_V2_BASE + "/node/drain", {
+        method: "POST",
+        body: JSON.stringify({ ratePerSecond: Number(ratePerSecond) || 500 })
+    });
+}

@@ -322,6 +322,32 @@ export function createInitialState() {
             postgresqlPoolConnectionTimeoutMs: 3000,
             postgresqlPoolIdleTimeoutMs: 60000,
             postgresqlPoolMaxLifetimeMs: 600000
-        }
+        },
+        v2Rules: [],
+        v2RuleDialog: false,
+        v2RuleForm: {
+            id: "",
+            sql: 'SELECT clientid, topic, payload.temp AS temp FROM "sensors/+/data" WHERE payload.temp > 80',
+            enabled: true,
+            sinkType: "republish",
+            sinkId: "sink-1",
+            topic: "alerts/${clientid}",
+            qos: 1,
+            retain: false,
+            url: "http://127.0.0.1:9000/hook",
+            timeoutMs: 3000,
+            bootstrapServers: "127.0.0.1:9092",
+            keyField: "clientid",
+            jdbcUrl: "jdbc:mysql://127.0.0.1:3306/jmqx",
+            username: "root",
+            password: "",
+            insertSql: "INSERT INTO mqtt_alerts(client_id, temp, raw_json) VALUES (?, ?, ?)",
+            paramFieldsText: "clientid, temp, _json",
+            maxPoolSize: 4
+        },
+        v2Status: {},
+        v2ClusterMembers: [],
+        v2DrainStatus: {},
+        v2DrainRate: 500
     };
 }

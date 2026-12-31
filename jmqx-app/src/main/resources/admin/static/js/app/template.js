@@ -4,6 +4,8 @@ import { blacklistPageTemplate } from "./pages/blacklist-template.js";
 import { securityPageTemplate } from "./pages/security-template.js";
 import { builtInUsersPageTemplate } from "./pages/built-in-users-template.js";
 import { bridgePageTemplate } from "./pages/bridge-template.js";
+import { rulesPageTemplate } from "./pages/rules-template.js";
+import { opsPageTemplate } from "./pages/ops-template.js";
 
 export const adminTemplate = `
       <div v-if="adminAuthRequired && !adminAuthenticated" class="admin-login-shell">
@@ -60,6 +62,8 @@ export const adminTemplate = `
             <button class="menu-item" :class="{active: activeMenu==='auth'}" @click="setMenu('auth')">{{ tr('menu.auth') }}</button>
             <div class="menu-title">{{ tr('sidebar.section.system') }}</div>
             <button class="menu-item" :class="{active: activeMenu==='bridge'}" @click="setMenu('bridge')">{{ tr('menu.bridge') }}</button>
+            <button class="menu-item" :class="{active: activeMenu==='rules'}" @click="setMenu('rules')">{{ tr('menu.rules') }}</button>
+            <button class="menu-item" :class="{active: activeMenu==='ops'}" @click="setMenu('ops')">{{ tr('menu.ops') }}</button>
           </div>
         </aside>
         <main class="content">
@@ -153,6 +157,8 @@ export const adminTemplate = `
           ${securityPageTemplate}
           ${builtInUsersPageTemplate}
           ${bridgePageTemplate}
+          ${rulesPageTemplate}
+          ${opsPageTemplate}
         </main>
       </div>
     `;
