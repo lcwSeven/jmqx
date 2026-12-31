@@ -1,4 +1,4 @@
-// JMQX v2 Official Website — Lightweight Progressive Enhancement (zero build step)
+// JMQX Official Homepage — Plain-language product site enhancer (zero build step)
 
 if (!Object.hasOwn(HTMLElement.prototype, "popover")) {
   import("https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js").catch(() => {});
@@ -6,308 +6,282 @@ if (!Object.hasOwn(HTMLElement.prototype, "popover")) {
 
 const I18N = {
   "zh-CN": {
-    "page.title": "JMQX v2 — Java 25 高性能分布式 MQTT 3.1.1 & 5.0 Broker",
+    "page.title": "JMQX — 开源、高性能的 Java 物联网消息服务器",
     "skip": "跳转到正文",
     "nav.menu": "菜单",
-    "nav.features": "核心能力",
-    "nav.solutions": "场景方案",
-    "nav.architecture": "架构",
-    "nav.integrations": "集成生态",
-    "nav.comparison": "对比",
+    "nav.what": "简介",
+    "nav.why": "为什么选 JMQX",
+    "nav.cases": "应用场景",
+    "nav.start": "快速上手",
     "nav.docs": "文档",
-    "nav.deploy": "立即部署",
+    "nav.cta": "立即开始",
     "theme.toDark": "切换到深色主题",
     "theme.toLight": "切换到浅色主题",
-    "hero.pill": "Java 25 LTS · Netty 4.2 io_uring · SQL Rule Engine",
-    "hero.title1": "面向物联网与实时数据流的",
-    "hero.title2": "统一分布式 MQTT 平台",
-    "hero.lead": "以 Java 25 虚拟线程、Generational ZGC、Netty 4.2 原生传输、Multi-Raft 分片共识与统一 9 列族 RocksDB 构建高性能 MQTT 3.1.1 & 5.0 Broker，内置 EMQX 风格 SQL 规则引擎与云原生可观测体系。",
-    "hero.ctaStart": "立即部署",
+    "hero.pill": "纯 Java 打造 · 支持主流 MQTT 3.1.1 & 5.0 协议",
+    "hero.title1": "让百万台物联网设备，",
+    "hero.title2": "像发微信一样实时互联",
+    "hero.lead": "JMQX 是一款开源的 Java 分布式物联网消息服务器（MQTT Broker）。帮你把汽车、工厂设备、传感器与手机 App 稳定接入云端，实时收发消息，并把数据轻松流转到数据库和业务系统。",
+    "hero.ctaStart": "1 分钟快速开始",
     "hero.ctaDocs": "阅读官方文档",
-    "hero.ctaGithub": "查看 GitHub 源码",
-    "hero.ctaArch": "架构设计白皮书",
+    "hero.ctaGithub": "GitHub 源码",
+    "flow.title": "设备 → JMQX 消息中心 → 业务系统",
     "flow.pause": "暂停动画",
     "flow.play": "播放动画",
-    "stat.runtime": "分代 ZGC + Compact Headers + 虚拟线程",
-    "stat.transport": "io_uring / Epoll / KQueue 原生传输",
-    "stat.storage": "统一 64 MB 缓存 · MQueue / Session 持久化",
-    "stat.cluster": "分片共识 · K8s dns:// 动态成员发现",
-    "ribbon.label": "技术底座",
-    "features.kicker": "CORE CAPABILITIES",
-    "features.title": "为大规模物联网连接打造的核心能力",
-    "features.subtitle": "对标 EMQX 5.x 架构设计，在 Java 25 生态内打通传输、路由、存储、集群与规则引擎全链路。",
-    "p1.desc": "单 RocksDB 实例统一管理全部持久化列族",
-    "p2.desc": "双层路由精确主题零集合分配直达",
-    "p3.desc": "Republish / Kafka / JDBC / Webhook / Log",
-    "p4.desc": "MQTT 5.0 优雅排水支持零中断滚动发布",
-    "f1.title": "原生传输与零拷贝扇出",
-    "f1.desc": "MQTT / MQTTS / WS / WSS 四端口共享同一组 Netty 4.2 原生 EventLoopGroup；QoS 0 广播采用预编码线帧与引用计数 ByteBuf 零拷贝复用，日志全异步非阻塞。",
-    "f2.title": "双层路由与无锁共享订阅",
-    "f2.desc": "精确主题走 O(1) 哈希表，通配符走懒初始化无正则 Trie；SharedSubscriptionManager 基于不可变快照数组实现读路径零锁零拷贝。",
-    "f3.title": "统一 9 列族 RocksDB 存储",
-    "f3.desc": "共享 64 MB LRUCache、WriteBufferManager、Bloom Filter 与 LZ4 压缩；RetainedTopicIndex 消除全表扫描，cf_mqueue 与 cf_session 重启自动恢复。",
-    "f4.title": "MQTT 3.1.1 & 5.0 核心对齐",
-    "f4.desc": "完整支持 Topic Alias、Receive Maximum 流控、Maximum Packet Size、Will Delay Interval、Subscription Identifier、No Local、Retain As Published 与消息过期。",
-    "f5.title": "Cluster 2.0 多分片共识",
-    "f5.desc": "SOFAJRaft Multi-Raft 分片（control / route / session）共享单一 RPC Server 与微批提交；全双工多路复用 RPC、TLV 条带化数据面与 K8s dns:// 租约发现开箱即用。",
-    "f6.title": "虚拟线程安全舱壁与运维",
-    "f6.desc": "Auth/ACL 快路径零切换 + 虚拟线程 Bulkhead 隔离 + Caffeine 有界缓存 + Lettuce 单连接 MGET；内置 Prometheus /metrics、/readyz、REST API v2 与 Vue 3 控制台。",
-    "sol.kicker": "SOLUTIONS & SQL RULE ENGINE",
-    "sol.title": "覆盖关键物联网场景，实时 SQL 路由与分发",
-    "sol.subtitle": "通过零反射编译期 SQL AST 与 Multi-Raft 规则同步（admin.rules），一条规则即可打通海量终端与下游数据系统。",
-    "sol.tab.iov": "车联网 IoV",
-    "sol.tab.iiot": "工业物联网 IIoT",
-    "sol.tab.energy": "智能能源与告警",
-    "sol.tab.webhook": "实时事件与 Webhook",
-    "sol.iov.t": "车联网海量长连接与轨迹流",
-    "sol.iov.d": "利用持久化离线 MQueue（cf_mqueue）与会话订阅快照（cf_session）应对隧道弱网重连，结合 Kafka 微批 Sink 将车辆 telemetry 高吞吐导入实时数仓。",
-    "sol.iov.c1": "MQTT 5.0 Topic Alias 大幅压缩蜂窝网络报文头",
-    "sol.iov.c2": "Receive Maximum 与有界 MQueue 保护慢消费终端",
-    "sol.iov.c3": "KafkaBatchedRuleSink 支持 LZ4 压缩与动态主题模板",
-    "sol.iiot.t": "工业设备数据采集与批量入库",
-    "sol.iiot.d": "产线 PLC 与网关毫秒级上报指标，规则引擎在虚拟线程中完成过滤与字段提取，通过 HikariCP + JDBC executeBatch 高效批量落库。",
-    "sol.iiot.c1": "隔离微批队列 + 指数退避重试 + 死信计数",
-    "sol.iiot.c2": "支持 _json 整包透传或任意字段参数绑定",
-    "sol.iiot.c3": "单节点故障由 Multi-Raft 多数派自动接管",
-    "sol.energy.t": "智能能源实时告警与重发布",
-    "sol.energy.d": "直接在 Broker 内部用 SQL 表达式筛选异常读数，使用 RepublishRuleSink 自动派发至告警主题并防循环投递。",
-    "sol.energy.c1": "内置 upper / lower / trim / coalesce / regex_match 等函数",
-    "sol.energy.c2": "通过 REST API v2 热更新，无需重启节点",
-    "sol.energy.c3": "规则自动经 admin.rules 复制到全部集群节点",
-    "sol.wh.t": "声明式 rules.yaml 与 Webhook 回调",
-    "sol.wh.d": "支持 GitOps 声明式配置管理，启动时自动加载默认规则并通过 WebhookSink 推送给业务微服务或 AI 推理服务。",
-    "sol.wh.c1": "支持通过 -Djmqx.rules.file 挂载 ConfigMap",
-    "sol.wh.c2": "RocksDB 持久化变更优先级高于静态 YAML 默认",
-    "sol.wh.c3": "Vue 3 管理控制台提供可视化规则与统计指标",
-    "arch.kicker": "ARCHITECTURE",
-    "arch.title": "控制面与数据面分离的云原生架构",
-    "arch.subtitle": "Core 节点运行 Multi-Raft 分片共识，Replicant 节点无状态按连接数弹性扩缩容。",
-    "arch.p1.title": "Core 共识节点（StatefulSet）",
-    "arch.p1.desc": "3 副本组成 Raft 多数派，按域名分片承载路由、会话、保留消息与 SQL 规则（admin.rules）写入，支持微批提交。",
-    "arch.p2.title": "Replicant 接入节点（HPA）",
-    "arch.p2.desc": "无状态按连接数自动扩缩容，通过全双工多路复用 RPC 拉取增量元数据，配合条带化 TLV 长连接跨节点转发。",
-    "arch.p3.title": "统一存储与零停机演进",
-    "arch.p3.desc": "支持 STRICT / BALANCED / MEMORY_FIRST 三种耐久性档位，滚动发布时通过 preStop 触发 DISCONNECT(0x8B) 优雅排水。",
-    "int.kicker": "INTEGRATIONS ECOSYSTEM",
-    "int.title": "无缝连接主流消息队列、数据库与云原生生态",
-    "int.subtitle": "通过插件 SPI 与隔离微批规则 Sink，将设备数据安全高效地接入现有后端系统。",
-    "int.c1.t": "消息与流式引擎",
-    "int.c1.d": "内置异步批量生产者与主题模板渲染，支持 LZ4 压缩与退避重试。",
-    "int.c2.t": "认证鉴权与数据库",
-    "int.c2.d": "支持 Caffeine 有界缓存、Lettuce 单连接 MGET 与 HikariCP 连接池。",
-    "int.c3.t": "可观测性与云原生",
-    "int.c3.d": "开箱即用的 Kubernetes 部署清单、Prometheus 指标与 Grafana 监控大盘。",
-    "cmp.kicker": "COMPARISON",
-    "cmp.title": "技术选型一览",
-    "cmp.subtitle": "在 JVM 生态内提供接近 Erlang/OTP 级别的高并发吞吐与工程可维护性。",
-    "cmp.caption": "JMQX v2 与 EMQX 5.x 及传统 Java MQTT Broker 架构对比",
-    "cmp.col.dim": "维度",
-    "cmp.col.legacy": "传统 Java Broker",
-    "cmp.r1.k": "运行时 / GC",
-    "cmp.r1.a": "JDK 25 虚拟线程 + 分代 ZGC + Compact Headers",
-    "cmp.r1.b": "BEAM 轻量进程 + 独立堆 GC",
-    "cmp.r1.c": "固定 OS 线程池 + G1/Parallel GC",
-    "cmp.r2.k": "网络传输",
-    "cmp.r2.a": "Netty 4.2 自动 io_uring / Epoll / KQueue + 零拷贝",
-    "cmp.r2.b": "Erlang socket / Epoll 原生异步 IO",
-    "cmp.r2.c": "传统 NIO 或多端口独立 EventLoop",
-    "cmp.r3.k": "本地持久化",
-    "cmp.r3.a": "单 RocksDB 9 列族共享缓存（含 MQueue/Session/规则）",
-    "cmp.r3.b": "Mria + RocksDB / 内置存储",
-    "cmp.r3.c": "多 RocksDB 实例碎片或仅内存",
-    "cmp.r4.k": "集群共识",
-    "cmp.r4.a": "Multi-Raft 分片 + 多路复用 RPC + K8s dns://",
-    "cmp.r4.b": "Mria Core/Replicant + Ekka",
-    "cmp.r4.c": "单组 Raft / Gossip 或外部 MQ 桥接",
-    "cmp.r5.k": "规则引擎",
-    "cmp.r5.a": "编译期 SQL AST + 隔离微批 Sink（Kafka/JDBC/HTTP）",
-    "cmp.r5.b": "SQL Rule Engine + 丰富连接器",
-    "cmp.r5.c": "需外接 Flink / 自研消费者",
-    "cmp.r6.k": "可观测与排水",
-    "cmp.r6.a": "Prometheus /metrics、/readyz、0x8B 优雅排水",
-    "cmp.r6.b": "Prometheus + Dashboard + 优雅停机",
-    "cmp.r6.c": "基础 JMX，缺少平滑迁移",
-    "qs.kicker": "QUICK START",
-    "qs.title": "一分钟启动你的 JMQX v2 集群",
-    "qs.subtitle": "支持 Docker 单机体验、JDK 25 Fat JAR 生产启动与 Kubernetes Core/Replicant 部署。",
-    "qs.tab.ops": "探针与排水",
-    "cta.title": "准备好用 Java 25 构建下一代 MQTT 基础设施了吗？",
-    "cta.desc": "完整开源、单 JAR 启动、Kubernetes 原生支持，立即体验 JMQX v2.2 的高性能与简洁运维。",
-    "cta.start": "立即部署",
+    "svg.d1t": "网联汽车",
+    "svg.d1s": "位置、车况实时上报",
+    "svg.d2t": "工厂设备与传感器",
+    "svg.d2s": "温度、电量、运行状态",
+    "svg.d3t": "智能家居 & 手机 App",
+    "svg.d3s": "远程控制与实时推送",
+    "svg.core1": "高性能物联网消息中心",
+    "svg.core2": "稳定接入 · 实时分发",
+    "svg.core3": "断网暂存 · 规则过滤",
+    "svg.core4": "随时加机器扩容 · 升级不断线",
+    "svg.s1t": "消息队列",
+    "svg.s1s": "Kafka / RocketMQ",
+    "svg.s2t": "业务数据库",
+    "svg.s2s": "MySQL / PostgreSQL",
+    "svg.s3t": "业务接口与告警",
+    "svg.s3s": "Webhook / 监控大盘",
+    "stat1.v": "纯 Java 开源",
+    "stat1.l": "Java 团队零学习门槛，轻松二开",
+    "stat2.v": "海量设备在线",
+    "stat2.l": "高并发、低延迟、省服务器成本",
+    "stat3.v": "断网重启不丢",
+    "stat3.l": "消息与订阅自动保存，上线即补发",
+    "stat4.v": "自带网页后台",
+    "stat4.l": "看设备、配权限、管规则一目了然",
+    "what.kicker": "JMQX 是做什么的",
+    "what.title": "专门解决物联网接入的三件麻烦事",
+    "what.subtitle": "你只需要关注自己的业务逻辑，设备连接、消息收发和数据流转全部交给 JMQX。",
+    "p1.t": "设备连不上、扛不住高并发？",
+    "p1.d": "专为海量长连接设计，不管是几万台传感器还是上百万辆汽车同时在线，都能稳定保持连接、秒级收发消息。",
+    "p2.t": "弱网断线、服务重启怕丢数据？",
+    "p2.d": "设备进隧道断网或服务器发版重启时，重要消息与订阅关系自动保存；网络一恢复立刻补发，不漏关键事件。",
+    "p3.t": "设备数据难对接后端系统？",
+    "p3.d": "不用自己写一堆胶水代码来回转发，直接在后台配置规则，设备数据自动流入 Kafka、数据库或回调你的接口。",
+    "why.kicker": "为什么选择 JMQX",
+    "why.title": "6 个理由，让你的团队更省心",
+    "why.subtitle": "既有媲美商业级产品的性能与功能，又保留 Java 生态最亲切的上手与维护体验。",
+    "w1.t": "Java 团队零门槛，好懂好改",
+    "w1.d": "完整使用 Java 编写，结构清晰。不用为了部署一个消息中间件再去学习一门小众语言，遇到定制需求自己就能改。",
+    "w2.t": "对标 EMQX 的高性能体验",
+    "w2.d": "基于新一代 Java 平台全面重构，吞吐高、延迟低、内存省，用更少的服务器支撑更多设备在线。",
+    "w3.t": "写句 SQL，轻松过滤转发数据",
+    "w3.d": "内置规则引擎，像查数据库一样筛选超温、故障等异常消息，一键发告警或批量写入业务库，改完立即生效。",
+    "w4.t": "随时加机器扩容，升级不断线",
+    "w4.d": "业务涨了直接多起几台节点就能分担连接；发版维护时会自动把在线设备平稳迁到其他机器，尽量不影响用户体验。",
+    "w5.t": "安全管控开箱即用",
+    "w5.d": "支持内置账号管理、数据库、Redis、HTTP 接口鉴权和黑名单，精准控制每台设备能连谁、能发哪些消息。",
+    "w6.t": "自带网页控制台与监控",
+    "w6.d": "不用额外搭一堆管理组件，启动后打开浏览器就能查看在线设备、配置安全规则、查看节点状态并对接监控大盘。",
+    "cases.kicker": "应用场景",
+    "cases.title": "哪些业务适合使用 JMQX？",
+    "cases.subtitle": "凡是需要“海量设备稳定联网 + 消息实时送达”的场景，JMQX 都能派上用场。",
+    "uc1.t": "车联网与出行",
+    "uc1.d": "车辆位置、电池与车况高频上报，弱网环境自动补传，支持远程控车与状态实时查询。",
+    "uc2.t": "工业与智慧工厂",
+    "uc2.d": "集中采集产线设备数据，异常温度或故障秒级触发告警，同时自动批量写入数据库做报表分析。",
+    "uc3.t": "智能家居与新能源",
+    "uc3.d": "统一接入家电、充电桩、光伏电表与智能门锁，让手机 App 随时查看状态并低延迟下发指令。",
+    "uc4.t": "Web 与 App 实时推送",
+    "uc4.d": "原生支持浏览器 WebSocket 连接，轻松实现网页监控大屏、订单状态推送与实时通知。",
+    "cmp.kicker": "选型参考",
+    "cmp.title": "什么时候该选 JMQX？",
+    "cmp.subtitle": "从团队效率与业务落地视角，一眼看清差异。",
+    "cmp.caption": "业务视角选型对比",
+    "cmp.col.dim": "你最关心的点",
+    "cmp.col.legacy": "传统开源 Java 方案",
+    "cmp.r1.k": "Java 团队上手与定制",
+    "cmp.r1.a": "极低门槛，Java 团队直接维护和二开",
+    "cmp.r1.b": "基于 Erlang，核心定制学习成本较高",
+    "cmp.r1.c": "上手容易，但高并发能力有限",
+    "cmp.r2.k": "高并发与响应速度",
+    "cmp.r2.a": "对标 EMQX，支持海量长连接与低延迟",
+    "cmp.r2.b": "行业标杆，超大规模验证充分",
+    "cmp.r2.c": "适合中小规模，连接上去容易抖动",
+    "cmp.r3.k": "数据处理与系统对接",
+    "cmp.r3.a": "自带 SQL 规则引擎，直连 Kafka / DB / Webhook",
+    "cmp.r3.b": "功能非常丰富，部分高级集成需商业版",
+    "cmp.r3.c": "基本只做转发，通常要自己再写消费者",
+    "cmp.r4.k": "扩容与日常运维",
+    "cmp.r4.a": "开源自带分布式集群、网页后台与平滑升级",
+    "cmp.r4.b": "生态成熟完善",
+    "cmp.r4.c": "大多单机为主，集群和监控需要自己拼装",
+    "start.kicker": "快速上手",
+    "start.title": "3 步把 JMQX 跑起来",
+    "start.subtitle": "不用折腾复杂的依赖环境，一分钟就能体验完整的消息服务器与网页后台。",
+    "st1.t": "启动服务",
+    "st1.d": "复制下面一条 Docker 命令即可在本地或服务器上运行 JMQX。",
+    "st2.t": "打开网页后台",
+    "st2.d": "浏览器访问 http://127.0.0.1:18081/admin/（默认账号 admin / public）管理设备与规则。",
+    "st3.t": "查阅完整文档",
+    "st3.d": "去官方文档站获取 Java / Python / JS 接入示例、集群部署、监控告警与性能调优手册。",
+    "link.qs": "查看完整快速开始",
+    "link.sdk": "Java / Python / JS 接入示例",
+    "link.dep": "集群部署与运维",
+    "link.bp": "性能调优与最佳实践",
+    "cta.title": "用最熟悉的 Java，轻松驾驭海量物联网连接",
+    "cta.desc": "想了解协议细节、集群架构、安全配置或生产最佳实践？一切都在为你准备好的官方文档里。",
+    "cta.docs": "进入官方文档",
     "cta.star": "Star on GitHub",
-    "doc.quickstart": "快速开始",
-    "doc.features": "功能特性",
+    "footer.desc": "开源的 Java 分布式物联网消息服务器（MQTT Broker），简单好用、高性能、可随时水平扩展。",
+    "footer.c1": "了解 JMQX",
+    "footer.c2": "官方文档",
+    "footer.c3": "项目与社区",
+    "footer.sub": "开源 Java 物联网消息服务器",
+    "doc.quickstart": "安装与快速启动",
+    "doc.sdk": "客户端接入示例",
+    "doc.features": "功能特性手册",
     "doc.deployment": "部署与运维",
     "doc.bestPractices": "最佳实践",
-    "doc.config": "核心配置参考",
-    "doc1.t": "v2 架构重设计方案",
-    "doc2.t": "部署与运维手册",
-    "doc3.t": "配置项完整参考",
-    "doc4.t": "集群故障演练手册",
-    "doc5.t": "Kubernetes 部署包",
-    "doc6.t": "Prometheus & Grafana",
-    "footer.desc": "基于 Java 25 LTS、Netty 4.2、SOFAJRaft Multi-Raft 与 RocksDB 的高性能分布式 MQTT 3.1.1 & 5.0 Broker。",
-    "footer.c1": "核心能力",
-    "footer.c2": "开发者文档",
-    "footer.c3": "部署与社区",
-    "footer.sub": "基于 Java 25 LTS & Netty 4.2 构建",
+    "doc.config": "配置参考",
+    "doc.arch": "架构设计白皮书",
+    "doc.k8s": "Kubernetes 部署包",
     "btn.copy": "复制",
     "btn.copied": "已复制",
     "label.langNext": "EN",
-    "cmp.label3": "EMQX 5.x",
-    "cmp.label4": "传统 Java Broker"
+    "cmp.label3": "EMQX",
+    "cmp.label4": "传统开源 Java 方案"
   },
   "en-US": {
-    "page.title": "JMQX v2 — High-Performance Distributed MQTT 3.1.1 & 5.0 Broker on Java 25",
+    "page.title": "JMQX — Open-Source, High-Performance Java IoT Messaging Server",
     "skip": "Skip to main content",
     "nav.menu": "Menu",
-    "nav.features": "Capabilities",
-    "nav.solutions": "Solutions",
-    "nav.architecture": "Architecture",
-    "nav.integrations": "Integrations",
-    "nav.comparison": "Compare",
+    "nav.what": "Overview",
+    "nav.why": "Why JMQX",
+    "nav.cases": "Use Cases",
+    "nav.start": "Quick Start",
     "nav.docs": "Docs",
-    "nav.deploy": "Deploy Now",
+    "nav.cta": "Get Started",
     "theme.toDark": "Switch to dark theme",
     "theme.toLight": "Switch to light theme",
-    "hero.pill": "Java 25 LTS · Netty 4.2 io_uring · SQL Rule Engine",
-    "hero.title1": "The Unified Distributed",
-    "hero.title2": "MQTT Platform for IoT",
-    "hero.lead": "Built on Java 25 Virtual Threads, Generational ZGC, Netty 4.2 native transports, Multi-Raft sharded consensus, and a unified 9-CF RocksDB engine—with an EMQX-style SQL rule engine and cloud-native observability.",
-    "hero.ctaStart": "Deploy Now",
-    "hero.ctaDocs": "Read Docs",
-    "hero.ctaGithub": "View on GitHub",
-    "hero.ctaArch": "Architecture Blueprint",
+    "hero.pill": "Pure Java · Standard MQTT 3.1.1 & 5.0",
+    "hero.title1": "Connect Millions of IoT Devices,",
+    "hero.title2": "Simply and Reliably",
+    "hero.lead": "JMQX is an open-source distributed MQTT broker written in Java. Connect cars, factory machines, sensors, and mobile apps to the cloud, deliver messages in real time, and route data cleanly to your databases and backend services.",
+    "hero.ctaStart": "Start in 1 Minute",
+    "hero.ctaDocs": "Read the Docs",
+    "hero.ctaGithub": "GitHub",
+    "flow.title": "Devices → JMQX Hub → Your Business Systems",
     "flow.pause": "Pause",
     "flow.play": "Play",
-    "stat.runtime": "Gen ZGC + Compact Headers + Virtual Threads",
-    "stat.transport": "io_uring / Epoll / KQueue native transport",
-    "stat.storage": "Unified 64 MB cache · persistent MQueue & Session",
-    "stat.cluster": "Sharded Raft · K8s dns:// dynamic discovery",
-    "ribbon.label": "POWERED BY",
-    "features.kicker": "CORE CAPABILITIES",
-    "features.title": "Built for massive IoT connectivity and low latency",
-    "features.subtitle": "Inspired by EMQX 5.x architecture, uniting transport, routing, storage, clustering, and SQL rules on Java 25.",
-    "p1.desc": "Single RocksDB instance managing all 9 column families",
-    "p2.desc": "Two-tier exact topic lookup with zero Set allocation",
-    "p3.desc": "Republish / Kafka / JDBC / Webhook / Log",
-    "p4.desc": "MQTT 5.0 paced drain for zero-downtime rollouts",
-    "f1.title": "Native Transport & Zero-Copy Fan-Out",
-    "f1.desc": "MQTT, MQTTS, WS, and WSS share one Netty 4.2 native EventLoopGroup. QoS 0 broadcasts reuse pre-encoded wire frames and ref-counted ByteBuf slices with async non-blocking logging.",
-    "f2.title": "Two-Tier Routing & Lock-Free $share",
-    "f2.desc": "O(1) exact topic hash table paired with a lazy zero-regex wildcard Trie and immutable snapshot shared subscription dispatch.",
-    "f3.title": "Unified 9-CF RocksDB Engine",
-    "f3.desc": "Shared 64 MB LRUCache, WriteBufferManager, Bloom Filter, and LZ4 compression. RetainedTopicIndex eliminates full scans while cf_mqueue and cf_session survive restarts.",
-    "f4.title": "MQTT 3.1.1 & 5.0 Core Alignment",
-    "f4.desc": "Topic Alias, Receive Maximum flow control, Maximum Packet Size, Will Delay Interval, Subscription Identifier, No Local, Retain As Published, and message expiry.",
-    "f5.title": "Cluster 2.0 Sharded Consensus",
-    "f5.desc": "SOFAJRaft Multi-Raft shards (control / route / session) share one RPC server with micro-batch commits, multiplexed RPC, striped TLV transport, and K8s dns:// discovery.",
-    "f6.title": "Virtual-Thread Bulkhead & Ops",
-    "f6.desc": "Fast-path Auth/ACL with virtual-thread bulkheads, Caffeine caches, and single-connection Lettuce MGET. Built-in Prometheus /metrics, /readyz, REST API v2, and Vue 3 console.",
-    "sol.kicker": "SOLUTIONS & SQL RULE ENGINE",
-    "sol.title": "Power real-world IoT workloads with live SQL rules",
-    "sol.subtitle": "Reflection-free compiled SQL AST replicated across the cluster via Multi-Raft (admin.rules) and persisted in cf_admin.",
-    "sol.tab.iov": "Connected Vehicles",
-    "sol.tab.iiot": "Industrial IoT",
-    "sol.tab.energy": "Smart Energy & Alerts",
-    "sol.tab.webhook": "Webhooks & GitOps",
-    "sol.iov.t": "Massive vehicle connections & telemetry streams",
-    "sol.iov.d": "Persistent offline MQueue (cf_mqueue) and session snapshots (cf_session) absorb tunnel disconnects while KafkaBatchedRuleSink streams GPS telemetry downstream.",
-    "sol.iov.c1": "MQTT 5.0 Topic Alias shrinks cellular packet headers",
-    "sol.iov.c2": "Receive Maximum & bounded MQueue protect slow devices",
-    "sol.iov.c3": "KafkaBatchedRuleSink with LZ4 compression & topic templates",
-    "sol.iiot.t": "High-frequency factory telemetry & batch inserts",
-    "sol.iiot.d": "Filter and project PLC metrics in virtual threads, writing directly to MySQL/PostgreSQL using HikariCP + JDBC executeBatch.",
-    "sol.iiot.c1": "Isolated bounded queues, backoff retries, and dead-letter counters",
-    "sol.iiot.c2": "Supports _json payloads or explicit field parameter binding",
-    "sol.iiot.c3": "Multi-Raft quorum automatically handles node failures",
-    "sol.energy.t": "Realtime anomaly detection & republishing",
-    "sol.energy.d": "Filter abnormal readings inside the broker using SQL functions and dispatch alerts via RepublishRuleSink with loop protection.",
-    "sol.energy.c1": "Built-in upper, lower, trim, coalesce, regex_match functions",
-    "sol.energy.c2": "Hot-reload rules via REST API v2 with zero restart",
-    "sol.energy.c3": "Automatically replicated to all nodes via admin.rules",
-    "sol.wh.t": "Declarative rules.yaml & Webhook callbacks",
-    "sol.wh.d": "Manage default rules in GitOps style and forward structured JSON events to microservices or AI inference endpoints.",
-    "sol.wh.c1": "Mount external ConfigMaps via -Djmqx.rules.file",
-    "sol.wh.c2": "RocksDB-persisted edits take precedence over YAML defaults",
-    "sol.wh.c3": "Vue 3 Admin Console shows live match & sink metrics",
-    "arch.kicker": "ARCHITECTURE",
-    "arch.title": "Decoupled control and data planes",
-    "arch.subtitle": "Stateful Core nodes run Multi-Raft consensus while stateless Replicants autoscale on connection load.",
-    "arch.p1.title": "Core Consensus Nodes (StatefulSet)",
-    "arch.p1.desc": "3 replicas form Raft quorums across control, route, and session domains with micro-batch commits and replicated admin.rules.",
-    "arch.p2.title": "Replicant Edge Nodes (HPA)",
-    "arch.p2.desc": "Autoscale purely on connection load using multiplexed RPC metadata streaming and striped TLV forwarding.",
-    "arch.p3.title": "Unified Storage & Zero-Downtime Rollouts",
-    "arch.p3.desc": "Choose STRICT, BALANCED, or MEMORY_FIRST durability. Kubernetes preStop hooks trigger paced DISCONNECT(0x8B) draining.",
-    "int.kicker": "INTEGRATIONS ECOSYSTEM",
-    "int.title": "Connect streaming, databases, and cloud-native tools",
-    "int.subtitle": "Plugin SPIs and isolated batched rule sinks bridge device telemetry cleanly into your backend stack.",
-    "int.c1.t": "Messaging & Streaming",
-    "int.c1.d": "Async batched producers with topic templating, LZ4 compression, and retries.",
-    "int.c2.t": "Auth & Databases",
-    "int.c2.d": "Caffeine bounded caches, single-connection Lettuce MGET, and HikariCP pools.",
-    "int.c3.t": "Observability & Cloud",
-    "int.c3.d": "Production Kubernetes manifests, Prometheus ServiceMonitor, and Grafana dashboard.",
+    "svg.d1t": "Connected Cars",
+    "svg.d1s": "Live location & diagnostics",
+    "svg.d2t": "Factory & Sensors",
+    "svg.d2s": "Temp, power & status",
+    "svg.d3t": "Smart Home & Apps",
+    "svg.d3s": "Remote control & push",
+    "svg.core1": "IoT Messaging Hub",
+    "svg.core2": "Reliable Connect · Fast Delivery",
+    "svg.core3": "Offline Queue · Smart Routing",
+    "svg.core4": "Scale Out Anytime · Zero-Downtime",
+    "svg.s1t": "Message Queues",
+    "svg.s1s": "Kafka / RocketMQ",
+    "svg.s2t": "Databases",
+    "svg.s2s": "MySQL / PostgreSQL",
+    "svg.s3t": "APIs & Alerts",
+    "svg.s3s": "Webhook / Dashboards",
+    "stat1.v": "Pure Java OSS",
+    "stat1.l": "Easy for Java teams to adopt and extend",
+    "stat2.v": "Massive Scale",
+    "stat2.l": "High throughput, low latency, lower cost",
+    "stat3.v": "Never Lose Data",
+    "stat3.l": "Saves offline messages & subscriptions",
+    "stat4.v": "Built-in Console",
+    "stat4.l": "Manage devices, rules & auth visually",
+    "what.kicker": "WHAT JMQX DOES",
+    "what.title": "Solves the 3 Hardest Parts of IoT Connectivity",
+    "what.subtitle": "Focus on your product logic — let JMQX handle device connections, reliable messaging, and data delivery.",
+    "p1.t": "Struggling with massive device connections?",
+    "p1.d": "Purpose-built for huge numbers of persistent connections, keeping tens of thousands to millions of devices online and responsive.",
+    "p2.t": "Worried about drops during weak networks or restarts?",
+    "p2.d": "Important messages and subscriptions are automatically saved while devices are offline or servers restart, then delivered once back online.",
+    "p3.t": "Tired of writing glue code to forward data?",
+    "p3.d": "Configure simple rules right in the console to send filtered device data straight to Kafka, SQL databases, or your HTTP APIs.",
+    "why.kicker": "WHY CHOOSE JMQX",
+    "why.title": "6 Reasons Your Team Will Love It",
+    "why.subtitle": "Enterprise-grade performance and reliability with the familiarity and productivity of the Java ecosystem.",
+    "w1.t": "Zero Learning Curve for Java Teams",
+    "w1.d": "Written cleanly in Java. No need to pick up a niche language just to run, debug, or customize your MQTT broker.",
+    "w2.t": "EMQX-Class Performance",
+    "w2.d": "Re-architected on the latest Java platform for high throughput, low latency, and efficient memory usage.",
+    "w3.t": "Route Data with Simple SQL",
+    "w3.d": "Write database-style SQL rules to filter anomalies, trigger alerts, and batch-insert records with instant hot reload.",
+    "w4.t": "Scale Out & Upgrade Without Downtime",
+    "w4.d": "Add nodes as your fleet grows. Rolling upgrades smoothly migrate live connections instead of knocking devices offline.",
+    "w5.t": "Security Built In",
+    "w5.d": "Authenticate and authorize devices with built-in users, databases, Redis, HTTP APIs, and instant blacklists.",
+    "w6.t": "Visual Console & Monitoring Included",
+    "w6.d": "Inspect online clients, manage rules, monitor node health, and export metrics right out of the box.",
+    "cases.kicker": "USE CASES",
+    "cases.title": "Where JMQX Fits Best",
+    "cases.subtitle": "Any product that needs reliable, real-time communication with lots of connected devices.",
+    "uc1.t": "Connected Vehicles",
+    "uc1.d": "Stream GPS and vehicle telemetry, survive tunnel disconnects, and deliver remote commands reliably.",
+    "uc2.t": "Smart Manufacturing",
+    "uc2.d": "Collect high-frequency factory sensor data, trigger instant fault alerts, and batch-store history for analytics.",
+    "uc3.t": "Smart Home & Energy",
+    "uc3.d": "Connect appliances, EV chargers, solar meters, and locks with responsive mobile app control.",
+    "uc4.t": "Web & App Realtime Push",
+    "uc4.d": "Native WebSocket support makes live dashboards, order updates, and notifications effortless.",
     "cmp.kicker": "COMPARISON",
-    "cmp.title": "Architecture comparison",
-    "cmp.subtitle": "Bringing Erlang/OTP-class concurrency and operational maturity to the modern JVM ecosystem.",
-    "cmp.caption": "Architecture comparison: JMQX v2 vs EMQX 5.x vs Legacy Java Brokers",
-    "cmp.col.dim": "Dimension",
-    "cmp.col.legacy": "Legacy Java Broker",
-    "cmp.r1.k": "Runtime / GC",
-    "cmp.r1.a": "JDK 25 Virtual Threads + Gen ZGC + Compact Headers",
-    "cmp.r1.b": "BEAM lightweight processes + per-process GC",
-    "cmp.r1.c": "Fixed OS thread pools + G1/Parallel GC",
-    "cmp.r2.k": "Transport",
-    "cmp.r2.a": "Netty 4.2 auto io_uring / Epoll / KQueue + zero-copy",
-    "cmp.r2.b": "Erlang socket / Epoll native async IO",
-    "cmp.r2.c": "Legacy NIO or separate per-port EventLoops",
-    "cmp.r3.k": "Local Storage",
-    "cmp.r3.a": "Unified 9-CF RocksDB (MQueue/Session/Rules)",
-    "cmp.r3.b": "Mria + RocksDB / built-in store",
-    "cmp.r3.c": "Fragmented RocksDB instances or memory-only",
-    "cmp.r4.k": "Consensus",
-    "cmp.r4.a": "Multi-Raft shards + multiplexed RPC + K8s dns://",
-    "cmp.r4.b": "Mria Core/Replicant + Ekka",
-    "cmp.r4.c": "Single Raft/Gossip or external MQ bridge",
-    "cmp.r5.k": "Rule Engine",
-    "cmp.r5.a": "Compiled SQL AST + isolated batched sinks",
-    "cmp.r5.b": "SQL Rule Engine + broad connectors",
-    "cmp.r5.c": "Requires external Flink / custom consumer",
-    "cmp.r6.k": "Observability & Drain",
-    "cmp.r6.a": "Prometheus /metrics, /readyz, 0x8B graceful drain",
-    "cmp.r6.b": "Prometheus + Dashboard + graceful stop",
-    "cmp.r6.c": "Basic JMX without paced drain",
-    "qs.kicker": "QUICK START",
-    "qs.title": "Launch JMQX v2 in one minute",
-    "qs.subtitle": "Run locally with Docker, package a JDK 25 Fat JAR, or deploy Core/Replicant clusters on Kubernetes.",
-    "qs.tab.ops": "Probes & Drain",
-    "cta.title": "Ready to build next-gen MQTT infrastructure on Java 25?",
-    "cta.desc": "Open source, single-JAR startup, Kubernetes-native — try JMQX v2.2 today.",
-    "cta.start": "Deploy Now",
+    "cmp.title": "When Should You Pick JMQX?",
+    "cmp.subtitle": "A straightforward look from a team productivity and business perspective.",
+    "cmp.caption": "Business-level comparison",
+    "cmp.col.dim": "What Matters Most",
+    "cmp.col.legacy": "Traditional Java OSS",
+    "cmp.r1.k": "Java Team Adoption",
+    "cmp.r1.a": "Effortless to understand, operate, and extend in Java",
+    "cmp.r1.b": "Erlang-based; steeper learning curve to customize",
+    "cmp.r1.c": "Easy to start, limited under heavy scale",
+    "cmp.r2.k": "Scale & Latency",
+    "cmp.r2.a": "Benchmarked against EMQX for high concurrency",
+    "cmp.r2.b": "Industry benchmark with massive deployments",
+    "cmp.r2.c": "Best for small-to-medium fleets",
+    "cmp.r3.k": "Data Integration",
+    "cmp.r3.a": "Built-in SQL rules for Kafka, DB, and Webhooks",
+    "cmp.r3.b": "Rich ecosystem; some connectors require Enterprise",
+    "cmp.r3.c": "Basic forwarding; custom consumers needed",
+    "cmp.r4.k": "Clustering & Ops",
+    "cmp.r4.a": "Built-in clustering, console, and smooth upgrades",
+    "cmp.r4.b": "Mature and full-featured",
+    "cmp.r4.c": "Often single-node; DIY clustering & monitoring",
+    "start.kicker": "GET STARTED",
+    "start.title": "Up and Running in 3 Steps",
+    "start.subtitle": "No complicated setup — try the full broker and web console in under a minute.",
+    "st1.t": "Start the Server",
+    "st1.d": "Run JMQX locally or on any server with a single Docker command below.",
+    "st2.t": "Open the Console",
+    "st2.d": "Visit http://127.0.0.1:18081/admin/ (default login: admin / public) to manage devices and rules.",
+    "st3.t": "Explore the Docs",
+    "st3.d": "Follow our step-by-step guides for Java/Python/JS SDKs, clustering, monitoring, and tuning.",
+    "link.qs": "Full Quick Start Guide",
+    "link.sdk": "Java / Python / JS Examples",
+    "link.dep": "Deployment & Ops",
+    "link.bp": "Best Practices",
+    "cta.title": "Master Millions of IoT Connections with Java",
+    "cta.desc": "Ready for protocol details, clustering, security setup, and tuning? Everything is waiting in the official docs.",
+    "cta.docs": "Explore Official Docs",
     "cta.star": "Star on GitHub",
+    "footer.desc": "Open-source distributed MQTT broker built in Java — simple to use, fast, and horizontally scalable.",
+    "footer.c1": "Discover",
+    "footer.c2": "Documentation",
+    "footer.c3": "Community",
+    "footer.sub": "Open-source Java IoT Messaging Server",
     "doc.quickstart": "Quick Start",
-    "doc.features": "Features",
+    "doc.sdk": "Client SDK Examples",
+    "doc.features": "Features Guide",
     "doc.deployment": "Deployment & Ops",
     "doc.bestPractices": "Best Practices",
     "doc.config": "Configuration Ref",
-    "doc1.t": "v2 Architecture Blueprint",
-    "doc2.t": "Deployment & Operations",
-    "doc3.t": "Configuration Reference",
-    "doc4.t": "Cluster Failure Drill",
-    "doc5.t": "Kubernetes Pack",
-    "doc6.t": "Prometheus & Grafana",
-    "footer.desc": "High-performance distributed MQTT 3.1.1 & 5.0 broker built on Java 25 LTS, Netty 4.2, SOFAJRaft Multi-Raft, and RocksDB.",
-    "footer.c1": "Capabilities",
-    "footer.c2": "Documentation",
-    "footer.c3": "Deploy & Community",
-    "footer.sub": "Built with Java 25 LTS & Netty 4.2",
+    "doc.arch": "Architecture Blueprint",
+    "doc.k8s": "Kubernetes Pack",
     "btn.copy": "Copy",
     "btn.copied": "Copied",
     "label.langNext": "中文",
-    "cmp.label3": "EMQX 5.x",
-    "cmp.label4": "Legacy Java Broker"
+    "cmp.label3": "EMQX",
+    "cmp.label4": "Traditional Java OSS"
   }
 };
 
@@ -320,7 +294,7 @@ function announce(text) {
   });
 }
 
-// 1. Bilingual i18n
+// 1. Bilingual i18n (HTML + SVG text nodes)
 let currentLang = "zh-CN";
 try {
   const saved = localStorage.getItem("jmqx-site-lang");
@@ -333,8 +307,7 @@ const motionToggleBtn = document.getElementById("flow-motion-toggle");
 function updateMotionButtonLabel() {
   if (!motionToggleBtn || !showcase) return;
   const dict = I18N[currentLang] || I18N["zh-CN"];
-  const paused = showcase.classList.contains("is-paused");
-  motionToggleBtn.textContent = paused ? dict["flow.play"] : dict["flow.pause"];
+  motionToggleBtn.textContent = showcase.classList.contains("is-paused") ? dict["flow.play"] : dict["flow.pause"];
 }
 
 function applyLang(lang) {
@@ -346,12 +319,16 @@ function applyLang(lang) {
     const key = el.getAttribute("data-i18n");
     if (dict[key]) el.textContent = dict[key];
   });
+  document.querySelectorAll("[data-svg-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-svg-i18n");
+    if (dict[key]) el.textContent = dict[key];
+  });
   const langLabel = document.getElementById("lang-label");
   if (langLabel) langLabel.textContent = dict["label.langNext"];
 
   const table = document.getElementById("comparison-table");
   if (table) {
-    table.style.setProperty("--label-2", '"JMQX v2"');
+    table.style.setProperty("--label-2", '"JMQX"');
     table.style.setProperty("--label-3", JSON.stringify(dict["cmp.label3"]));
     table.style.setProperty("--label-4", JSON.stringify(dict["cmp.label4"]));
   }
@@ -365,7 +342,6 @@ document.getElementById("lang-toggle")?.addEventListener("click", () => {
   try { localStorage.setItem("jmqx-site-lang", next); } catch {}
 });
 
-// Accessible Pause/Play control for continuous SVG data-flow animation (WCAG 2.2.2)
 motionToggleBtn?.addEventListener("click", () => {
   if (!showcase) return;
   showcase.classList.toggle("is-paused");
@@ -377,8 +353,8 @@ const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
 const osDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
 function getRenderedScheme() {
-  const metaVal = colorSchemeMeta?.content;
-  if (metaVal === "dark" || metaVal === "light") return metaVal;
+  const val = colorSchemeMeta?.content;
+  if (val === "dark" || val === "light") return val;
   return osDarkQuery.matches ? "dark" : "light";
 }
 
@@ -388,8 +364,7 @@ function setColorSchemeMeta(stored) {
 }
 
 document.getElementById("theme-toggle")?.addEventListener("click", () => {
-  const current = getRenderedScheme();
-  const target = current === "dark" ? "light" : "dark";
+  const target = getRenderedScheme() === "dark" ? "light" : "dark";
   const osScheme = osDarkQuery.matches ? "dark" : "light";
   try {
     if (target === osScheme) {
@@ -404,13 +379,11 @@ document.getElementById("theme-toggle")?.addEventListener("click", () => {
   }
 });
 
-window.addEventListener("storage", (event) => {
-  if (event.key === "color-scheme") {
-    setColorSchemeMeta(event.newValue);
-  }
+window.addEventListener("storage", (e) => {
+  if (e.key === "color-scheme") setColorSchemeMeta(e.newValue);
 });
 
-// 3. Responsive Navbar (native popover when narrow, inline when row fits)
+// 3. Responsive Navbar
 const header = document.getElementById("site-header");
 const headerInner = header?.querySelector(".header-inner");
 const siteMenu = document.getElementById("site-menu");
@@ -419,12 +392,9 @@ let lastHeaderWidth = 0;
 function syncNavbarLayout() {
   if (!header || !headerInner || !siteMenu) return;
   const wasOpen = !header.classList.contains("is-wide") && siteMenu.matches(":popover-open");
-
-  header.classList.add("is-measuring");
-  header.classList.add("is-wide");
+  header.classList.add("is-measuring", "is-wide");
   siteMenu.removeAttribute("popover");
   const fits = headerInner.scrollWidth <= headerInner.clientWidth;
-
   if (!fits) {
     header.classList.remove("is-wide");
     siteMenu.setAttribute("popover", "auto");
@@ -432,7 +402,6 @@ function syncNavbarLayout() {
       try { siteMenu.showPopover(); } catch {}
     }
   }
-
   requestAnimationFrame(() => header.classList.remove("is-measuring"));
 }
 
@@ -440,8 +409,7 @@ if (header && siteMenu && "ResizeObserver" in window) {
   const ro = new ResizeObserver((entries) => {
     const headerEntry = entries.find((e) => e.target === header);
     const width = headerEntry ? headerEntry.contentRect.width : header.getBoundingClientRect().width;
-    const isWide = header.classList.contains("is-wide");
-    if (isWide || width > lastHeaderWidth || !headerEntry) {
+    if (header.classList.contains("is-wide") || width > lastHeaderWidth || !headerEntry) {
       syncNavbarLayout();
     }
     lastHeaderWidth = width;
@@ -460,85 +428,21 @@ siteMenu?.addEventListener("click", (event) => {
 });
 
 const navLinks = Array.from(document.querySelectorAll('.site-menu a[href^="#"]'));
-const trackedSections = navLinks
-  .map((link) => document.querySelector(link.getAttribute("href")))
-  .filter(Boolean);
-
+const trackedSections = navLinks.map((l) => document.querySelector(l.getAttribute("href"))).filter(Boolean);
 if (trackedSections.length && "IntersectionObserver" in window) {
-  const sectionObserver = new IntersectionObserver((entries) => {
-    const visible = entries
-      .filter((e) => e.isIntersecting)
-      .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-    if (!visible) return;
-    const id = `#${visible.target.id}`;
-    navLinks.forEach((link) => {
-      if (link.getAttribute("href") === id) link.setAttribute("aria-current", "location");
-      else link.removeAttribute("aria-current");
+  const io = new IntersectionObserver((entries) => {
+    const vis = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+    if (!vis) return;
+    const id = `#${vis.target.id}`;
+    navLinks.forEach((l) => {
+      if (l.getAttribute("href") === id) l.setAttribute("aria-current", "location");
+      else l.removeAttribute("aria-current");
     });
   }, { rootMargin: "-20% 0px -60% 0px", threshold: [0.1, 0.4, 0.7] });
-  trackedSections.forEach((sec) => sectionObserver.observe(sec));
+  trackedSections.forEach((s) => io.observe(s));
 }
 
-// 4. Accessible Tabs (with hidden="until-found", beforematch, and focusgroup keyboard fallback)
-const hasNativeFocusGroup = Object.hasOwn(HTMLElement.prototype, "focusGroup");
-
-document.querySelectorAll(".tabs").forEach((tabsRoot) => {
-  const tabs = Array.from(tabsRoot.querySelectorAll('.tablist button[id]'));
-  const panels = Array.from(tabsRoot.querySelectorAll('[role="tabpanel"]'));
-
-  function selectTab(selected, moveFocus = false) {
-    tabs.forEach((tab) => {
-      const active = tab === selected;
-      tab.setAttribute("aria-selected", String(active));
-      tab.toggleAttribute("focusgroupstart", active);
-      if (!hasNativeFocusGroup) {
-        tab.tabIndex = active ? 0 : -1;
-      }
-      if (active) {
-        tab.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" });
-      }
-    });
-    panels.forEach((panel) => {
-      const match = panel.getAttribute("aria-labelledby") === selected.id;
-      if (match) {
-        panel.hidden = false;
-        panel.tabIndex = 0;
-      } else {
-        panel.hidden = "until-found";
-        panel.removeAttribute("tabindex");
-      }
-    });
-    if (moveFocus) selected.focus();
-  }
-
-  tabs.forEach((tab, index) => {
-    if (!hasNativeFocusGroup) {
-      tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
-    }
-    tab.addEventListener("click", () => selectTab(tab));
-    tab.addEventListener("focus", () => selectTab(tab));
-    tab.addEventListener("keydown", (event) => {
-      if (hasNativeFocusGroup) return;
-      let nextIdx = index;
-      if (event.key === "ArrowRight") nextIdx = (index + 1) % tabs.length;
-      else if (event.key === "ArrowLeft") nextIdx = (index - 1 + tabs.length) % tabs.length;
-      else if (event.key === "Home") nextIdx = 0;
-      else if (event.key === "End") nextIdx = tabs.length - 1;
-      else return;
-      event.preventDefault();
-      selectTab(tabs[nextIdx], true);
-    });
-  });
-
-  panels.forEach((panel) => {
-    panel.addEventListener("beforematch", () => {
-      const tab = tabs.find((t) => t.id === panel.getAttribute("aria-labelledby"));
-      if (tab) selectTab(tab);
-    });
-  });
-});
-
-// 5. Copy-to-clipboard buttons
+// 4. Copy button
 document.querySelectorAll("[data-copy]").forEach((btn) => {
   btn.addEventListener("click", async () => {
     const code = btn.closest(".code-block")?.querySelector("code");
@@ -548,9 +452,7 @@ document.querySelectorAll("[data-copy]").forEach((btn) => {
       await navigator.clipboard.writeText(code.textContent);
       btn.textContent = dict["btn.copied"];
       announce(dict["btn.copied"]);
-      setTimeout(() => {
-        btn.textContent = (I18N[currentLang] || I18N["zh-CN"])["btn.copy"];
-      }, 1500);
+      setTimeout(() => { btn.textContent = (I18N[currentLang] || I18N["zh-CN"])["btn.copy"]; }, 1500);
     } catch {
       announce("Copy failed");
     }
