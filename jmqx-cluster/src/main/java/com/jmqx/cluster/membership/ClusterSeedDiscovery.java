@@ -1,0 +1,58 @@
+package com.jmqx.cluster.membership;
+
+import java.net.InetAddress;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.logging.Logger;
+
+/**
+ * 集群种子节点发现器。
+ * 同时支持静态 {@code host:port} 与 Kubernetes Headless Service DNS 格式 {@code dns://service.ns.svc.cluster.local:7800}。
+ */
+public final class ClusterSeedDiscovery {
+    private static final Logger LOG = Logger.getLogger(ClusterSeedDiscovery.class.getName());
+    private static final String DNS_PREFIX = "dns://";
+
+    private ClusterSeedDiscovery() {
+    }
+
+    public static Set<String> resolveSeeds(Collection<String> configuredSeeds) {
+        Set<String> resolved = new LinkedHashSet<>();
+        if (configuredSeeds == null || configuredSeeds.isEmpty()) {
+            return resolved;
+        }
+        for (String raw : configuredSeeds) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            String trimmed = raw.trim();
+            if (trimmed.regionMatches(true, 0, DNS_PREFIX, 0, DNS_PREFIX.length())) {
+                resolveDnsEntry(trimmed.substring(DNS_PREFIX.length()), resolved);
+            } else {
+                resolved.add(trimmed);
+            }
+        }
+        return resolved;
+    }
+
+    private static void resolveDnsEntry(String hostPort, Set<String> out) {
+        int colon = hostPort.lastIndexOf(':');
+        if (colon <= 0 || colon >= hostPort.length() - 1) {
+            LOG.warning("[CLUSTER][DISCOVERY] invalid dns seed entry: " + hostPort);
+            return;
+        }
+        String host = hostPort.substring(0, colon).trim();
+        String port = hostPort.substring(colon + 1).trim();
+        try {
+            InetAddress[] addresses = InetAddress.getAllByName(host);
+            for (InetAddress address : addresses) {
+                if (address != null && address.getHostAddress() != null) {
+                    out.add(address.getHostAddress() + ":" + port);
+                }
+            }
+        } catch (Exception exception) {
+            LOG.warning("[CLUSTER][DISCOVERY] dns resolve failed host=" + host + ", error=" + exception.getMessage());
+        }
+    }
+}

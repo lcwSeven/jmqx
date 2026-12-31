@@ -2,15 +2,23 @@ package com.jmqx.cluster.netty;
 
 import com.jmqx.cluster.MetadataCommand;
 import com.jmqx.cluster.MetadataCommandGateway;
+import com.jmqx.cluster.consensus.ConsensusShardDomain;
+import com.jmqx.cluster.consensus.ConsensusShardRouter;
 import com.jmqx.cluster.netty.protocol.MetadataMessageType;
 import com.jmqx.cluster.netty.protocol.MetadataWireCodec;
 import com.jmqx.cluster.netty.protocol.MetadataWireMessage;
 import io.netty.bootstrap.Bootstrap;
+import io.netty.buffer.PooledByteBufAllocator;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelFuture;
+import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInitializer;
+import io.netty.channel.ChannelOption;
+import io.netty.channel.EventLoopGroup;
+import io.netty.channel.MultiThreadIoEventLoopGroup;
 import io.netty.channel.SimpleChannelInboundHandler;
-import io.netty.channel.nio.NioEventLoopGroup;
+import io.netty.channel.nio.NioIoHandler;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
@@ -19,37 +27,35 @@ import io.netty.handler.codec.LengthFieldPrepender;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 
 /**
- * REPLICANT 侧 Netty 元数据写网关。
- * 支持自动根据 CORE 返回的 leader 地址重试。
- *
- * @author liucaiwen
- * @date 2026/4/9
+ * 全双工多路复用 Netty 元数据写网关。
+ * 移除旧版 synchronized + 单 CountDownLatch 串行等待，单连接支持数千级并发在途请求、
+ * 批量提交（SUBMIT_BATCH_REQUEST）、按领域缓存 Leader 提示并支持自动重定向与动态节点列表刷新。
  */
 public class NettyMetadataCommandGateway implements MetadataCommandGateway {
     private static final Logger LOG = Logger.getLogger(NettyMetadataCommandGateway.class.getName());
     private static final long DEFAULT_PREFERRED_LEADER_TTL_MS = 15_000L;
     private static final int DEFAULT_PREFERRED_LEADER_MAX_FAILURES = 3;
+    private static final int MAX_IN_FLIGHT_PER_ENDPOINT = 4096;
 
-    private final List<ClusterEndpoint> endpoints;
+    private volatile List<ClusterEndpoint> endpoints;
     private final int requestTimeoutMs;
     private final long preferredLeaderTtlMs;
     private final int preferredLeaderMaxFailures;
-    private final NioEventLoopGroup ioGroup;
+    private final EventLoopGroup ioGroup;
     private final ConcurrentMap<ClusterEndpoint, EndpointClient> endpointClients = new ConcurrentHashMap<>();
     private final AtomicLong requestId = new AtomicLong(1L);
-    private final AtomicReference<String> preferredLeader = new AtomicReference<>();
-    private final AtomicLong preferredLeaderUpdatedAt = new AtomicLong(0L);
-    private final AtomicInteger preferredLeaderFailureCount = new AtomicInteger(0);
+    private final ConcurrentMap<String, LeaderHint> leaderHintsByDomain = new ConcurrentHashMap<>();
+    private final AtomicBoolean closed = new AtomicBoolean(false);
 
     public NettyMetadataCommandGateway(Collection<String> endpoints, int requestTimeoutMs) {
         this(endpoints, requestTimeoutMs, DEFAULT_PREFERRED_LEADER_TTL_MS, DEFAULT_PREFERRED_LEADER_MAX_FAILURES);
@@ -61,164 +67,192 @@ public class NettyMetadataCommandGateway implements MetadataCommandGateway {
         long preferredLeaderTtlMs,
         int preferredLeaderMaxFailures
     ) {
-        this.endpoints = parseEndpoints(endpoints);
+        this.endpoints = List.copyOf(parseEndpoints(endpoints));
         this.requestTimeoutMs = Math.max(300, requestTimeoutMs);
         this.preferredLeaderTtlMs = Math.max(1000L, preferredLeaderTtlMs);
         this.preferredLeaderMaxFailures = Math.max(1, preferredLeaderMaxFailures);
-        this.ioGroup = new NioEventLoopGroup(1);
+        this.ioGroup = new MultiThreadIoEventLoopGroup(2, NioIoHandler.newFactory());
     }
 
-    /**
-     * 提交元数据命令。
-     *
-     * @param command 命令
-     * @return 提交成功时返回当前已应用索引，否则返回 -1L
-     */
+    public void updateCoreEndpoints(Collection<String> newEndpoints) {
+        List<ClusterEndpoint> parsed = parseEndpoints(newEndpoints);
+        if (!parsed.isEmpty()) {
+            this.endpoints = List.copyOf(parsed);
+        }
+    }
+
     @Override
     public long submit(MetadataCommand command) {
-        if (command == null || endpoints.isEmpty()) {
+        if (command == null || closed.get()) {
             return -1L;
         }
-        String leaderHint = getPreferredLeaderIfValid();
-        List<ClusterEndpoint> candidates = buildCandidates(leaderHint);
+        String domainKey = ConsensusShardRouter.domainFor(command).name();
+        return executeWithRedirect(
+            domainKey,
+            id -> new MetadataWireMessage(MetadataMessageType.SUBMIT_REQUEST, id, command, 0L, 0L, null, true, null, null)
+        );
+    }
+
+    @Override
+    public long submitBatch(List<MetadataCommand> commands) {
+        if (commands == null || commands.isEmpty()) {
+            return 0L;
+        }
+        if (closed.get()) {
+            return -1L;
+        }
+        if (commands.size() == 1) {
+            return submit(commands.get(0));
+        }
+        String domainKey = ConsensusShardRouter.domainFor(commands.get(0)).name();
+        return executeWithRedirect(
+            domainKey,
+            id -> MetadataWireMessage.submitBatchRequest(id, commands)
+        );
+    }
+
+    @Override
+    public CompletableFuture<Long> submitAsync(MetadataCommand command) {
+        if (command == null || closed.get()) {
+            return CompletableFuture.completedFuture(-1L);
+        }
+        String domainKey = ConsensusShardRouter.domainFor(command).name();
+        List<ClusterEndpoint> candidates = buildCandidates(getPreferredLeaderIfValid(domainKey));
+        if (candidates.isEmpty()) {
+            return CompletableFuture.completedFuture(-1L);
+        }
+        ClusterEndpoint first = candidates.get(0);
+        EndpointClient client = endpointClients.computeIfAbsent(first, EndpointClient::new);
+        long reqId = requestId.getAndIncrement();
+        MetadataWireMessage message = new MetadataWireMessage(
+            MetadataMessageType.SUBMIT_REQUEST, reqId, command, 0L, 0L, null, true, null, null
+        );
+        return client.sendAsync(reqId, message, requestTimeoutMs).thenApply(response -> {
+            if (response != null && response.success()) {
+                markPreferredLeader(domainKey, first.host() + ":" + first.port());
+                return response.logIndex();
+            }
+            if (response != null && response.leaderEndpoint() != null && !response.leaderEndpoint().isBlank()) {
+                markPreferredLeader(domainKey, response.leaderEndpoint());
+            } else {
+                markFailureIfPreferred(domainKey, first);
+            }
+            return -1L;
+        });
+    }
+
+    @Override
+    public void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        endpointClients.values().forEach(EndpointClient::close);
+        endpointClients.clear();
+        ioGroup.shutdownGracefully();
+    }
+
+    private long executeWithRedirect(String domainKey, java.util.function.LongFunction<MetadataWireMessage> messageFactory) {
+        List<ClusterEndpoint> candidates = buildCandidates(getPreferredLeaderIfValid(domainKey));
         for (ClusterEndpoint endpoint : candidates) {
             if (endpoint == null) {
                 continue;
             }
-            SubmitResponse response = submitToEndpoint(endpoint, command);
-            // 这里返回空表示超时，则重试。
+            SubmitResponse response = submitToEndpoint(endpoint, messageFactory);
             if (response == null) {
-                markFailureIfPreferred(endpoint);
+                markFailureIfPreferred(domainKey, endpoint);
                 continue;
             }
-            // 提交成功时返回当前已应用索引，作为提交确认位置。
             if (response.success()) {
-                markPreferredLeader(endpoint.host() + ":" + endpoint.port());
+                markPreferredLeader(domainKey, endpoint.host() + ":" + endpoint.port());
                 return response.logIndex();
             }
-            // 提交失败时返回 leader 端点，作为重试目标。
             if (response.leaderEndpoint() != null && !response.leaderEndpoint().isBlank()) {
-                leaderHint = response.leaderEndpoint();
-                markPreferredLeader(leaderHint);
+                String leaderHint = response.leaderEndpoint();
+                markPreferredLeader(domainKey, leaderHint);
                 ClusterEndpoint leaderEndpoint = ClusterEndpoint.parse(leaderHint);
                 if (leaderEndpoint != null && !endpoint.equals(leaderEndpoint)) {
-                    // 提交到leader节点重试
-                    SubmitResponse redirected = submitToEndpoint(leaderEndpoint, command);
-                    // 重试成功 标记leader节点
+                    SubmitResponse redirected = submitToEndpoint(leaderEndpoint, messageFactory);
                     if (redirected != null && redirected.success()) {
-                        markPreferredLeader(leaderHint);
+                        markPreferredLeader(domainKey, leaderHint);
                         return redirected.logIndex();
                     }
-                    markFailureIfPreferred(leaderEndpoint);
+                    markFailureIfPreferred(domainKey, leaderEndpoint);
                 }
                 continue;
             }
-            markFailureIfPreferred(endpoint);
+            markFailureIfPreferred(domainKey, endpoint);
         }
         return -1L;
     }
 
-    /**
-     * 构建候选节点列表。
-     *
-     * @param preferredLeaderEndpoint 优先 leader 节点
-     * @return 候选节点列表
-     */
     private List<ClusterEndpoint> buildCandidates(String preferredLeaderEndpoint) {
-        List<ClusterEndpoint> result = new ArrayList<>();
+        List<ClusterEndpoint> currentEndpoints = this.endpoints;
+        List<ClusterEndpoint> result = new ArrayList<>(currentEndpoints.size() + 1);
         ClusterEndpoint preferred = ClusterEndpoint.parse(preferredLeaderEndpoint);
         if (preferred != null) {
             result.add(preferred);
         }
-        for (ClusterEndpoint endpoint : endpoints) {
-            if (endpoint.equals(preferred)) {
-                continue;
+        for (ClusterEndpoint endpoint : currentEndpoints) {
+            if (!endpoint.equals(preferred)) {
+                result.add(endpoint);
             }
-            result.add(endpoint);
         }
         return result;
     }
 
-    /**
-     * 提交到指定节点。
-     *
-     * @param endpoint 节点
-     * @param command  命令
-     * @return 响应
-     */
-    private SubmitResponse submitToEndpoint(ClusterEndpoint endpoint, MetadataCommand command) {
+    private SubmitResponse submitToEndpoint(
+        ClusterEndpoint endpoint,
+        java.util.function.LongFunction<MetadataWireMessage> messageFactory
+    ) {
         try {
-            EndpointClient client = endpointClients.computeIfAbsent(endpoint, this::newEndpointClient);
+            EndpointClient client = endpointClients.computeIfAbsent(endpoint, EndpointClient::new);
             long currentRequestId = requestId.getAndIncrement();
-            return client.submit(command, currentRequestId, requestTimeoutMs);
+            return client.sendAsync(currentRequestId, messageFactory.apply(currentRequestId), requestTimeoutMs)
+                .get(requestTimeoutMs + 200L, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return null;
         } catch (Exception exception) {
             LOG.warning("[CLUSTER][REPLICANT][NETTY] submit failed endpoint=" + endpoint
-                    + ", error=" + exception.getMessage());
+                + ", error=" + exception.getMessage());
             return null;
         }
     }
 
-    private EndpointClient newEndpointClient(ClusterEndpoint endpoint) {
-        return new EndpointClient(endpoint);
+    private String getPreferredLeaderIfValid(String domainKey) {
+        LeaderHint hint = leaderHintsByDomain.get(domainKey);
+        if (hint == null) {
+            hint = leaderHintsByDomain.get(ConsensusShardDomain.CONTROL.name());
+        }
+        if (hint == null || hint.endpoint == null || hint.endpoint.isBlank()) {
+            return null;
+        }
+        if (System.currentTimeMillis() - hint.updatedAtMs > preferredLeaderTtlMs) {
+            leaderHintsByDomain.remove(domainKey, hint);
+            return null;
+        }
+        return hint.endpoint;
     }
 
-    /**
-     * 获取当前 preferredLeader。
-     *
-     * @return preferredLeader
-     */
-    private String getPreferredLeaderIfValid() {
-        String leader = preferredLeader.get();
-        if (leader == null || leader.isBlank()) {
-            return null;
-        }
-        long updatedAt = preferredLeaderUpdatedAt.get();
-        if (updatedAt <= 0L) {
-            clearPreferredLeader();
-            return null;
-        }
-        long age = System.currentTimeMillis() - updatedAt;
-        if (age > preferredLeaderTtlMs) {
-            clearPreferredLeader();
-            return null;
-        }
-        return leader;
-    }
-
-    private void markPreferredLeader(String endpoint) {
+    private void markPreferredLeader(String domainKey, String endpoint) {
         if (endpoint == null || endpoint.isBlank()) {
             return;
         }
-        preferredLeader.set(endpoint);
-        preferredLeaderUpdatedAt.set(System.currentTimeMillis());
-        preferredLeaderFailureCount.set(0);
+        leaderHintsByDomain.put(domainKey, new LeaderHint(endpoint, System.currentTimeMillis(), 0));
     }
 
-    private void markFailureIfPreferred(ClusterEndpoint endpoint) {
+    private void markFailureIfPreferred(String domainKey, ClusterEndpoint endpoint) {
         if (endpoint == null) {
             return;
         }
-        String current = preferredLeader.get();
-        if (current == null || current.isBlank()) {
-            return;
-        }
-        String currentEndpoint = endpoint.host() + ":" + endpoint.port();
-        if (!currentEndpoint.equals(current)) {
-            return;
-        }
-        int failures = preferredLeaderFailureCount.incrementAndGet();
-        if (failures >= preferredLeaderMaxFailures) {
-            clearPreferredLeader();
-        }
-    }
-
-    /**
-     * 清空 preferred leader
-     */
-    private void clearPreferredLeader() {
-        preferredLeader.set(null);
-        preferredLeaderUpdatedAt.set(0L);
-        preferredLeaderFailureCount.set(0);
+        String endpointStr = endpoint.host() + ":" + endpoint.port();
+        leaderHintsByDomain.computeIfPresent(domainKey, (ignored, hint) -> {
+            if (!endpointStr.equals(hint.endpoint)) {
+                return hint;
+            }
+            int failures = hint.failures + 1;
+            return failures >= preferredLeaderMaxFailures ? null : new LeaderHint(hint.endpoint, hint.updatedAtMs, failures);
+        });
     }
 
     private static List<ClusterEndpoint> parseEndpoints(Collection<String> values) {
@@ -228,7 +262,7 @@ public class NettyMetadataCommandGateway implements MetadataCommandGateway {
         }
         for (String value : values) {
             ClusterEndpoint endpoint = ClusterEndpoint.parse(value);
-            if (endpoint != null) {
+            if (endpoint != null && !result.contains(endpoint)) {
                 result.add(endpoint);
             }
         }
@@ -237,15 +271,20 @@ public class NettyMetadataCommandGateway implements MetadataCommandGateway {
 
     private final class EndpointClient {
         private final ClusterEndpoint endpoint;
-        private final SubmitExchange exchange = new SubmitExchange();
+        private final ConcurrentMap<Long, CompletableFuture<SubmitResponse>> inFlight = new ConcurrentHashMap<>();
         private final Bootstrap clientBootstrap;
         private volatile Channel channel;
+        private final Object connectLock = new Object();
 
         private EndpointClient(ClusterEndpoint endpoint) {
             this.endpoint = endpoint;
             this.clientBootstrap = new Bootstrap()
                 .group(ioGroup)
                 .channel(NioSocketChannel.class)
+                .option(ChannelOption.TCP_NODELAY, true)
+                .option(ChannelOption.SO_KEEPALIVE, true)
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, requestTimeoutMs)
+                .option(ChannelOption.ALLOCATOR, PooledByteBufAllocator.DEFAULT)
                 .handler(new ChannelInitializer<SocketChannel>() {
                     @Override
                     protected void initChannel(SocketChannel ch) {
@@ -253,140 +292,124 @@ public class NettyMetadataCommandGateway implements MetadataCommandGateway {
                         ch.pipeline().addLast(MetadataWireCodec.decoder());
                         ch.pipeline().addLast(new LengthFieldPrepender(4));
                         ch.pipeline().addLast(MetadataWireCodec.encoder());
-                        ch.pipeline().addLast(new SubmitResponseHandler(exchange));
+                        ch.pipeline().addLast(new MultiplexedResponseHandler(inFlight));
                     }
                 });
         }
 
-        private synchronized SubmitResponse submit(MetadataCommand command, long currentRequestId, int timeoutMs) {
+        private CompletableFuture<SubmitResponse> sendAsync(long reqId, MetadataWireMessage message, int timeoutMs) {
+            if (inFlight.size() >= MAX_IN_FLIGHT_PER_ENDPOINT) {
+                return CompletableFuture.completedFuture(null);
+            }
             Channel ch = ensureChannel();
             if (ch == null || !ch.isActive()) {
-                return null;
+                return CompletableFuture.completedFuture(null);
             }
-            exchange.prepare(currentRequestId);
-            ch.writeAndFlush(new MetadataWireMessage(
-                MetadataMessageType.SUBMIT_REQUEST,
-                currentRequestId,
-                command,
-                0L,
-                0L,
-                null,
-                true,
-                null,
-                null
-            )).syncUninterruptibly();
-            boolean completed;
-            try {
-                completed = exchange.await(timeoutMs);
-            } catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
-                closeChannel();
-                return null;
-            }
-            if (!completed) {
-                LOG.warning("[CLUSTER][REPLICANT][NETTY] submit timeout endpoint=" + endpoint);
-                closeChannel();
-                return null;
-            }
-            SubmitResponse response = exchange.response();
-            if (response == null) {
-                closeChannel();
-            }
-            return response;
+            CompletableFuture<SubmitResponse> future = new CompletableFuture<>();
+            inFlight.put(reqId, future);
+            future.orTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                .whenComplete((ignored, error) -> inFlight.remove(reqId, future));
+
+            ch.writeAndFlush(message).addListener((ChannelFutureListener) writeFuture -> {
+                if (!writeFuture.isSuccess()) {
+                    CompletableFuture<SubmitResponse> removed = inFlight.remove(reqId);
+                    if (removed != null) {
+                        removed.complete(null);
+                    }
+                }
+            });
+            return future;
         }
 
         private Channel ensureChannel() {
-            Channel current = channel;
+            Channel current = this.channel;
             if (current != null && current.isActive()) {
                 return current;
             }
-            try {
-                Channel connected = clientBootstrap.connect(endpoint.host(), endpoint.port()).syncUninterruptibly().channel();
-                this.channel = connected;
-                return connected;
-            } catch (Exception exception) {
-                LOG.warning("[CLUSTER][REPLICANT][NETTY] connect failed endpoint=" + endpoint
-                    + ", error=" + exception.getMessage());
-                this.channel = null;
-                return null;
+            synchronized (connectLock) {
+                current = this.channel;
+                if (current != null && current.isActive()) {
+                    return current;
+                }
+                if (closed.get()) {
+                    return null;
+                }
+                try {
+                    ChannelFuture connectFuture = clientBootstrap.connect(endpoint.host(), endpoint.port()).syncUninterruptibly();
+                    Channel connected = connectFuture.channel();
+                    connected.closeFuture().addListener(close -> {
+                        if (this.channel == connected) {
+                            this.channel = null;
+                        }
+                        failAllPending(inFlight);
+                    });
+                    this.channel = connected;
+                    return connected;
+                } catch (Exception exception) {
+                    LOG.warning("[CLUSTER][REPLICANT][NETTY] connect failed endpoint=" + endpoint
+                        + ", error=" + exception.getMessage());
+                    this.channel = null;
+                    return null;
+                }
             }
         }
 
-        private synchronized void closeChannel() {
+        private void close() {
+            failAllPending(inFlight);
             Channel ch = this.channel;
             this.channel = null;
             if (ch != null) {
-                ch.close().syncUninterruptibly();
+                ch.close();
             }
         }
     }
 
-    private static final class SubmitExchange {
-        private volatile SubmitResponse response;
-        private volatile long expectedRequestId = -1L;
-        private volatile CountDownLatch currentLatch = new CountDownLatch(1);
-
-        private synchronized void prepare(long requestId) {
-            this.expectedRequestId = requestId;
-            this.response = null;
-            this.currentLatch = new CountDownLatch(1);
-        }
-
-        private void onResponse(MetadataWireMessage message) {
-            if (message.type() != MetadataMessageType.SUBMIT_RESPONSE) {
-                return;
+    private static void failAllPending(ConcurrentMap<Long, CompletableFuture<SubmitResponse>> inFlight) {
+        for (Map.Entry<Long, CompletableFuture<SubmitResponse>> entry : inFlight.entrySet()) {
+            if (inFlight.remove(entry.getKey(), entry.getValue())) {
+                entry.getValue().complete(null);
             }
-            if (message.requestId() != expectedRequestId) {
-                return;
-            }
-            response = new SubmitResponse(
-                    message.success(),
-                    message.logIndex(),
-                    message.leaderEndpoint()
-            );
-            currentLatch.countDown();
-        }
-
-        private void onFailure() {
-            currentLatch.countDown();
-        }
-
-        private boolean await(int timeoutMs) throws InterruptedException {
-            return currentLatch.await(timeoutMs, TimeUnit.MILLISECONDS);
-        }
-
-        private SubmitResponse response() {
-            return response;
         }
     }
 
-    private static final class SubmitResponseHandler extends SimpleChannelInboundHandler<MetadataWireMessage> {
-        private final SubmitExchange exchange;
+    private static final class MultiplexedResponseHandler extends SimpleChannelInboundHandler<MetadataWireMessage> {
+        private final ConcurrentMap<Long, CompletableFuture<SubmitResponse>> inFlight;
 
-        private SubmitResponseHandler(SubmitExchange exchange) {
-            this.exchange = exchange;
+        private MultiplexedResponseHandler(ConcurrentMap<Long, CompletableFuture<SubmitResponse>> inFlight) {
+            this.inFlight = inFlight;
         }
 
         @Override
         protected void channelRead0(ChannelHandlerContext ctx, MetadataWireMessage message) {
-            exchange.onResponse(message);
+            if (message == null || message.type() != MetadataMessageType.SUBMIT_RESPONSE) {
+                return;
+            }
+            CompletableFuture<SubmitResponse> future = inFlight.remove(message.requestId());
+            if (future != null) {
+                future.complete(new SubmitResponse(
+                    message.success(),
+                    message.logIndex(),
+                    message.leaderEndpoint()
+                ));
+            }
         }
 
         @Override
         public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-            exchange.onFailure();
+            failAllPending(inFlight);
             ctx.close();
         }
 
         @Override
         public void channelInactive(ChannelHandlerContext ctx) throws Exception {
-            exchange.onFailure();
+            failAllPending(inFlight);
             super.channelInactive(ctx);
         }
     }
 
-    private record SubmitResponse(boolean success,
-                                  long logIndex,
-                                  String leaderEndpoint) {
+    private record LeaderHint(String endpoint, long updatedAtMs, int failures) {
+    }
+
+    private record SubmitResponse(boolean success, long logIndex, String leaderEndpoint) {
     }
 }

@@ -21,6 +21,8 @@ public final class MetadataMessageType {
     public static final byte ACK_RESPONSE = 6;
     // 重置请求
     public static final byte RESET = 7;
+    // 批量元数据提交请求
+    public static final byte SUBMIT_BATCH_REQUEST = 8;
 
     private MetadataMessageType() {
     }

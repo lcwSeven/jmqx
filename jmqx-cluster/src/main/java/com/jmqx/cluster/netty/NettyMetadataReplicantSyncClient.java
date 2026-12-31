@@ -10,8 +10,10 @@ import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInitializer;
+import io.netty.channel.EventLoopGroup;
+import io.netty.channel.MultiThreadIoEventLoopGroup;
 import io.netty.channel.SimpleChannelInboundHandler;
-import io.netty.channel.nio.NioEventLoopGroup;
+import io.netty.channel.nio.NioIoHandler;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
@@ -49,7 +51,7 @@ public class NettyMetadataReplicantSyncClient implements MetadataReplicator {
     private final Map<ClusterEndpoint, EndpointHealth> endpointHealth = new HashMap<>();
 
     private Thread worker;
-    private NioEventLoopGroup group;
+    private EventLoopGroup group;
     private volatile Channel channel;
 
     public NettyMetadataReplicantSyncClient(
@@ -93,7 +95,7 @@ public class NettyMetadataReplicantSyncClient implements MetadataReplicator {
         if (current != null) {
             current.close();
         }
-        NioEventLoopGroup currentGroup = group;
+        EventLoopGroup currentGroup = group;
         if (currentGroup != null) {
             currentGroup.shutdownGracefully();
         }
@@ -118,7 +120,7 @@ public class NettyMetadataReplicantSyncClient implements MetadataReplicator {
     }
 
     private boolean connectAndConsume(ClusterEndpoint endpoint) {
-        group = new NioEventLoopGroup(1);
+        group = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
         try {
             Bootstrap bootstrap = new Bootstrap();
             bootstrap.group(group)

@@ -36,6 +36,10 @@ public class ClusterMetadataCommandApplier {
     public static final String ADMIN_BUILT_IN_USER_NAMESPACE = "admin.auth.built-in-user";
     /** Namespace for admin-managed blacklist mutations. */
     public static final String ADMIN_BLACKLIST_NAMESPACE = "admin.security.blacklist";
+    /** Namespace for dynamic cluster membership lease heartbeats. */
+    public static final String MEMBERSHIP_NAMESPACE = "cluster.membership";
+    /** Namespace for cluster-wide SQL rule definitions. */
+    public static final String ADMIN_RULES_NAMESPACE = "admin.rules";
 
     private final String localNodeId;
     private final RouteSubscriptionCommandHandler routeHandler;
@@ -46,6 +50,14 @@ public class ClusterMetadataCommandApplier {
     private final AdminBridgeConfigCommandHandler adminBridgeConfigHandler;
     private final AdminBuiltInUserCommandHandler adminBuiltInUserCommandHandler;
     private final AdminBlacklistCommandHandler adminBlacklistCommandHandler;
+    private final ClusterMembershipCommandHandler clusterMembershipCommandHandler;
+    private volatile AdminRuleCommandHandler adminRuleCommandHandler = (ignoredNodeId, ignoredCommand) -> {
+    };
+
+    public void setAdminRuleCommandHandler(AdminRuleCommandHandler handler) {
+        this.adminRuleCommandHandler = handler == null ? (ignoredNodeId, ignoredCommand) -> {
+        } : handler;
+    }
 
     public ClusterMetadataCommandApplier(
             String localNodeId,
@@ -58,6 +70,33 @@ public class ClusterMetadataCommandApplier {
             AdminBuiltInUserCommandHandler adminBuiltInUserCommandHandler,
             AdminBlacklistCommandHandler adminBlacklistCommandHandler
     ) {
+        this(
+                localNodeId,
+                routeHandler,
+                clientOnlineHandler,
+                retainedCommandHandler,
+                adminSecurityConfigHandler,
+                adminClusterConfigHandler,
+                adminBridgeConfigHandler,
+                adminBuiltInUserCommandHandler,
+                adminBlacklistCommandHandler,
+                (ignoredNodeId, ignoredCommand) -> {
+                }
+        );
+    }
+
+    public ClusterMetadataCommandApplier(
+            String localNodeId,
+            RouteSubscriptionCommandHandler routeHandler,
+            ClientOnlineCommandHandler clientOnlineHandler,
+            RetainedCommandHandler retainedCommandHandler,
+            AdminSecurityConfigCommandHandler adminSecurityConfigHandler,
+            AdminClusterConfigCommandHandler adminClusterConfigHandler,
+            AdminBridgeConfigCommandHandler adminBridgeConfigHandler,
+            AdminBuiltInUserCommandHandler adminBuiltInUserCommandHandler,
+            AdminBlacklistCommandHandler adminBlacklistCommandHandler,
+            ClusterMembershipCommandHandler clusterMembershipCommandHandler
+    ) {
         this.localNodeId = localNodeId;
         this.routeHandler = Objects.requireNonNull(routeHandler, "routeHandler");
         this.clientOnlineHandler = Objects.requireNonNull(clientOnlineHandler, "clientOnlineHandler");
@@ -67,6 +106,7 @@ public class ClusterMetadataCommandApplier {
         this.adminBridgeConfigHandler = Objects.requireNonNull(adminBridgeConfigHandler, "adminBridgeConfigHandler");
         this.adminBuiltInUserCommandHandler = Objects.requireNonNull(adminBuiltInUserCommandHandler, "adminBuiltInUserCommandHandler");
         this.adminBlacklistCommandHandler = Objects.requireNonNull(adminBlacklistCommandHandler, "adminBlacklistCommandHandler");
+        this.clusterMembershipCommandHandler = Objects.requireNonNull(clusterMembershipCommandHandler, "clusterMembershipCommandHandler");
     }
 
     /**
@@ -109,6 +149,14 @@ public class ClusterMetadataCommandApplier {
         }
         if (ADMIN_BLACKLIST_NAMESPACE.equals(command.namespace())) {
             adminBlacklistCommandHandler.apply(localNodeId, command);
+            return;
+        }
+        if (MEMBERSHIP_NAMESPACE.equals(command.namespace())) {
+            clusterMembershipCommandHandler.apply(localNodeId, command);
+            return;
+        }
+        if (ADMIN_RULES_NAMESPACE.equals(command.namespace())) {
+            adminRuleCommandHandler.apply(localNodeId, command);
         }
     }
 
@@ -163,6 +211,18 @@ public class ClusterMetadataCommandApplier {
     /** Handles admin-managed blacklist mutations. */
     @FunctionalInterface
     public interface AdminBlacklistCommandHandler {
+        void apply(String localNodeId, MetadataCommand command);
+    }
+
+    /** Handles dynamic cluster membership lease mutations. */
+    @FunctionalInterface
+    public interface ClusterMembershipCommandHandler {
+        void apply(String localNodeId, MetadataCommand command);
+    }
+
+    /** Handles cluster-wide SQL rule engine mutations. */
+    @FunctionalInterface
+    public interface AdminRuleCommandHandler {
         void apply(String localNodeId, MetadataCommand command);
     }
 }

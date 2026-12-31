@@ -10,24 +10,28 @@ import com.jmqx.cluster.netty.protocol.MetadataMessageType;
 import com.jmqx.cluster.netty.protocol.MetadataWireCodec;
 import com.jmqx.cluster.netty.protocol.MetadataWireMessage;
 import io.netty.bootstrap.ServerBootstrap;
+import io.netty.buffer.PooledByteBufAllocator;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelOption;
+import io.netty.channel.EventLoopGroup;
+import io.netty.channel.MultiThreadIoEventLoopGroup;
 import io.netty.channel.SimpleChannelInboundHandler;
-import io.netty.channel.nio.NioEventLoopGroup;
+import io.netty.channel.nio.NioIoHandler;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
 import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
 import io.netty.handler.codec.LengthFieldPrepender;
 
-import java.util.ArrayList;
+import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -74,9 +78,11 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
         return thread;
     });
 
-    private NioEventLoopGroup bossGroup;
-    private NioEventLoopGroup workerGroup;
+    private final ExecutorService submitExecutor = Executors.newVirtualThreadPerTaskExecutor();
+    private EventLoopGroup bossGroup;
+    private EventLoopGroup workerGroup;
     private Channel serverChannel;
+    private volatile int boundPort;
 
     public NettyMetadataCoreServer(
         String bindHost,
@@ -89,7 +95,7 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
         int nodeDownCleanupDelayMs
     ) {
         this.bindHost = (bindHost == null || bindHost.isBlank()) ? "0.0.0.0" : bindHost;
-        this.bindPort = bindPort <= 0 ? 7800 : bindPort;
+        this.bindPort = bindPort < 0 ? 7800 : bindPort;
         this.gateway = gateway;
         this.snapshotSupplier = snapshotSupplier == null ? () -> new MetadataSnapshot(0L, List.of()) : snapshotSupplier;
         this.maxReplayEvents = Math.max(1000, maxReplayEvents);
@@ -98,17 +104,23 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
         this.nodeDownCleanupDelayMs = Math.max(1000L, nodeDownCleanupDelayMs);
     }
 
+    public int boundPort() {
+        return boundPort;
+    }
+
     @Override
     public void start() {
         if (!running.compareAndSet(false, true)) {
             return;
         }
-        bossGroup = new NioEventLoopGroup(1);
-        workerGroup = new NioEventLoopGroup();
+        bossGroup = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
+        workerGroup = new MultiThreadIoEventLoopGroup(NioIoHandler.newFactory());
         try {
             ServerBootstrap bootstrap = new ServerBootstrap();
             bootstrap.group(bossGroup, workerGroup)
                 .channel(NioServerSocketChannel.class)
+                .option(ChannelOption.ALLOCATOR, PooledByteBufAllocator.DEFAULT)
+                .childOption(ChannelOption.ALLOCATOR, PooledByteBufAllocator.DEFAULT)
                 .childOption(ChannelOption.TCP_NODELAY, true)
                 .childOption(ChannelOption.SO_KEEPALIVE, true)
                 .childHandler(new ChannelInitializer<SocketChannel>() {
@@ -122,7 +134,10 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
                     }
                 });
             serverChannel = bootstrap.bind(bindHost, bindPort).syncUninterruptibly().channel();
-            LOG.info(() -> "[CLUSTER][CORE][NETTY] metadata server started at " + bindHost + ":" + bindPort);
+            if (serverChannel.localAddress() instanceof InetSocketAddress inet) {
+                boundPort = inet.getPort();
+            }
+            LOG.info(() -> "[CLUSTER][CORE][NETTY] metadata server started at " + bindHost + ":" + boundPort);
         } catch (Exception exception) {
             running.set(false);
             stop();
@@ -140,6 +155,7 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
         pendingNodeCleanupTasks.values().forEach(task -> task.cancel(false));
         pendingNodeCleanupTasks.clear();
         cleanupExecutor.shutdownNow();
+        submitExecutor.shutdownNow();
         if (serverChannel != null) {
             serverChannel.close().syncUninterruptibly();
             serverChannel = null;
@@ -167,18 +183,39 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
     }
 
     private void onSubmit(ChannelHandlerContext ctx, MetadataWireMessage request) {
-        MetadataCommand command = request.command();
-        long logIndex = gateway.submit(command);
-        boolean success = logIndex >= 0;
+        submitExecutor.execute(() -> {
+            MetadataCommand command = request.command();
+            long logIndex = gateway.submit(command);
+            sendSubmitResponse(ctx, request.requestId(), logIndex, command);
+        });
+    }
+
+    private void onSubmitBatch(ChannelHandlerContext ctx, MetadataWireMessage request) {
+        submitExecutor.execute(() -> {
+            List<MetadataCommand> commands = request.commands();
+            long logIndex = gateway.submitBatch(commands);
+            MetadataCommand sample = (commands == null || commands.isEmpty()) ? null : commands.get(0);
+            sendSubmitResponse(ctx, request.requestId(), logIndex, sample);
+        });
+    }
+
+    private void sendSubmitResponse(ChannelHandlerContext ctx, long requestId, long logIndex, MetadataCommand sampleCommand) {
+        if (!ctx.channel().isActive()) {
+            return;
+        }
+        boolean success = logIndex >= 0L;
         String leaderEndpoint = null;
         String errorMessage = null;
-        if (!success && gateway instanceof SofaJraftMetadataCommandGateway raftGateway) {
-            leaderEndpoint = raftGateway.leaderEndpoint();
-            errorMessage = "not leader";
+        if (!success) {
+            leaderEndpoint = gateway.leaderEndpoint(sampleCommand);
+            if (leaderEndpoint == null && gateway instanceof SofaJraftMetadataCommandGateway raftGateway) {
+                leaderEndpoint = raftGateway.leaderEndpoint();
+            }
+            errorMessage = leaderEndpoint != null ? "not leader" : "submit failed";
         }
         ctx.writeAndFlush(new MetadataWireMessage(
             MetadataMessageType.SUBMIT_RESPONSE,
-            request.requestId(),
+            requestId,
             null,
             logIndex,
             0L,
@@ -435,6 +472,10 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
             }
             if (message.type() == MetadataMessageType.SUBMIT_REQUEST) {
                 onSubmit(ctx, message);
+                return;
+            }
+            if (message.type() == MetadataMessageType.SUBMIT_BATCH_REQUEST) {
+                onSubmitBatch(ctx, message);
                 return;
             }
             if (message.type() == MetadataMessageType.SUBSCRIBE_REQUEST) {

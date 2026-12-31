@@ -14,9 +14,8 @@ import com.alipay.sofa.jraft.option.NodeOptions;
 import com.alipay.sofa.jraft.storage.snapshot.SnapshotReader;
 import com.alipay.sofa.jraft.storage.snapshot.SnapshotWriter;
 import com.jmqx.cluster.MetadataCommand;
-import com.jmqx.cluster.MetadataCommandGateway;
 import com.jmqx.cluster.MetadataLogApplier;
-import com.jmqx.cluster.MetadataReplicator;
+import com.jmqx.cluster.consensus.ConsensusEngine;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -43,7 +42,7 @@ import java.util.logging.Logger;
  * @author liucaiwen
  * @date 2026/4/9
  */
-public class SofaJraftMetadataCommandGateway implements MetadataCommandGateway, MetadataReplicator {
+public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
     private static final Logger LOG = Logger.getLogger(SofaJraftMetadataCommandGateway.class.getName());
 
     /** Raft group 标识。 */
@@ -90,11 +89,22 @@ public class SofaJraftMetadataCommandGateway implements MetadataCommandGateway, 
         this.submitTimeoutMs = Math.max(300, submitTimeoutMs);
     }
 
+    @Override
     public void registerApplier(MetadataLogApplier applier) {
         if (applier == null) {
             return;
         }
         appliers.add(applier);
+    }
+
+    @Override
+    public List<String> groupIds() {
+        return List.of(groupId);
+    }
+
+    @Override
+    public boolean isStarted() {
+        return started.get();
     }
 
     @Override
@@ -177,6 +187,12 @@ public class SofaJraftMetadataCommandGateway implements MetadataCommandGateway, 
      * @author liucaiwen
      * @date 2026/4/9
      */
+    @Override
+    public String leaderEndpoint(MetadataCommand command) {
+        return leaderEndpoint();
+    }
+
+    @Override
     public String leaderEndpoint() {
         if (node == null) {
             return null;
