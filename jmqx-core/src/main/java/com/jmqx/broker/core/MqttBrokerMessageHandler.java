@@ -1457,25 +1457,24 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         }
     }
 
+    /**
+     * Session Expiry Interval is an unsigned 32-bit value and 0xFFFFFFFF means "never expires". The
+     * decoder yields it as a signed int (-1), so it has to be widened unsigned; clamping it to 0 used to
+     * destroy the session, its subscriptions and queued messages on the first disconnect.
+     */
     private long resolveSessionExpiryIntervalSeconds(MqttConnectMessage message) {
         if (message == null || message.variableHeader() == null) {
             return SESSION_EXPIRY_IMMEDIATE;
         }
         MqttProperties properties = message.variableHeader().properties();
-        if (properties == null || properties.listAll().isEmpty()) {
+        if (properties == null) {
             return SESSION_EXPIRY_IMMEDIATE;
         }
-        MqttProperties.MqttProperty<?> property = properties.getProperty(
-            MqttProperties.MqttPropertyType.SESSION_EXPIRY_INTERVAL.value()
+        return readLongProperty(
+            properties,
+            MqttProperties.MqttPropertyType.SESSION_EXPIRY_INTERVAL,
+            SESSION_EXPIRY_IMMEDIATE
         );
-        if (property == null) {
-            return SESSION_EXPIRY_IMMEDIATE;
-        }
-        Object value = property.value();
-        if (!(value instanceof Integer seconds)) {
-            return SESSION_EXPIRY_IMMEDIATE;
-        }
-        return Math.max(0L, seconds.longValue());
     }
 
     private boolean shouldClearSessionState(boolean cleanStart, long sessionExpirySeconds) {
@@ -1830,6 +1829,9 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
     }
 
     private AclDecision tryAuthorizePublishFast(ClientSession session, PublishContext publishContext) {
+        if (isClientPublishForbidden(publishContext.topic())) {
+            return AclDecision.DENY;
+        }
         if (session.superuser()) {
             return AclDecision.ALLOW;
         }
@@ -1842,6 +1844,9 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
     }
 
     private CompletableFuture<AclDecision> authorizePublishAsync(ClientSession session, PublishContext publishContext) {
+        if (isClientPublishForbidden(publishContext.topic())) {
+            return CompletableFuture.completedFuture(AclDecision.DENY);
+        }
         if (session.superuser()) {
             return CompletableFuture.completedFuture(AclDecision.ALLOW);
         }
@@ -1854,6 +1859,15 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         return authorizeAclAsync(request);
     }
 
+    /**
+     * Clients never publish to server-owned topics: {@code $SYS/} carries broker telemetry (a client
+     * could otherwise forge the dashboard feed) and {@code $share/} is only a subscription namespace.
+     * This holds even for superusers, which is why it is checked before the superuser short-circuit.
+     */
+    private static boolean isClientPublishForbidden(String topic) {
+        return topic != null && (topic.startsWith("$SYS/") || topic.startsWith("$share/"));
+    }
+
     private CompletableFuture<AclDecision> authorizeAclAsync(AclRequest request) {
         return publishAclExecutor.submitAsync(() -> aclAuthorizer.authorizeAsync(request));
     }
@@ -1864,17 +1878,117 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         AuthResult authResult,
         Throwable error
     ) {
-        if (ctx.channel().hasAttr(CONNECT_IN_PROGRESS)) {
-            ctx.channel().attr(CONNECT_IN_PROGRESS).set(false);
-        }
         if (!ctx.channel().isActive()) {
+            ctx.channel().attr(CONNECT_IN_PROGRESS).set(false);
             return;
         }
         long authDurationNanos = System.nanoTime() - connectContext.authStartedAtNanos();
         if (handleFailedConnectAuthentication(ctx, connectContext, authResult, error, authDurationNanos)) {
+            ctx.channel().attr(CONNECT_IN_PROGRESS).set(false);
             return;
         }
-        finalizeSuccessfulConnect(ctx, connectContext, authResult, authDurationNanos);
+        if (connectContext.willMessage() == null) {
+            ctx.channel().attr(CONNECT_IN_PROGRESS).set(false);
+            finalizeSuccessfulConnect(ctx, connectContext, authResult, authDurationNanos);
+            return;
+        }
+        if (isClientPublishForbidden(connectContext.willMessage().topic())) {
+            ctx.channel().attr(CONNECT_IN_PROGRESS).set(false);
+            refuseWillTopic(ctx, connectContext, "will topic is reserved for the broker", null);
+            return;
+        }
+        if (authResult.superuser()) {
+            ctx.channel().attr(CONNECT_IN_PROGRESS).set(false);
+            finalizeSuccessfulConnect(ctx, connectContext, authResult, authDurationNanos);
+            return;
+        }
+        authorizeWillPublish(ctx, connectContext, authResult, authDurationNanos);
+    }
+
+    /**
+     * A will is published when the client is already gone, so it never passes the regular publish ACL
+     * path. Its topic is therefore authorized at CONNECT time and the connection is refused when the
+     * client may not publish there; otherwise any client could inject into arbitrary topics, including
+     * system topics, just by registering a will. The channel stays in the "connect in progress" state
+     * until the check completes so that no other packet is processed before the CONNACK.
+     */
+    private void authorizeWillPublish(
+        ChannelHandlerContext ctx,
+        PendingConnectContext connectContext,
+        AuthResult authResult,
+        long authDurationNanos
+    ) {
+        AclRequest request = new AclRequest(
+            connectContext.clientId(),
+            connectContext.username(),
+            connectContext.willMessage().topic(),
+            AclAction.PUBLISH
+        );
+        AclDecision fastDecision;
+        try {
+            fastDecision = aclAuthorizer.tryAuthorizeFast(request);
+        } catch (Throwable throwable) {
+            completeConnectAfterWillAcl(ctx, connectContext, authResult, authDurationNanos, null, throwable);
+            return;
+        }
+        if (fastDecision != null) {
+            completeConnectAfterWillAcl(ctx, connectContext, authResult, authDurationNanos, fastDecision, null);
+            return;
+        }
+        authorizeAclAsync(request).whenComplete((decision, error) ->
+            executeOnEventLoop(
+                ctx,
+                () -> completeConnectAfterWillAcl(ctx, connectContext, authResult, authDurationNanos, decision, error)
+            )
+        );
+    }
+
+    private void completeConnectAfterWillAcl(
+        ChannelHandlerContext ctx,
+        PendingConnectContext connectContext,
+        AuthResult authResult,
+        long authDurationNanos,
+        AclDecision decision,
+        Throwable error
+    ) {
+        ctx.channel().attr(CONNECT_IN_PROGRESS).set(false);
+        if (!ctx.channel().isActive()) {
+            return;
+        }
+        if (error == null && decision == AclDecision.ALLOW) {
+            finalizeSuccessfulConnect(ctx, connectContext, authResult, authDurationNanos);
+            return;
+        }
+        refuseWillTopic(ctx, connectContext, "will topic not authorized", error);
+    }
+
+    /** Rejects a CONNECT whose will topic the client must not publish to (v3: not authorized, v5: 0x87). */
+    private void refuseWillTopic(
+        ChannelHandlerContext ctx,
+        PendingConnectContext connectContext,
+        String reason,
+        Throwable error
+    ) {
+        String willTopic = connectContext.willMessage().topic();
+        if (isTracingEnabled()) {
+            traceEvent("WARN", "mqtt_connect_failed", connectContext.clientId(), connectContext.clientIp(),
+                connectContext.username(), willTopic, 0, false, null,
+                "reason=" + reason.replace(' ', '_') + " error=" + (error == null ? "" : error.getMessage()));
+        }
+        if (error != null) {
+            LOG.log(Level.WARNING, "[CONNECT] will ACL check failed clientId=" + connectContext.clientId()
+                + ", willTopic=" + willTopic, error);
+        } else {
+            LOG.warning("[CONNECT] refused (" + reason + ") clientId=" + connectContext.clientId()
+                + ", username=" + connectContext.username() + ", willTopic=" + willTopic);
+        }
+        rejectConnection(
+            ctx,
+            connectContext.mqtt5()
+                ? MqttConnectReturnCode.CONNECTION_REFUSED_NOT_AUTHORIZED_5
+                : MqttConnectReturnCode.CONNECTION_REFUSED_NOT_AUTHORIZED,
+            connectContext.mqtt5()
+        );
     }
 
     private void completePublishAfterAcl(
