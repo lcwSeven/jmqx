@@ -56,12 +56,11 @@
   --svg-border-cyan: light-dark(rgba(2, 132, 199, 0.32), rgba(56, 189, 248, 0.4));
   --svg-border-violet: light-dark(rgba(109, 40, 217, 0.3), rgba(167, 139, 250, 0.4));
 
-  --shadow-sm: light-dark(0 1px 3px rgba(10, 18, 32, 0.06), 0 1px 3px rgba(0, 0, 0, 0.35));
-  --shadow-md: light-dark(0 16px 40px -16px rgba(10, 18, 32, 0.14), 0 18px 46px -14px rgba(0, 0, 0, 0.6));
-  --shadow-glow: light-dark(
-    0 18px 48px -20px rgba(10, 18, 32, 0.14),
-    0 0 0 1px rgba(0, 214, 143, 0.2), 0 24px 70px -24px rgba(0, 214, 143, 0.28)
-  );
+  --shadow-sm: 0 1px 3px light-dark(rgba(10, 18, 32, 0.06), rgba(0, 0, 0, 0.35));
+  --shadow-md: 0 16px 40px -16px light-dark(rgba(10, 18, 32, 0.14), rgba(0, 0, 0, 0.6));
+  --shadow-glow:
+    0 0 0 1px light-dark(rgba(0, 154, 99, 0.12), rgba(0, 214, 143, 0.2)),
+    0 20px 56px -22px light-dark(rgba(10, 18, 32, 0.14), rgba(0, 214, 143, 0.28));
 
   --radius: 16px;
   --radius-sm: 10px;
@@ -512,10 +511,7 @@ a:hover {
 .btn-emerald {
   background: var(--brand);
   color: var(--brand-ink);
-  box-shadow: light-dark(
-    0 8px 22px -8px rgba(0, 154, 99, 0.42),
-    0 8px 26px -8px rgba(0, 214, 143, 0.55)
-  );
+  box-shadow: 0 8px 24px -8px light-dark(rgba(0, 154, 99, 0.42), rgba(0, 214, 143, 0.55));
 }
 
 .btn-emerald:hover {
