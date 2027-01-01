@@ -28,8 +28,10 @@ import io.netty.handler.flush.FlushConsolidationHandler;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -78,6 +80,8 @@ public class NettyClusterMessageTransport implements MetadataReplicator {
 
     private final ConcurrentMap<PeerStripeKey, Channel> outboundChannels = new ConcurrentHashMap<>();
     private final ConcurrentMap<PeerStripeKey, ChannelFuture> outboundConnectFutures = new ConcurrentHashMap<>();
+    private final ConcurrentMap<PeerStripeKey, Deque<PendingSend>> pendingStripeSends = new ConcurrentHashMap<>();
+    private final ConcurrentMap<PeerStripeKey, Object> stripeLocks = new ConcurrentHashMap<>();
 
     public NettyClusterMessageTransport(
         String localNodeId,
@@ -248,6 +252,7 @@ public class NettyClusterMessageTransport implements MetadataReplicator {
             serverBossGroup = null;
         }
         outboundConnectFutures.clear();
+        pendingStripeSends.clear();
         outboundChannels.forEach((key, channel) -> {
             if (channel != null) {
                 channel.close();
@@ -274,42 +279,70 @@ public class NettyClusterMessageTransport implements MetadataReplicator {
             return false;
         });
         outboundConnectFutures.entrySet().removeIf(entry -> entry.getKey().endpoint().equals(endpoint));
+        pendingStripeSends.entrySet().removeIf(entry -> entry.getKey().endpoint().equals(endpoint));
     }
 
     private void sendOnce(PeerStripeKey key, ClusterPublishFrame frame, int attempt) {
         if (!running.get()) {
             return;
         }
-        Channel cached = outboundChannels.get(key);
-        if (cached != null && cached.isActive()) {
-            writeToChannel(key, cached, frame, attempt);
-            return;
-        }
-        ChannelFuture connectFuture = outboundConnectFutures.compute(key, (ignored, previousFuture) -> {
-            if (previousFuture != null && !previousFuture.isDone()) {
-                return previousFuture;
-            }
-            Bootstrap bootstrap = clientBootstrap;
-            if (bootstrap == null || clientGroup == null || !running.get()) {
-                return null;
-            }
-            return bootstrap.connect(key.endpoint().host(), key.endpoint().port());
-        });
-        if (connectFuture == null) {
-            return;
-        }
-        connectFuture.addListener((ChannelFutureListener) future -> {
-            if (!future.isSuccess()) {
-                outboundConnectFutures.remove(key, connectFuture);
-                scheduleRetry(key, frame, attempt, "connect");
+        Object lock = stripeLocks.computeIfAbsent(key, ignored -> new Object());
+        ChannelFuture connectFutureToAttach = null;
+        synchronized (lock) {
+            Channel cached = outboundChannels.get(key);
+            Deque<PendingSend> pending = pendingStripeSends.get(key);
+            if (cached != null && cached.isActive() && (pending == null || pending.isEmpty())) {
+                writeToChannel(key, cached, frame, attempt);
                 return;
             }
-            Channel channel = future.channel();
-            outboundChannels.put(key, channel);
-            outboundConnectFutures.remove(key, connectFuture);
-            channel.closeFuture().addListener(closeFuture -> outboundChannels.remove(key, channel));
-            writeToChannel(key, channel, frame, attempt);
+            if (pending == null) {
+                pending = new ArrayDeque<>();
+                pendingStripeSends.put(key, pending);
+            }
+            pending.addLast(new PendingSend(frame, attempt));
+            ChannelFuture existing = outboundConnectFutures.get(key);
+            if (existing == null || existing.isDone()) {
+                Bootstrap bootstrap = clientBootstrap;
+                if (bootstrap == null || clientGroup == null || !running.get()) {
+                    pendingStripeSends.remove(key);
+                    return;
+                }
+                connectFutureToAttach = bootstrap.connect(key.endpoint().host(), key.endpoint().port());
+                outboundConnectFutures.put(key, connectFutureToAttach);
+            }
+        }
+        if (connectFutureToAttach == null) {
+            return;
+        }
+        final ChannelFuture connectFuture = connectFutureToAttach;
+        connectFuture.addListener((ChannelFutureListener) future -> {
+            List<PendingSend> toSend;
+            Channel channel = null;
+            boolean succeeded = future.isSuccess();
+            synchronized (lock) {
+                outboundConnectFutures.remove(key, connectFuture);
+                Deque<PendingSend> pending = pendingStripeSends.remove(key);
+                toSend = pending == null ? List.of() : new ArrayList<>(pending);
+                if (succeeded) {
+                    channel = future.channel();
+                    outboundChannels.put(key, channel);
+                    Channel connectedChannel = channel;
+                    connectedChannel.closeFuture().addListener(closeFuture -> outboundChannels.remove(key, connectedChannel));
+                    // Flush drained queue while holding lock so concurrent senders cannot overtake
+                    for (PendingSend item : toSend) {
+                        writeToChannel(key, connectedChannel, item.frame(), item.attempt());
+                    }
+                }
+            }
+            if (!succeeded) {
+                for (PendingSend item : toSend) {
+                    scheduleRetry(key, item.frame(), item.attempt(), "connect");
+                }
+            }
         });
+    }
+
+    private record PendingSend(ClusterPublishFrame frame, int attempt) {
     }
 
     private void writeToChannel(PeerStripeKey key, Channel channel, ClusterPublishFrame frame, int attempt) {
