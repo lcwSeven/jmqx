@@ -4,7 +4,7 @@
 
 JMQX 的核心目标是：
 
-- Java版的 EMQX，对 Java 程序员友好，支持二次开发
+- 纯 Java 打造的高性能分布式 MQTT Broker，对 Java 工程师友好，易于维护与二次开发
 - 支持插件化鉴权与桥接能力
 - 通过 Core/Replicant 架构支持连接规模扩展
 - 通过 Raft 保证元数据强一致

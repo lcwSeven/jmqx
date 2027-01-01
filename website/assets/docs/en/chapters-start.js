@@ -1,5 +1,80 @@
 export const START_CHAPTERS = [
   {
+    id: "download",
+    group: "Getting Started",
+    title: "Download JMQX",
+    breadcrumb: "Getting Started / Download",
+    lead: "Get JMQX via pre-built GitHub Release archives, Docker images, source builds (JDK 25 + Maven), or Kubernetes deployment manifests.",
+    html: `
+<h2 id="dl-matrix">Version &amp; Platform Support</h2>
+<div class="doc-table-wrap">
+  <table class="doc-table">
+    <thead><tr><th>Item</th><th>Supported</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Current Version</td><td><code>1.0.0</code></td><td>First stable release (Java 25 LTS / Netty 4.2.22)</td></tr>
+      <tr><td>Operating Systems</td><td>Linux (<code>x86_64</code> / <code>arm64</code>), macOS (<code>arm64</code> / <code>x86_64</code>)</td><td>Native networking enabled automatically (<code>io_uring</code> / Epoll on Linux, KQueue on macOS)</td></tr>
+      <tr><td>Runtime Requirement</td><td>OpenJDK / Temurin <strong>25 LTS</strong> or Docker 24+</td><td>Install Java 25 to run the JAR directly; no local JDK needed with Docker</td></tr>
+      <tr><td>Kubernetes</td><td>1.24+ (StatefulSet &amp; HPA)</td><td>Ready-to-use manifests included under <code>deploy/k8s/</code></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="dl-releases">Pre-built Packages (GitHub Releases)</h2>
+<p>Download the release archive (<code>jmqx-v1.0.0.tar.gz</code>) and checksum file (<code>SHA256SUMS.txt</code>) directly from <a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">GitHub Releases ↗</a>.</p>
+<div class="callout note">
+  <strong class="callout-title">Note</strong>
+  <p>An automated release workflow runs whenever a <code>v*</code> tag (such as <code>v1.0.0</code>) is pushed, running tests and uploading the tarball plus checksums. If a pre-built release archive has not been published yet, use the Docker or source build steps below.</p>
+</div>
+<div class="code-block">
+  <div class="code-head"><span>Download, verify &amp; run (Linux / macOS)</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
+  <pre><code># 1. Download archive and checksum (replace TAG with the latest release)
+TAG=v1.0.0
+curl -LO "https://github.com/lcwSeven/jmqx/releases/download/\${TAG}/jmqx-\${TAG}.tar.gz"
+curl -LO "https://github.com/lcwSeven/jmqx/releases/download/\${TAG}/SHA256SUMS.txt"
+
+# 2. Verify integrity and extract
+sha256sum -c SHA256SUMS.txt   # On macOS: shasum -a 256 -c SHA256SUMS.txt
+tar -xzf "jmqx-\${TAG}.tar.gz" &amp;&amp; cd "jmqx-\${TAG}"
+
+# 3. Start JMQX (includes web console at :18081/admin/)
+java -Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders \\
+  --add-opens=java.base/java.util=ALL-UNNAMED \\
+  --add-opens=java.base/java.lang=ALL-UNNAMED \\
+  -jar jmqx-app.jar</code></pre>
+</div>
+<p>Each archive includes <code>jmqx-app.jar</code> (executable server), <code>config/</code> (default YAML configuration templates), <code>deploy/</code> (Kubernetes and monitoring manifests), <code>README.md</code>, and <code>LICENSE</code>.</p>
+
+<h2 id="dl-docker">Docker &amp; Docker Compose</h2>
+<p>Skip local JDK/Maven setup by building and running directly from the repository <code>Dockerfile</code>:</p>
+<div class="code-block">
+  <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
+  <pre><code>git clone https://github.com/lcwSeven/jmqx.git &amp;&amp; cd jmqx
+docker build -t jmqx:1.0.0 .
+docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
+  -v $(pwd)/data:/opt/jmqx/data jmqx:1.0.0</code></pre>
+</div>
+
+<h2 id="dl-source">Build from Source (JDK 25 + Maven)</h2>
+<p>To customize JMQX or try the latest <code>master</code> branch, package the standalone JAR locally:</p>
+<div class="code-block">
+  <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
+  <pre><code>git clone https://github.com/lcwSeven/jmqx.git &amp;&amp; cd jmqx
+mvn -B -pl jmqx-app -am -DskipTests package
+ls -lh jmqx-app/target/jmqx-app.jar</code></pre>
+</div>
+
+<h2 id="dl-k8s">Kubernetes &amp; Monitoring Pack</h2>
+<p>Deploy directly to Kubernetes using <a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener">deploy/k8s/ ↗</a> and <a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/monitoring" target="_blank" rel="noreferrer noopener">deploy/monitoring/ ↗</a>:</p>
+<div class="code-block">
+  <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
+  <pre><code>kubectl apply -f deploy/k8s/jmqx-core-statefulset.yaml
+kubectl apply -f deploy/k8s/jmqx-replicant-deployment.yaml
+kubectl apply -f deploy/monitoring/prometheus-servicemonitor.yaml</code></pre>
+</div>
+<p>Once downloaded, continue to <a href="#quickstart">Installation &amp; Quick Start →</a> to verify health probes and connect your first MQTT client.</p>
+`
+  },
+  {
     id: "quickstart",
     group: "Getting Started",
     title: "Installation & Quick Start",

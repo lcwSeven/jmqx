@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> A high-performance distributed MQTT 3.1.1 & 5.0 broker built on **Java 25 LTS + Netty 4.2 native transport (`io_uring` / Epoll / KQueue)** — engineered to match and replace EMQX 5.x.
+> A high-performance distributed MQTT 3.1.1 & 5.0 broker built on **Java 25 LTS + Netty 4.2 native transport (`io_uring` / Epoll / KQueue)** — engineered for massive IoT connectivity, low latency, and effortless Java team adoption.
 
 [![Website](https://img.shields.io/badge/Docs-lcwseven.github.io%2Fjmqx-00b173)](https://lcwseven.github.io/jmqx/)
 [![Java](https://img.shields.io/badge/Java-25%20LTS-0284c7)](https://openjdk.org/)
@@ -14,12 +14,13 @@
 All guides, deployment playbooks, tuning best practices, and configuration references are maintained on the official documentation portal (light/dark themes, instant full-text search, one-click code copy, and English/Chinese switching):
 
 - **Official Website**: https://lcwseven.github.io/jmqx/
+- **Download**: https://lcwseven.github.io/jmqx/docs.html#download ([GitHub Releases](https://github.com/lcwSeven/jmqx/releases))
 - **Quick Start**: https://lcwseven.github.io/jmqx/docs.html#quickstart
 - **Features Guide**: https://lcwseven.github.io/jmqx/docs.html#features
 - **Deployment & Ops**: https://lcwseven.github.io/jmqx/docs.html#deployment
 - **Best Practices**: https://lcwseven.github.io/jmqx/docs.html#best-practices
 - **Configuration Reference**: https://lcwseven.github.io/jmqx/docs.html#config
-- **Architecture Design (Contributors)**: [docs/10-v2-architecture-design.md](docs/10-v2-architecture-design.md)
+- **Architecture Design (Contributors)**: [docs/10-architecture-design.md](docs/10-architecture-design.md)
 
 ## Key Capabilities
 

@@ -107,7 +107,7 @@ const ZH_CN_STABLE_MESSAGES = Object.freeze({
     "description.auth": "统一管理客户端接入认证与数据源配置。",
     "description.builtInUsers": "添加、导入和删除内置数据库认证用户。",
     "description.bridge": "统一配置 Kafka、RocketMQ、MySQL 桥接目标与主题过滤策略。",
-    "description.rules": "管理 EMQX 风格 SQL 规则与隔离微批 Sink（集群 Multi-Raft 自动同步与持久化）。",
+    "description.rules": "管理 SQL 规则与异步批量 Sink（集群自动同步与本地持久化）。",
     "description.ops": "查看节点 v2 运行状态、动态集群成员租约并执行平滑优雅排水。",
     "hint.builtInUser.clientId": "客户端会使用 clientId + password 与内置数据库中的 userId + password 比较。",
     "hint.builtInUser.username": "客户端会使用 username + password 与内置数据库中的 userId + password 比较。",

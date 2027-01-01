@@ -18,7 +18,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * EMQX-style SQL rule engine runtime.
+ * SQL rule engine runtime.
  * The publish hot path uses an immutable index snapshot (Tier 1 exact-topic hash table + Tier 2 wildcard filter list)
  * for lock-free, reflection-free matching, and dispatches matches to isolated micro-batch sinks in O(1) non-blocking time.
  */

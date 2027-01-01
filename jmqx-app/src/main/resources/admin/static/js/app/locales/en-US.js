@@ -97,7 +97,7 @@ export const EN_US_MESSAGES = Object.freeze({
     "description.auth": "Manage client authentication and upstream auth data sources.",
     "description.builtInUsers": "Add, import, and delete built-in database auth users.",
     "description.bridge": "Configure Kafka, RocketMQ, and MySQL bridge targets and topic filters.",
-    "description.rules": "Manage EMQX-style SQL rules and isolated batched sinks (replicated via Multi-Raft and persisted in RocksDB).",
+    "description.rules": "Manage SQL rules and isolated batched sinks (replicated across the cluster and persisted locally).",
     "description.ops": "Inspect node v2 runtime status, dynamic cluster members, and graceful drain controls.",
     "hint.builtInUser.clientId": "Clients authenticate with clientId + password against userId + password stored in the built-in database.",
     "hint.builtInUser.username": "Clients authenticate with username + password against userId + password stored in the built-in database.",

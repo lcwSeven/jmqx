@@ -1,4 +1,4 @@
-/* JMQX Official Website — EMQX-Inspired Enterprise Visual System (zero build step) */
+/* JMQX Official Website — Modern Enterprise Visual System (zero build step) */
 
 :root {
   color-scheme: light dark;
@@ -21,7 +21,7 @@
   --border: light-dark(#e2e8f0, #1b273d);
   --border-strong: light-dark(#cbd5e1, #2a3b58);
 
-  /* EMQX-inspired Emerald + Cyan + Violet brand palette */
+  /* Emerald + Cyan + Violet brand palette */
   --brand: light-dark(#009a63, #00d68f);
   --brand-hover: light-dark(#007f52, #36e5a8);
   --brand-ink: light-dark(#ffffff, #042117);
@@ -393,7 +393,7 @@ a:hover {
   align-items: center;
 }
 
-/* EMQX-inspired Deep Obsidian Hero */
+/* Deep Obsidian Hero */
 .hero {
   position: relative;
   overflow: hidden;
@@ -1175,7 +1175,7 @@ a:hover {
   }
 
   .comparison-table td:nth-child(3)::before {
-    content: var(--label-3, "EMQX 5.x") ": ";
+    content: var(--label-3, "Erlang Brokers") ": ";
     font-weight: 700;
     color: var(--muted);
   }
@@ -1187,7 +1187,7 @@ a:hover {
   }
 }
 
-/* Closing EMQX-style CTA Banner */
+/* Closing CTA Banner */
 .cta-banner {
   position: relative;
   overflow: hidden;

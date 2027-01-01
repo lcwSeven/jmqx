@@ -51,6 +51,7 @@
             <li><a href="#why" data-i18n="nav.why">Why JMQX</a></li>
             <li><a href="#use-cases" data-i18n="nav.cases">Use Cases</a></li>
             <li><a href="#start" data-i18n="nav.start">Quick Start</a></li>
+            <li><a href="docs.html#download" data-i18n="nav.download">Download</a></li>
             <li><a href="docs.html" data-i18n="nav.docs">Docs</a></li>
           </ul>
         </nav>
@@ -249,7 +250,7 @@
             <div class="feature-icon cyan" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
             </div>
-            <h3 data-i18n="w2.t">EMQX-Class Performance</h3>
+            <h3 data-i18n="w2.t">Built for Massive Throughput</h3>
             <p data-i18n="w2.d">Re-architected on the latest Java platform for high throughput, low latency, and efficient memory usage.</p>
           </article>
 
@@ -349,7 +350,7 @@
               <tr>
                 <th scope="col" data-i18n="cmp.col.dim">What Matters Most</th>
                 <th scope="col" class="highlight-col">JMQX</th>
-                <th scope="col">EMQX</th>
+                <th scope="col" data-i18n="cmp.col.erlang">Erlang Distributed Brokers</th>
                 <th scope="col" data-i18n="cmp.col.legacy">Traditional Java OSS</th>
               </tr>
             </thead>
@@ -357,25 +358,25 @@
               <tr>
                 <th scope="row" data-i18n="cmp.r1.k">Java Team Adoption</th>
                 <td class="highlight-col" data-i18n="cmp.r1.a">Effortless to understand, operate, and extend in Java</td>
-                <td data-i18n="cmp.r1.b">Erlang-based; steeper learning curve to customize</td>
+                <td data-i18n="cmp.r1.b">Erlang-based; steeper learning curve for Java teams to customize</td>
                 <td data-i18n="cmp.r1.c">Easy to start, limited under heavy scale</td>
               </tr>
               <tr>
                 <th scope="row" data-i18n="cmp.r2.k">Scale &amp; Latency</th>
-                <td class="highlight-col" data-i18n="cmp.r2.a">Benchmarked against EMQX for high concurrency</td>
-                <td data-i18n="cmp.r2.b">Industry benchmark with massive deployments</td>
+                <td class="highlight-col" data-i18n="cmp.r2.a">Cloud-native Java architecture built for massive concurrency and low latency</td>
+                <td data-i18n="cmp.r2.b">Battle-tested at large scale with strong concurrency</td>
                 <td data-i18n="cmp.r2.c">Best for small-to-medium fleets</td>
               </tr>
               <tr>
                 <th scope="row" data-i18n="cmp.r3.k">Data Integration</th>
                 <td class="highlight-col" data-i18n="cmp.r3.a">Built-in SQL rules for Kafka, DB, and Webhooks</td>
-                <td data-i18n="cmp.r3.b">Rich ecosystem; some connectors require Enterprise</td>
+                <td data-i18n="cmp.r3.b">Rich feature set; some advanced connectors require commercial licenses</td>
                 <td data-i18n="cmp.r3.c">Basic forwarding; custom consumers needed</td>
               </tr>
               <tr>
                 <th scope="row" data-i18n="cmp.r4.k">Clustering &amp; Ops</th>
                 <td class="highlight-col" data-i18n="cmp.r4.a">Built-in clustering, console, and smooth upgrades</td>
-                <td data-i18n="cmp.r4.b">Mature and full-featured</td>
+                <td data-i18n="cmp.r4.b">Mature clustering and operational tooling</td>
                 <td data-i18n="cmp.r4.c">Often single-node; DIY clustering &amp; monitoring</td>
               </tr>
             </tbody>
@@ -419,7 +420,8 @@ docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 -v $(pwd)/data:/opt/jmq
         </div>
 
         <div class="start-links">
-          <a class="btn btn-emerald" href="docs.html#quickstart" data-i18n="link.qs">Full Quick Start Guide</a>
+          <a class="btn btn-emerald" href="docs.html#download" data-i18n="link.dl">Download &amp; Install</a>
+          <a class="btn btn-secondary" href="docs.html#quickstart" data-i18n="link.qs">Full Quick Start Guide</a>
           <a class="btn btn-secondary" href="docs.html#connect-clients" data-i18n="link.sdk">Java / Python / JS Examples</a>
           <a class="btn btn-secondary" href="docs.html#deployment" data-i18n="link.dep">Deployment &amp; Ops</a>
           <a class="btn btn-secondary" href="docs.html#best-practices" data-i18n="link.bp">Best Practices</a>
@@ -467,6 +469,7 @@ docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 -v $(pwd)/data:/opt/jmq
         <div class="footer-col">
           <h3 data-i18n="footer.c2">Documentation</h3>
           <ul>
+            <li><a href="docs.html#download" data-i18n="doc.download">Download JMQX</a></li>
             <li><a href="docs.html#quickstart" data-i18n="doc.quickstart">Quick Start</a></li>
             <li><a href="docs.html#connect-clients" data-i18n="doc.sdk">Client SDK Examples</a></li>
             <li><a href="docs.html#features" data-i18n="doc.features">Features Guide</a></li>
@@ -479,7 +482,7 @@ docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 -v $(pwd)/data:/opt/jmq
           <h3 data-i18n="footer.c3">Community</h3>
           <ul>
             <li><a href="https://github.com/lcwSeven/jmqx" target="_blank" rel="noreferrer noopener">GitHub</a></li>
-            <li><a href="https://github.com/lcwSeven/jmqx/blob/master/docs/10-v2-architecture-design.md" target="_blank" rel="noreferrer noopener" data-i18n="doc.arch">Architecture Blueprint</a></li>
+            <li><a href="https://github.com/lcwSeven/jmqx/blob/master/docs/10-architecture-design.md" target="_blank" rel="noreferrer noopener" data-i18n="doc.arch">Architecture Blueprint</a></li>
             <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener" data-i18n="doc.k8s">Kubernetes Pack</a></li>
             <li><a href="https://github.com/lcwSeven/jmqx/blob/master/LICENSE" target="_blank" rel="noreferrer noopener">License</a></li>
           </ul>

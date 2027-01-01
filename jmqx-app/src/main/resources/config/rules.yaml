@@ -1,4 +1,4 @@
-# EMQX-style SQL Rule Engine settings.
+# SQL Rule Engine settings.
 # External override file can be specified via -Djmqx.rules.file=/path/to/rules.yaml
 # Rules persisted via /api/v2/rules (RocksDB cf_admin) take precedence over declarative defaults with the same id.
 jmqx:

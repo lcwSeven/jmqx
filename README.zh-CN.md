@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-> 基于 **Java 25 LTS + Netty 4.2 原生传输（`io_uring` / Epoll / KQueue）** 的高性能分布式 MQTT 3.1.1 & 5.0 Broker，对标并可替代 EMQX 5.x。
+> 基于 **Java 25 LTS + Netty 4.2 原生传输（`io_uring` / Epoll / KQueue）** 的高性能分布式 MQTT 3.1.1 & 5.0 Broker，面向海量物联网设备接入、低延迟实时消息分发与云原生弹性扩展。
 
 [![Website](https://img.shields.io/badge/Docs-lcwseven.github.io%2Fjmqx-00b173)](https://lcwseven.github.io/jmqx/?lang=zh-CN)
 [![Java](https://img.shields.io/badge/Java-25%20LTS-0284c7)](https://openjdk.org/)
@@ -14,12 +14,13 @@
 全部使用指南、部署手册、调优最佳实践与参数表已集中维护在官方文档站（支持深浅主题、全文搜索、代码一键复制与中英文切换）：
 
 - **官方网站**：https://lcwseven.github.io/jmqx/?lang=zh-CN
+- **下载与获取**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#download（[GitHub Releases](https://github.com/lcwSeven/jmqx/releases)）
 - **快速开始**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#quickstart
 - **功能特性**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#features
 - **部署与运维**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#deployment
 - **最佳实践**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#best-practices
 - **配置参考**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#config
-- **架构设计文档（开发者向）**：[docs/10-v2-architecture-design.md](docs/10-v2-architecture-design.md)
+- **架构设计文档（开发者向）**：[docs/10-architecture-design.md](docs/10-architecture-design.md)
 
 ## 核心特性
 

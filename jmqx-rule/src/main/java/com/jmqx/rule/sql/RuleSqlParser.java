@@ -6,7 +6,7 @@ import java.util.Locale;
 
 /**
  * Lightweight hand-written recursive-descent SQL compiler (zero heavy third-party parser dependencies).
- * Supports EMQX-style syntax: {@code SELECT <items> FROM "<topicFilter>" [, ...] [WHERE <expr>]}.
+ * Supports SQL rule syntax: {@code SELECT <items> FROM "<topicFilter>" [, ...] [WHERE <expr>]}.
  */
 public final class RuleSqlParser {
     private RuleSqlParser() {

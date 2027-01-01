@@ -1,5 +1,80 @@
 export const START_CHAPTERS = [
   {
+    id: "download",
+    group: "入门与快速开始",
+    title: "下载与获取",
+    breadcrumb: "入门与快速开始 / Download",
+    lead: "提供 JMQX 预编译发行包（GitHub Releases）、Docker 镜像构建、源码打包以及 Kubernetes 部署清单等多种获取方式，按你的运行环境选择即可。",
+    html: `
+<h2 id="dl-matrix">版本与平台支持</h2>
+<div class="doc-table-wrap">
+  <table class="doc-table">
+    <thead><tr><th>项目</th><th>支持范围</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>当前版本</td><td><code>1.0.0</code></td><td>首个正式版本（Java 25 LTS / Netty 4.2.22）</td></tr>
+      <tr><td>操作系统</td><td>Linux (<code>x86_64</code> / <code>arm64</code>)、macOS (<code>arm64</code> / <code>x86_64</code>)</td><td>Linux 自动启用原生网络加速（<code>io_uring</code> / Epoll），macOS 启用 KQueue</td></tr>
+      <tr><td>运行时要求</td><td>OpenJDK / Temurin <strong>25 LTS</strong> 或 Docker 24+</td><td>直接运行 JAR 时需预装 Java 25；使用 Docker 则无需本地 JDK</td></tr>
+      <tr><td>Kubernetes</td><td>1.24+（含 HPA / StatefulSet）</td><td>仓库 <code>deploy/k8s/</code> 提供开箱即用清单</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="dl-releases">预编译发行包（GitHub Releases）</h2>
+<p>推荐直接从官方 <a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">GitHub Releases 页面 ↗</a> 下载对应版本的压缩包（<code>jmqx-v1.0.0.tar.gz</code>）与校验文件（<code>SHA256SUMS.txt</code>）。</p>
+<div class="callout note">
+  <strong class="callout-title">提示</strong>
+  <p>仓库已内置自动发版流水线：每当推送 <code>v*</code> 标签（如 <code>v1.0.0</code>）时，GitHub Actions 会自动运行测试、打包并发布对应发行包。如 Releases 页面尚未生成包，可直接按下方“从源码构建”或“Docker”方式获取。</p>
+</div>
+<div class="code-block">
+  <div class="code-head"><span>下载校验并启动（Linux / macOS）</span><button type="button" class="copy-btn" data-copy>复制</button></div>
+  <pre><code># 1. 下载发行包与校验文件（替换版本号为最新 Release）
+TAG=v1.0.0
+curl -LO "https://github.com/lcwSeven/jmqx/releases/download/\${TAG}/jmqx-\${TAG}.tar.gz"
+curl -LO "https://github.com/lcwSeven/jmqx/releases/download/\${TAG}/SHA256SUMS.txt"
+
+# 2. 校验完整性并解压
+sha256sum -c SHA256SUMS.txt   # macOS 可用: shasum -a 256 -c SHA256SUMS.txt
+tar -xzf "jmqx-\${TAG}.tar.gz" &amp;&amp; cd "jmqx-\${TAG}"
+
+# 3. 启动 JMQX（含网页控制台 :18081/admin/）
+java -Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders \\
+  --add-opens=java.base/java.util=ALL-UNNAMED \\
+  --add-opens=java.base/java.lang=ALL-UNNAMED \\
+  -jar jmqx-app.jar</code></pre>
+</div>
+<p>压缩包内包含：<code>jmqx-app.jar</code>（可执行主程序）、<code>config/</code>（全套默认 YAML 配置模板）、<code>deploy/</code>（Kubernetes 与监控大盘清单）、<code>README.md</code> 与 <code>LICENSE</code>。</p>
+
+<h2 id="dl-docker">Docker 与 Docker Compose</h2>
+<p>无需安装 JDK 或 Maven，直接使用仓库 <code>Dockerfile</code> 构建并启动镜像：</p>
+<div class="code-block">
+  <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
+  <pre><code>git clone https://github.com/lcwSeven/jmqx.git &amp;&amp; cd jmqx
+docker build -t jmqx:1.0.0 .
+docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
+  -v $(pwd)/data:/opt/jmqx/data jmqx:1.0.0</code></pre>
+</div>
+
+<h2 id="dl-source">从源码构建（JDK 25 + Maven）</h2>
+<p>需要定制功能或体验最新 <code>master</code> 分支时，可直接本地编译打包：</p>
+<div class="code-block">
+  <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
+  <pre><code>git clone https://github.com/lcwSeven/jmqx.git &amp;&amp; cd jmqx
+mvn -B -pl jmqx-app -am -DskipTests package
+ls -lh jmqx-app/target/jmqx-app.jar</code></pre>
+</div>
+
+<h2 id="dl-k8s">Kubernetes 与监控清单包</h2>
+<p>部署到 Kubernetes 时，直接使用仓库中的 <a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener">deploy/k8s/ ↗</a> 与 <a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/monitoring" target="_blank" rel="noreferrer noopener">deploy/monitoring/ ↗</a>：</p>
+<div class="code-block">
+  <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
+  <pre><code>kubectl apply -f deploy/k8s/jmqx-core-statefulset.yaml
+kubectl apply -f deploy/k8s/jmqx-replicant-deployment.yaml
+kubectl apply -f deploy/monitoring/prometheus-servicemonitor.yaml</code></pre>
+</div>
+<p>获取完成后，继续阅读 <a href="#quickstart">安装与快速启动 →</a> 完成健康检查与首个客户端接入。</p>
+`
+  },
+  {
     id: "quickstart",
     group: "入门与快速开始",
     title: "安装与快速启动",

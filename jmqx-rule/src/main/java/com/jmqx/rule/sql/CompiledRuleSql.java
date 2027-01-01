@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Compiled EMQX-style SQL rule.
+ * Compiled SQL rule.
  */
 public record CompiledRuleSql(
     String rawSql,

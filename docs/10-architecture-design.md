@@ -1,14 +1,14 @@
-# JMQX v2 架构重设计方案（对标 EMQX 5.x）
+# JMQX 架构设计方案
 
-> **目标定位**：打造基于 **Java 25 LTS + Netty 4.2 原生传输（io_uring / Epoll / KQueue）** 的新一代分布式 MQTT Broker，在**单机百万级连接、亚毫秒级 P99 延迟、高吞吐扇出、MQTT 3.1.1 / 5.0 完整协议栈、SQL 规则引擎与数据集成、Core/Replicant 水平扩展**上全面对标并可替代 EMQX 5.x，同时保留 Java 生态可观测、易二次开发的工程优势。
+> **目标定位**：打造基于 **Java 25 LTS + Netty 4.2 原生传输（io_uring / Epoll / KQueue）** 的高性能分布式 MQTT Broker，在**单机百万级连接、低延迟、高吞吐扇出、MQTT 3.1.1 / 5.0 完整协议栈、SQL 规则引擎与数据集成、Core/Replicant 水平扩展**上提供生产级体验，同时保留 Java 生态可观测、易二次开发的工程优势。
 
 ---
 
 ## 1. 目标指标与现状架构瓶颈诊断
 
-### 1.1 量化性能与能力目标（对标 EMQX 5.x）
+### 1.1 量化性能与能力目标
 
-| 维度 | JMQX v1 现状 | JMQX v2 目标（替代 EMQX） | 核心支撑技术 |
+| 维度 | 早期原型基线 | 目标能力 | 核心支撑技术 |
 |---|---|---|---|
 | **Java 基线** | JDK 17 | **JDK 25 LTS** | Generational ZGC、紧凑对象头（JEP 519）、无 Pinning 虚拟线程（JEP 491） |
 | **单机长连接容量** | 设计目标 300k（NIO） | **500k ~ 1M+ / 节点**（8C16G ~ 16C32G） | `io_uring`/Epoll、紧凑对象头、懒初始化连接态、共享 EventLoopGroup |
@@ -20,7 +20,7 @@
 | **数据集成与规则引擎** | 简单主题过滤 Bridge | **SQL 规则引擎 + 统一连接器池 + 死信/指标** | 编译期无反射 AST、独立有界批量 Sink、连接池复用 |
 | **运维与企业级能力** | 内嵌简易 Admin | **Prometheus + OTel + 优雅排水 + RBAC/审计** | Micrometer、在线动态配置、K8s 无损滚动升级 |
 
-### 1.2 JMQX v1 架构级瓶颈复盘（基于代码实测）
+### 1.2 早期架构瓶颈复盘（基于代码实测）
 
 1. **传输与内存拷贝瓶颈**：`NettyMqttEndpointServer` 使用 Netty 4.2 已废弃的 `NioEventLoopGroup`，且 MQTT / MQTTS / WS / WSS **四端口各自独立创建线程池**；每条 `PUBLISH` 在 `preparePublish` 中立即将 Direct `ByteBuf` 拷贝为堆 `byte[]`，QoS1/2 再 `.clone()` 多次，高扇出时重复编码 N 次。
 2. **核心单体过重与数据结构放大**：`MqttBrokerMessageHandler`（2300+ 行）耦合十余种职责；`TopicTrieNode` 每个节点默认创建 **5 个 `ConcurrentHashMap`**，海量唯一设备主题下堆内存急剧膨胀；每次路由使用正则 `String.split("/", -1)`；`SharedSubscriptionManager` 虽使用 `CopyOnWriteArrayList`，热路径仍加 `synchronized` 并全量拷贝 `ArrayList`。
@@ -34,7 +34,7 @@
 
 ### 2.1 为何直上 Java 25 LTS
 
-| JDK 25 特性 | 引入版本 | 对 JMQX 对标 EMQX 的实质价值 |
+| JDK 25 特性 | 引入版本 | 对 JMQX 的实质价值 |
 |---|---|---|
 | **Generational ZGC**（默认分代 ZGC） | JDK 23+ / **25 LTS** | 16G~64G 堆下 GC 停顿稳定在 **< 0.5ms**，消除大连接下 GC 停顿引发的 KeepAlive 集体断连风暴 |
 | **Virtual Threads 无 `synchronized` Pinning**（JEP 491） | JDK 24 / **25 LTS** | 解除 JDBC / HikariCP / OkHttp / RocksDB 中 `synchronized` 对载体线程的钉死，所有外部 Auth/ACL/Bridge/Rule I/O 统一走带信号量限流的虚拟线程 |
@@ -61,7 +61,7 @@
 
 ---
 
-## 3. JMQX v2 目标架构（10 模块分层设计）
+## 3. 目标架构（10 模块分层设计）
 
 ```mermaid
 flowchart TD
@@ -179,7 +179,7 @@ flowchart TD
 ### 4.6 安全、SQL 规则引擎与可观测性（`jmqx-security` / `jmqx-rule` / `jmqx-observability` / `jmqx-admin`）
 
 - **安全管线**：保留 `tryAuthenticateFast` / `tryAuthorizeFast` 零切换快路径；慢路径统一交由 **JDK 25 虚拟线程 + Bulkhead 信号量**执行；引入 **Caffeine** 有界 W-TinyLFU 缓存替代无界 `ConcurrentHashMap`；引入 **Lettuce** 连接池替换 Redis Auth/ACL 每次新建 TCP Socket。
-- **EMQX 风格 SQL 规则引擎（`jmqx-rule`）**：
+- **SQL 规则引擎（`jmqx-rule`）**：
   - 规则语法：`SELECT ... FROM "t/#" WHERE ...` 编译为轻量无反射 AST 执行树（支持 JSON payload 提取、metadata 字段过滤与函数转换）。
   - 多 Sink 并行执行：Republish、Kafka 异步批量、RocketMQ、JDBC 批量 `executeBatch`、Webhook。每个 Sink 独立有界异步队列、攒批参数（`maxBatchSize` / `maxLingerMs`）、退避重试与死信指标，慢下游绝不反压 Broker 主链路。
 - **可观测与运维**：Micrometer + Prometheus `/metrics`、OpenTelemetry Trace、Logback `AsyncAppender`（`neverBlock=true`）、优雅排水（`draining` 状态平滑迁移连接）、按领域拆分 `AdminPanelServer` 与 `JmqxApplication`。
@@ -191,8 +191,8 @@ flowchart TD
 | 编号 | 决策项 | 结论 |
 |---|---|---|
 | ADR-01 | Java 目标版本 | 直接升级 **Java 25 LTS**（启用 Generational ZGC、Compact Object Headers、无 Pinning 虚拟线程） |
-| ADR-02 | 配置与 Admin API 兼容性 | 允许按 v2 规范做破坏性清理与重构，同步更新文档与控制台前端 |
-| ADR-03 | 规则引擎与数据集成深度 | 构建完整 EMQX 风格 SQL 规则引擎（`SELECT/WHERE` + 多批量隔离 Sink） |
+| ADR-02 | 配置与 Admin API 兼容性 | 按统一规范做破坏性清理与重构，同步更新文档与控制台前端 |
+| ADR-03 | 规则引擎与数据集成深度 | 构建完整 SQL 规则引擎（`SELECT/WHERE` + 多批量隔离 Sink） |
 | ADR-04 | 集群共识层演进策略 | 抽象 `ConsensusEngine` SPI，首期基于现有 SOFAJRaft 演进为 Multi-Raft |
 
 ---

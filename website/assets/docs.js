@@ -5,7 +5,7 @@ const UI_I18N = {
     skip: "Skip to main content",
     navHome: "Home",
     navDocs: "Docs",
-    searchPlaceholder: "Search 16 guides & config...",
+    searchPlaceholder: "Search 17 guides & config...",
     searchAria: "Search documentation",
     mobileMenu: "Menu",
     sidebarAria: "Documentation navigation",
@@ -34,7 +34,7 @@ const UI_I18N = {
     skip: "跳转到文档正文",
     navHome: "首页",
     navDocs: "文档",
-    searchPlaceholder: "搜索 16 篇文档 / 配置...",
+    searchPlaceholder: "搜索 17 篇文档 / 配置...",
     searchAria: "搜索文档",
     mobileMenu: "目录",
     sidebarAria: "文档目录",
@@ -227,7 +227,7 @@ function buildSidebar() {
       <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener">${dict.resK8s}</a></li>
       <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/monitoring" target="_blank" rel="noreferrer noopener">${dict.resMonitoring}</a></li>
       <li><a href="https://github.com/lcwSeven/jmqx/blob/master/.github/workflows/ci.yml" target="_blank" rel="noreferrer noopener">${dict.resCi}</a></li>
-      <li><a href="https://github.com/lcwSeven/jmqx/blob/master/docs/10-v2-architecture-design.md" target="_blank" rel="noreferrer noopener">${dict.resArchDev}</a></li>
+      <li><a href="https://github.com/lcwSeven/jmqx/blob/master/docs/10-architecture-design.md" target="_blank" rel="noreferrer noopener">${dict.resArchDev}</a></li>
     </ul>
   `;
   sidebar.appendChild(extra);
