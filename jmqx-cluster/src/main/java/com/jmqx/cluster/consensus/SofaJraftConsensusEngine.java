@@ -53,6 +53,7 @@ public final class SofaJraftConsensusEngine implements ConsensusEngine {
     private final int submitTimeoutMs;
     private final List<MetadataLogApplier> appliers = new CopyOnWriteArrayList<>();
     private final AtomicLong globalSequence = new AtomicLong(0L);
+    private final Object applyLock = new Object();
     private final AtomicBoolean started = new AtomicBoolean(false);
     private final ConcurrentMap<String, ShardHandle> shards = new ConcurrentHashMap<>();
     private volatile RpcServer sharedRpcServer;
@@ -116,7 +117,7 @@ public final class SofaJraftConsensusEngine implements ConsensusEngine {
                 Files.createDirectories(shardDir.resolve("snapshot"));
 
                 NodeOptions options = new NodeOptions();
-                options.setFsm(new ShardFsm(shardGroupId, appliers, globalSequence));
+                options.setFsm(new ShardFsm(shardGroupId, appliers, globalSequence, applyLock));
                 options.setInitialConf(conf);
                 options.setElectionTimeoutMs(electionTimeoutMs);
                 options.setSnapshotIntervalSecs(snapshotIntervalSecs);
@@ -295,27 +296,36 @@ public final class SofaJraftConsensusEngine implements ConsensusEngine {
         private final String groupId;
         private final List<MetadataLogApplier> appliers;
         private final AtomicLong globalSequence;
+        private final Object applyLock;
 
-        private ShardFsm(String groupId, List<MetadataLogApplier> appliers, AtomicLong globalSequence) {
+        private ShardFsm(
+            String groupId,
+            List<MetadataLogApplier> appliers,
+            AtomicLong globalSequence,
+            Object applyLock
+        ) {
             this.groupId = groupId;
             this.appliers = appliers;
             this.globalSequence = globalSequence;
+            this.applyLock = applyLock;
         }
 
         @Override
         public void onApply(com.alipay.sofa.jraft.Iterator iterator) {
             while (iterator.hasNext()) {
                 List<MetadataCommand> commands = MetadataCommandCodec.decodeBatch(iterator.getData());
-                for (MetadataCommand command : commands) {
-                    if (command == null) {
-                        continue;
-                    }
-                    long seq = globalSequence.incrementAndGet();
-                    for (MetadataLogApplier applier : appliers) {
-                        try {
-                            applier.apply(seq, command);
-                        } catch (Exception exception) {
-                            LOG.log(Level.WARNING, "[CLUSTER][CORE][MULTI-RAFT] apply callback failed group=" + groupId, exception);
+                synchronized (applyLock) {
+                    for (MetadataCommand command : commands) {
+                        if (command == null) {
+                            continue;
+                        }
+                        long seq = globalSequence.incrementAndGet();
+                        for (MetadataLogApplier applier : appliers) {
+                            try {
+                                applier.apply(seq, command);
+                            } catch (Exception exception) {
+                                LOG.log(Level.WARNING, "[CLUSTER][CORE][MULTI-RAFT] apply callback failed group=" + groupId, exception);
+                            }
                         }
                     }
                 }

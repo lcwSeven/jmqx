@@ -24,6 +24,8 @@ import java.util.function.Supplier;
 public final class BrokerMetricsRegistry implements AutoCloseable {
     private final PrometheusMeterRegistry registry;
     private final JvmGcMetrics jvmGcMetrics;
+    private final Supplier<SecurityPipelineMetrics.Snapshot> securityMetricsSupplier;
+    private volatile Supplier<ClusterForwardMetricsSnapshot> clusterForwardMetricsSupplier;
 
     public BrokerMetricsRegistry(
         String nodeId,
@@ -69,27 +71,28 @@ public final class BrokerMetricsRegistry implements AutoCloseable {
             Gauge.builder("jmqx.retained.evicted", retainedMessageStore, s -> s.metrics().evictedCount())
                 .register(this.registry);
         }
-        if (securityMetricsSupplier != null) {
-            Gauge.builder("jmqx.security.auth.success", securityMetricsSupplier, s -> {
+        this.securityMetricsSupplier = securityMetricsSupplier;
+        if (this.securityMetricsSupplier != null) {
+            Gauge.builder("jmqx.security.auth.success", this.securityMetricsSupplier, s -> {
                 SecurityPipelineMetrics.Snapshot snap = s.get();
                 return snap == null ? 0 : snap.connectAuthSuccess();
-            }).register(this.registry);
-            Gauge.builder("jmqx.security.auth.failure", securityMetricsSupplier, s -> {
+            }).strongReference(true).register(this.registry);
+            Gauge.builder("jmqx.security.auth.failure", this.securityMetricsSupplier, s -> {
                 SecurityPipelineMetrics.Snapshot snap = s.get();
                 return snap == null ? 0 : snap.connectAuthFailure();
-            }).register(this.registry);
-            Gauge.builder("jmqx.security.auth.error", securityMetricsSupplier, s -> {
+            }).strongReference(true).register(this.registry);
+            Gauge.builder("jmqx.security.auth.error", this.securityMetricsSupplier, s -> {
                 SecurityPipelineMetrics.Snapshot snap = s.get();
                 return snap == null ? 0 : snap.connectAuthError();
-            }).register(this.registry);
-            Gauge.builder("jmqx.security.acl.allow", securityMetricsSupplier, s -> {
+            }).strongReference(true).register(this.registry);
+            Gauge.builder("jmqx.security.acl.allow", this.securityMetricsSupplier, s -> {
                 SecurityPipelineMetrics.Snapshot snap = s.get();
                 return snap == null ? 0 : snap.publishAclAllow();
-            }).register(this.registry);
-            Gauge.builder("jmqx.security.acl.deny", securityMetricsSupplier, s -> {
+            }).strongReference(true).register(this.registry);
+            Gauge.builder("jmqx.security.acl.deny", this.securityMetricsSupplier, s -> {
                 SecurityPipelineMetrics.Snapshot snap = s.get();
                 return snap == null ? 0 : snap.publishAclDeny();
-            }).register(this.registry);
+            }).strongReference(true).register(this.registry);
         }
         if (membershipRegistry != null) {
             Gauge.builder("jmqx.cluster.members.active", membershipRegistry,
@@ -113,18 +116,19 @@ public final class BrokerMetricsRegistry implements AutoCloseable {
         if (supplier == null) {
             return;
         }
+        this.clusterForwardMetricsSupplier = supplier;
         Gauge.builder("jmqx.cluster.forward.dispatched", supplier, s -> {
             ClusterForwardMetricsSnapshot snap = s.get();
             return snap == null ? 0 : snap.dispatched();
-        }).register(this.registry);
+        }).strongReference(true).register(this.registry);
         Gauge.builder("jmqx.cluster.forward.dropped", supplier, s -> {
             ClusterForwardMetricsSnapshot snap = s.get();
             return snap == null ? 0 : snap.dropped();
-        }).register(this.registry);
+        }).strongReference(true).register(this.registry);
         Gauge.builder("jmqx.cluster.forward.queue.size", supplier, s -> {
             ClusterForwardMetricsSnapshot snap = s.get();
             return snap == null ? 0 : snap.queueSize();
-        }).register(this.registry);
+        }).strongReference(true).register(this.registry);
     }
 
     public PrometheusMeterRegistry registry() {

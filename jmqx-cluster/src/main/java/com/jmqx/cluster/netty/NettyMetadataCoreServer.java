@@ -405,53 +405,68 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
             return;
         }
         ChannelHandlerContext ctx = session.ctx();
-        if (!ctx.channel().isActive()) {
-            replicantSessions.remove(nodeId, session);
-            return;
-        }
-        if (!session.pushing().compareAndSet(false, true)) {
-            return;
-        }
-        try {
-            long acked = session.ackedLogIndex().get();
-            long sent = session.sentLogIndex().get();
-            long inFlight = Math.max(0L, sent - acked);
-            long remainingWindow = replicantMaxInFlightEvents - inFlight;
-            if (remainingWindow <= 0) {
+        while (true) {
+            if (!ctx.channel().isActive()) {
+                replicantSessions.remove(nodeId, session);
                 return;
             }
-            int budget = (int) Math.min((long) replicantPushBatchSize, remainingWindow);
-            if (budget <= 0) {
+            if (!session.pushing().compareAndSet(false, true)) {
                 return;
             }
-            long nextIndex = sent + 1L;
             int sentCount = 0;
-            long lastSentIndex = sent;
-            for (Map.Entry<Long, MetadataCommand> entry : eventHistory.tailMap(nextIndex, true).entrySet()) {
-                if (sentCount >= budget) {
-                    break;
+            try {
+                long acked = session.ackedLogIndex().get();
+                long sent = session.sentLogIndex().get();
+                long inFlight = Math.max(0L, sent - acked);
+                long remainingWindow = replicantMaxInFlightEvents - inFlight;
+                if (remainingWindow <= 0) {
+                    return;
                 }
-                ctx.write(new MetadataWireMessage(
-                    MetadataMessageType.EVENT,
-                    0L,
-                    entry.getValue(),
-                    entry.getKey(),
-                    0L,
-                    null,
-                    true,
-                    null,
-                    null
-                ));
-                lastSentIndex = entry.getKey();
-                sentCount++;
+                int budget = (int) Math.min((long) replicantPushBatchSize, remainingWindow);
+                if (budget <= 0) {
+                    return;
+                }
+                long nextIndex = sent + 1L;
+                long lastSentIndex = sent;
+                for (Map.Entry<Long, MetadataCommand> entry : eventHistory.tailMap(nextIndex, true).entrySet()) {
+                    if (sentCount >= budget) {
+                        break;
+                    }
+                    ctx.write(new MetadataWireMessage(
+                        MetadataMessageType.EVENT,
+                        0L,
+                        entry.getValue(),
+                        entry.getKey(),
+                        0L,
+                        null,
+                        true,
+                        null,
+                        null
+                    ));
+                    lastSentIndex = entry.getKey();
+                    sentCount++;
+                }
+                if (sentCount > 0) {
+                    final long flushUntil = lastSentIndex;
+                    session.sentLogIndex().updateAndGet(previous -> Math.max(previous, flushUntil));
+                    ctx.flush();
+                }
+            } finally {
+                session.pushing().set(false);
             }
-            if (sentCount > 0) {
-                final long flushUntil = lastSentIndex;
-                session.sentLogIndex().updateAndGet(previous -> Math.max(previous, flushUntil));
-                ctx.flush();
+            // Re-check after releasing pushing to prevent lost wakeups from concurrent apply/ack calls.
+            long ackedAfter = session.ackedLogIndex().get();
+            long sentAfter = session.sentLogIndex().get();
+            long latest = lastAppliedLogIndex.get();
+            if (!ctx.channel().isActive() || sentAfter >= latest || (sentAfter - ackedAfter) >= replicantMaxInFlightEvents) {
+                return;
             }
-        } finally {
-            session.pushing().set(false);
+            if (sentCount == 0 && !eventHistory.tailMap(sentAfter + 1L, true).isEmpty()) {
+                continue;
+            }
+            if (sentCount == 0) {
+                return;
+            }
         }
     }
 

@@ -221,13 +221,17 @@ class ObservabilityAndApiV2Test {
             assertEquals(200, readyz.statusCode());
             assertTrue(readyz.body().contains("READY"));
 
-            // 2. Prometheus /metrics
+            // 2. Prometheus /metrics (verify strong references survive GC and never report NaN)
+            System.gc();
+            Thread.sleep(50L);
             HttpResponse<String> metrics = http.send(HttpRequest.newBuilder(URI.create(base + "/metrics")).GET().build(), HttpResponse.BodyHandlers.ofString());
             assertEquals(200, metrics.statusCode());
             assertTrue(metrics.body().contains("jmqx_connections_active"));
             assertTrue(metrics.body().contains("jmqx_sessions_active"));
             assertTrue(metrics.body().contains("jmqx_rules_count"));
             assertTrue(metrics.body().contains("jmqx_cluster_forward_dispatched"));
+            assertTrue(metrics.body().contains("42.0"), "cluster forward dispatched gauge should survive GC and equal 42.0");
+            assertFalse(metrics.body().contains("jmqx_cluster_forward_dispatched{node=\"node-1\",role=\"CORE\"} NaN"));
             assertTrue(metrics.body().contains("jmqx_cluster_forward_dropped"));
             assertTrue(metrics.body().contains("jmqx_cluster_forward_queue_size"));
             assertTrue(metrics.body().contains("jvm_memory_used_bytes"));
