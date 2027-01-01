@@ -301,7 +301,7 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         String detail
     ) {
         LogTraceManager tracer = this.logTraceManager;
-        if (tracer != null && tracer.hasActiveTraces()) {
+        if (tracer != null) {
             tracer.emit(level, event, clientId, clientIp, username, topic, qos, retain, payload, detail);
         }
     }
@@ -2140,11 +2140,20 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             publishContext.clientId(),
             publishContext.topic()
         );
-        if (isTracingEnabled()) {
-            traceEvent("INFO", "mqtt_publish_received", publishContext.clientId(), resolveClientIp(ctx.channel()),
-                sessionRegistry.get(publishContext.clientId()).map(ClientSession::username).orElse(""),
-                publishContext.topic(), publishContext.effectiveQos(), publishContext.retain(),
-                publishContext.payload().toBytes(), "packetId=" + publishContext.packetId());
+        LogTraceManager tracer = this.logTraceManager;
+        if (tracer != null) {
+            tracer.emitLazy(
+                "INFO",
+                "mqtt_publish_received",
+                publishContext.clientId(),
+                () -> resolveClientIp(ctx.channel()),
+                () -> sessionRegistry.get(publishContext.clientId()).map(ClientSession::username).orElse(""),
+                publishContext.topic(),
+                publishContext.effectiveQos(),
+                publishContext.retain(),
+                () -> publishContext.payload().toBytes(),
+                () -> publishContext.packetId() >= 0 ? "packetId=" + publishContext.packetId() : ""
+            );
         }
         if (publishContext.qos() == 2) {
             handleInboundQos2Publish(

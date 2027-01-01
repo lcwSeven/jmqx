@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -183,5 +184,97 @@ public final class LogTraceManager {
                 rule.record(now, level, event, clientId, clientIp, username, topic, qos, retain, payloadBytes, detail);
             }
         }
+    }
+
+    /**
+     * Emits a trace event while deferring expensive metadata/payload allocations until a running rule matches.
+     */
+    public void emitLazy(
+        String level,
+        String event,
+        String clientId,
+        Supplier<String> clientIpSupplier,
+        Supplier<String> usernameSupplier,
+        String topic,
+        int qos,
+        boolean retain,
+        Supplier<byte[]> payloadSupplier,
+        Supplier<String> detailSupplier
+    ) {
+        if (!anyRulePresent) {
+            return;
+        }
+        if ("system".equals(clientId) && topic != null && topic.startsWith(DASHBOARD_TOPIC_PREFIX)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        boolean ipResolved = false;
+        boolean userResolved = false;
+        boolean payloadResolved = false;
+        boolean detailResolved = false;
+        String resolvedIp = "";
+        String resolvedUser = "";
+        byte[] resolvedPayload = null;
+        String resolvedDetail = "";
+
+        for (LogTraceRule rule : rules) {
+            if (!rule.isRunning(now)) {
+                continue;
+            }
+            boolean matched = switch (rule.type()) {
+                case CLIENT_ID -> rule.filter().equals(clientId);
+                case TOPIC -> rule.matches(clientId, "", "", topic);
+                case IP_ADDRESS -> {
+                    if (!ipResolved) {
+                        resolvedIp = clientIpSupplier == null ? "" : safeString(clientIpSupplier.get());
+                        ipResolved = true;
+                    }
+                    yield rule.filter().equals(resolvedIp);
+                }
+                case USERNAME -> {
+                    if (!userResolved) {
+                        resolvedUser = usernameSupplier == null ? "" : safeString(usernameSupplier.get());
+                        userResolved = true;
+                    }
+                    yield rule.filter().equals(resolvedUser);
+                }
+            };
+            if (!matched) {
+                continue;
+            }
+            if (!ipResolved) {
+                resolvedIp = clientIpSupplier == null ? "" : safeString(clientIpSupplier.get());
+                ipResolved = true;
+            }
+            if (!userResolved) {
+                resolvedUser = usernameSupplier == null ? "" : safeString(usernameSupplier.get());
+                userResolved = true;
+            }
+            if (!payloadResolved) {
+                resolvedPayload = payloadSupplier == null ? null : payloadSupplier.get();
+                payloadResolved = true;
+            }
+            if (!detailResolved) {
+                resolvedDetail = detailSupplier == null ? "" : safeString(detailSupplier.get());
+                detailResolved = true;
+            }
+            rule.record(
+                now,
+                level,
+                event,
+                clientId,
+                resolvedIp,
+                resolvedUser,
+                topic,
+                qos,
+                retain,
+                resolvedPayload,
+                resolvedDetail
+            );
+        }
+    }
+
+    private static String safeString(String value) {
+        return value == null ? "" : value;
     }
 }

@@ -470,30 +470,30 @@ public final class PublishRouter {
         RoutablePayload payload
     ) {
         LogTraceManager tracer = this.logTraceManager;
-        if (tracer == null || !tracer.hasActiveTraces() || session == null) {
+        if (tracer == null || session == null) {
             return;
         }
-        String clientIp = "";
-        Channel channel = session.channel();
-        if (channel != null) {
-            SocketAddress remote = channel.remoteAddress();
-            if (remote instanceof InetSocketAddress inet && inet.getAddress() != null) {
-                clientIp = inet.getAddress().getHostAddress();
-            } else if (remote != null) {
-                clientIp = remote.toString();
-            }
-        }
-        tracer.emit(
+        tracer.emitLazy(
             "INFO",
             "mqtt_message_delivered",
             session.clientId(),
-            clientIp,
-            session.username(),
+            () -> {
+                Channel channel = session.channel();
+                if (channel == null) {
+                    return "";
+                }
+                SocketAddress remote = channel.remoteAddress();
+                if (remote instanceof InetSocketAddress inet && inet.getAddress() != null) {
+                    return inet.getAddress().getHostAddress();
+                }
+                return remote == null ? "" : remote.toString();
+            },
+            session::username,
             topic,
             effectiveQos,
             outRetain,
-            payload == null ? null : payload.toBytes(),
-            sourceClientId == null ? "" : "from=" + sourceClientId
+            () -> payload == null ? null : payload.toBytes(),
+            () -> sourceClientId == null ? "" : "from=" + sourceClientId
         );
     }
 

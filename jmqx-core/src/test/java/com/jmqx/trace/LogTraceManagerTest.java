@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -123,5 +124,80 @@ class LogTraceManagerTest {
 
         rule.clearEntries();
         assertTrue(rule.snapshotEntries("", "all", 10).isEmpty());
+    }
+
+    @Test
+    void shouldNotInvokeLazySuppliersWhenNoRuleMatches() {
+        LogTraceManager manager = new LogTraceManager();
+        long now = System.currentTimeMillis();
+        LogTraceRule r1 = manager.createTrace("t1", TraceFilterType.CLIENT_ID, "target", now - 1000L, now + 60_000L, "text");
+        LogTraceRule r2 = manager.createTrace("t2", TraceFilterType.TOPIC, "sensors/#", now - 1000L, now + 60_000L, "text");
+
+        AtomicInteger ipCalls = new AtomicInteger();
+        AtomicInteger userCalls = new AtomicInteger();
+        AtomicInteger payloadCalls = new AtomicInteger();
+        AtomicInteger detailCalls = new AtomicInteger();
+
+        // Non-matching event must not resolve any lazy supplier.
+        manager.emitLazy(
+            "INFO",
+            "mqtt_publish_received",
+            "other-client",
+            () -> {
+                ipCalls.incrementAndGet();
+                return "127.0.0.1";
+            },
+            () -> {
+                userCalls.incrementAndGet();
+                return "alice";
+            },
+            "logs/info",
+            0,
+            false,
+            () -> {
+                payloadCalls.incrementAndGet();
+                return "abc".getBytes(StandardCharsets.UTF_8);
+            },
+            () -> {
+                detailCalls.incrementAndGet();
+                return "packetId=1";
+            }
+        );
+        assertEquals(0, ipCalls.get());
+        assertEquals(0, userCalls.get());
+        assertEquals(0, payloadCalls.get());
+        assertEquals(0, detailCalls.get());
+
+        // Matching both rules resolves each supplier exactly once.
+        manager.emitLazy(
+            "INFO",
+            "mqtt_publish_received",
+            "target",
+            () -> {
+                ipCalls.incrementAndGet();
+                return "10.0.0.1";
+            },
+            () -> {
+                userCalls.incrementAndGet();
+                return "bob";
+            },
+            "sensors/1",
+            1,
+            false,
+            () -> {
+                payloadCalls.incrementAndGet();
+                return "{\"ok\":true}".getBytes(StandardCharsets.UTF_8);
+            },
+            () -> {
+                detailCalls.incrementAndGet();
+                return "packetId=9";
+            }
+        );
+        assertEquals(1, ipCalls.get());
+        assertEquals(1, userCalls.get());
+        assertEquals(1, payloadCalls.get());
+        assertEquals(1, detailCalls.get());
+        assertEquals(1, r1.snapshotEntries("", "all", 10).size());
+        assertEquals(1, r2.snapshotEntries("", "all", 10).size());
     }
 }
