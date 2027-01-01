@@ -110,6 +110,10 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
     private static final AttributeKey<TopicAliasTable> TOPIC_ALIAS_TABLE = AttributeKey.valueOf("jmqx.topicAliasTable");
     private static final AttributeKey<ChannelTaskSequencer> PUBLISH_TASK_SEQUENCER =
         AttributeKey.valueOf("jmqx.publishTaskSequencer");
+    // Guards the disconnect cleanup so it runs exactly once per channel even if both
+    // exceptionCaught and channelInactive report the same connection.
+    private static final AttributeKey<AtomicBoolean> DISCONNECT_HANDLED =
+        AttributeKey.valueOf("jmqx.disconnectHandled");
 
     private static final int DEFAULT_TOPIC_ALIAS_MAXIMUM = 64;
     private static final byte DISCONNECT_WITH_WILL_REASON_CODE = 0x04;
@@ -160,6 +164,9 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
     private volatile LogTraceManager logTraceManager;
     private volatile PersistentSessionStore persistentSessionStore = PersistentSessionStore.NOOP;
     private final AtomicBoolean draining = new AtomicBoolean(false);
+    // Flipped by shutdown(); afterwards protocol callbacks are ignored instead of reaching
+    // executors, stores or the RocksDB engine that the shutdown sequence is releasing.
+    private final AtomicBoolean closed = new AtomicBoolean(false);
     private final SecurityPipelineMetrics securityPipelineMetrics;
     private final ConcurrentMap<String, Long> adminSubscriptionsSyncDeadlineByClient = new ConcurrentHashMap<>();
 
@@ -356,7 +363,7 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
     }
 
     public void publishRuleRepublish(String topic, byte[] payload, int qos, boolean retain) {
-        if (topic == null || topic.isBlank() || payload == null) {
+        if (closed.get() || topic == null || topic.isBlank() || payload == null) {
             return;
         }
         RoutablePayload routablePayload = RoutablePayload.fromBytes(payload);
@@ -373,6 +380,12 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
 
     @Override
     public void onMessage(ChannelHandlerContext ctx, MqttMessage message) {
+        if (closed.get()) {
+            // Shutdown released (or is releasing) the handlers' dependencies; drop the packet and
+            // let the client reconnect elsewhere instead of touching them.
+            ctx.close();
+            return;
+        }
         // Close immediately on decode failure to avoid keeping an invalid connection alive.
         if (message.decoderResult().isFailure()) {
             LOG.warning(() -> "[PROTO] decode failed, remote=" + ctx.channel().remoteAddress());
@@ -413,6 +426,19 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
     public void onDisconnect(Channel channel) {
         String clientId = channel.attr(CLIENT_ID).get();
         if (clientId == null || clientId.isBlank()) {
+            return;
+        }
+        // Run the cleanup exactly once per channel: a stale session check below cannot tell a
+        // second invocation for the same (already removed) session from a brand new one, which
+        // used to publish the will message twice when exceptionCaught and channelInactive
+        // both reported the connection.
+        AtomicBoolean candidate = new AtomicBoolean(false);
+        AtomicBoolean existing = channel.attr(DISCONNECT_HANDLED).setIfAbsent(candidate);
+        AtomicBoolean handled = existing == null ? candidate : existing;
+        if (!handled.compareAndSet(false, true)) {
+            return;
+        }
+        if (closed.get()) {
             return;
         }
 
@@ -1359,7 +1385,7 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
      * Publishes an internal system topic, mainly for dashboard and other control-plane consumers.
      */
     public void publishSystemTopic(String topic, byte[] payload) {
-        if (topic == null || topic.isBlank() || payload == null) {
+        if (closed.get() || topic == null || topic.isBlank() || payload == null) {
             return;
         }
         publishInternal(
@@ -1378,6 +1404,9 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
      * again, which prevents routing loops.</p>
      */
     public void onClusterPublish(String topic, byte[] payload, int publishQos, boolean includeNormal, Set<String> sharedGroups) {
+        if (closed.get()) {
+            return;
+        }
         publishRouter.onClusterPublish(topic, payload, publishQos, includeNormal, sharedGroups);
     }
 
@@ -1736,7 +1765,16 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         ), "auth-cache-evict clientId=" + clientId);
     }
 
+    /**
+     * Releases the handler's executors and timers. Callers must stop the network endpoints (and wait for
+     * their event loops to terminate) before invoking this, so that no protocol callback is in flight;
+     * any callback that still arrives afterwards is dropped by the {@code closed} guard instead of
+     * reaching a released dependency.
+     */
     public void shutdown() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
         adminReporter.shutdown();
         metadataCommandSubmitter.shutdown();
         connectAuthExecutor.shutdown();

@@ -55,6 +55,14 @@ final class AsyncStoreExecutor implements AutoCloseable {
         }
     }
 
+    /**
+     * Returns true once {@link #close()} has started. Callers must not fall back to running the task
+     * synchronously in that state: the owning RocksDB engine is released right after the executor.
+     */
+    boolean isClosed() {
+        return !running.get();
+    }
+
     @Override
     public void close() {
         if (!running.compareAndSet(true, false)) {

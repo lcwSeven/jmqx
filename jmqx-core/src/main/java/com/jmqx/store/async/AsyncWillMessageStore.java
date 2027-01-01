@@ -4,6 +4,7 @@ import com.jmqx.broker.core.WillMessage;
 import com.jmqx.store.will.WillMessageStore;
 
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 
 /**
@@ -18,6 +19,7 @@ public class AsyncWillMessageStore implements WillMessageStore {
     private final WillMessageStore delegate;
     private final SharedAsyncStoreExecutor executor;
     private final boolean closeExecutorOnClose;
+    private final AtomicBoolean closedDropLogged = new AtomicBoolean(false);
 
     public AsyncWillMessageStore(WillMessageStore delegate, int queueCapacity, int workerCount, long enqueueTimeoutMs) {
         this.delegate = delegate == null ? WillMessageStore.NOOP : delegate;
@@ -33,8 +35,26 @@ public class AsyncWillMessageStore implements WillMessageStore {
         this.closeExecutorOnClose = sharedExecutor == null;
     }
 
+    /**
+     * A full queue falls back to the synchronous path, but a closed executor must not: during shutdown the
+     * delegate's RocksDB engine is released right after the executor, and touching it from a protocol thread
+     * crashes the JVM natively.
+     */
+    private boolean dropBecauseClosed(String operation) {
+        if (!executor.isClosed()) {
+            return false;
+        }
+        if (closedDropLogged.compareAndSet(false, true)) {
+            LOG.warning("[WILL][ASYNC] executor closed, dropping pending " + operation + " (shutdown in progress)");
+        }
+        return true;
+    }
+
     @Override
     public void save(String clientId, WillMessage willMessage) {
+        if (dropBecauseClosed("save")) {
+            return;
+        }
         boolean accepted = executor.submit(() -> delegate.save(clientId, willMessage));
         if (accepted) {
             return;
@@ -50,6 +70,9 @@ public class AsyncWillMessageStore implements WillMessageStore {
 
     @Override
     public void remove(String clientId) {
+        if (dropBecauseClosed("remove")) {
+            return;
+        }
         boolean accepted = executor.submit(() -> delegate.remove(clientId));
         if (accepted) {
             return;

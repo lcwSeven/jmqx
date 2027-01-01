@@ -34,6 +34,13 @@ public class SharedAsyncStoreExecutor implements AutoCloseable {
         return delegate.submit(runnable);
     }
 
+    /**
+     * Returns true once {@link #close()} has started; see {@link AsyncStoreExecutor#isClosed()}.
+     */
+    boolean isClosed() {
+        return delegate.isClosed();
+    }
+
     @Override
     public void close() {
         delegate.close();

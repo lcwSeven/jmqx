@@ -4,6 +4,7 @@ import com.jmqx.store.qos.Qos1InflightMessage;
 import com.jmqx.store.qos.Qos1InflightStore;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 
 /**
@@ -18,6 +19,7 @@ public class AsyncQos1InflightStore implements Qos1InflightStore {
     private final Qos1InflightStore delegate;
     private final SharedAsyncStoreExecutor executor;
     private final boolean closeExecutorOnClose;
+    private final AtomicBoolean closedDropLogged = new AtomicBoolean(false);
 
     public AsyncQos1InflightStore(Qos1InflightStore delegate, int queueCapacity, int workerCount, long enqueueTimeoutMs) {
         this.delegate = delegate == null ? Qos1InflightStore.NOOP : delegate;
@@ -33,8 +35,26 @@ public class AsyncQos1InflightStore implements Qos1InflightStore {
         this.closeExecutorOnClose = sharedExecutor == null;
     }
 
+    /**
+     * A full queue falls back to the synchronous path, but a closed executor must not: during shutdown the
+     * delegate's RocksDB engine is released right after the executor, and touching it from a protocol thread
+     * crashes the JVM natively.
+     */
+    private boolean dropBecauseClosed(String operation) {
+        if (!executor.isClosed()) {
+            return false;
+        }
+        if (closedDropLogged.compareAndSet(false, true)) {
+            LOG.warning("[QOS1][ASYNC] executor closed, dropping pending " + operation + " (shutdown in progress)");
+        }
+        return true;
+    }
+
     @Override
     public void save(String clientId, Qos1InflightMessage message) {
+        if (dropBecauseClosed("save")) {
+            return;
+        }
         boolean accepted = executor.submit(() -> delegate.save(clientId, message));
         if (accepted) {
             return;
@@ -45,6 +65,9 @@ public class AsyncQos1InflightStore implements Qos1InflightStore {
 
     @Override
     public void remove(String clientId, int packetId) {
+        if (dropBecauseClosed("remove")) {
+            return;
+        }
         boolean accepted = executor.submit(() -> delegate.remove(clientId, packetId));
         if (accepted) {
             return;
@@ -55,6 +78,9 @@ public class AsyncQos1InflightStore implements Qos1InflightStore {
 
     @Override
     public void removeClient(String clientId) {
+        if (dropBecauseClosed("removeClient")) {
+            return;
+        }
         boolean accepted = executor.submit(() -> delegate.removeClient(clientId));
         if (accepted) {
             return;

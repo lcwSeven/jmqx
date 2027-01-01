@@ -6,6 +6,7 @@ import com.jmqx.store.qos.Qos2OutboundInflightMessage;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 
 /**
@@ -20,6 +21,7 @@ public class AsyncQos2InflightStore implements Qos2InflightStore {
     private final Qos2InflightStore delegate;
     private final SharedAsyncStoreExecutor executor;
     private final boolean closeExecutorOnClose;
+    private final AtomicBoolean closedDropLogged = new AtomicBoolean(false);
 
     public AsyncQos2InflightStore(Qos2InflightStore delegate, int queueCapacity, int workerCount, long enqueueTimeoutMs) {
         this.delegate = delegate == null ? Qos2InflightStore.NOOP : delegate;
@@ -35,8 +37,26 @@ public class AsyncQos2InflightStore implements Qos2InflightStore {
         this.closeExecutorOnClose = sharedExecutor == null;
     }
 
+    /**
+     * A full queue falls back to the synchronous path, but a closed executor must not: during shutdown the
+     * delegate's RocksDB engine is released right after the executor, and touching it from a protocol thread
+     * crashes the JVM natively.
+     */
+    private boolean dropBecauseClosed(String operation) {
+        if (!executor.isClosed()) {
+            return false;
+        }
+        if (closedDropLogged.compareAndSet(false, true)) {
+            LOG.warning("[QOS2][ASYNC] executor closed, dropping pending " + operation + " (shutdown in progress)");
+        }
+        return true;
+    }
+
     @Override
     public void saveOutbound(String clientId, Qos2OutboundInflightMessage message) {
+        if (dropBecauseClosed("saveOutbound")) {
+            return;
+        }
         boolean accepted = executor.submit(() -> delegate.saveOutbound(clientId, message));
         if (accepted) {
             return;
@@ -47,6 +67,9 @@ public class AsyncQos2InflightStore implements Qos2InflightStore {
 
     @Override
     public void removeOutbound(String clientId, int packetId) {
+        if (dropBecauseClosed("removeOutbound")) {
+            return;
+        }
         boolean accepted = executor.submit(() -> delegate.removeOutbound(clientId, packetId));
         if (accepted) {
             return;
@@ -57,6 +80,9 @@ public class AsyncQos2InflightStore implements Qos2InflightStore {
 
     @Override
     public void removeOutboundClient(String clientId) {
+        if (dropBecauseClosed("removeOutboundClient")) {
+            return;
+        }
         boolean accepted = executor.submit(() -> delegate.removeOutboundClient(clientId));
         if (accepted) {
             return;
@@ -77,6 +103,9 @@ public class AsyncQos2InflightStore implements Qos2InflightStore {
 
     @Override
     public void saveInbound(String clientId, Qos2InboundInflightMessage message) {
+        if (dropBecauseClosed("saveInbound")) {
+            return;
+        }
         boolean accepted = executor.submit(() -> delegate.saveInbound(clientId, message));
         if (accepted) {
             return;
@@ -87,6 +116,9 @@ public class AsyncQos2InflightStore implements Qos2InflightStore {
 
     @Override
     public void removeInbound(String clientId, int packetId) {
+        if (dropBecauseClosed("removeInbound")) {
+            return;
+        }
         boolean accepted = executor.submit(() -> delegate.removeInbound(clientId, packetId));
         if (accepted) {
             return;
@@ -97,6 +129,9 @@ public class AsyncQos2InflightStore implements Qos2InflightStore {
 
     @Override
     public void removeInboundClient(String clientId) {
+        if (dropBecauseClosed("removeInboundClient")) {
+            return;
+        }
         boolean accepted = executor.submit(() -> delegate.removeInboundClient(clientId));
         if (accepted) {
             return;

@@ -61,7 +61,8 @@ public class NettyMqttChannelHandler extends SimpleChannelInboundHandler<MqttMes
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
         LOG.log(Level.WARNING, "[ERROR] remote=" + ctx.channel().remoteAddress() + ", message=" + cause.getMessage(), cause);
-        brokerMessageHandler.onDisconnect(ctx.channel());
+        // Only close here. The broker's disconnect cleanup runs from channelInactive, exactly once;
+        // calling it here as well used to publish the will message twice.
         ctx.close();
     }
 }

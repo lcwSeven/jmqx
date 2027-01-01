@@ -90,6 +90,7 @@ import java.net.InetAddress;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -106,6 +107,8 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class JmqxApplication {
     private static final Logger LOG = Loggers.getLogger(JmqxApplication.class);
+    // Upper bound on how long shutdown waits for the shared event loops to drain in-flight client work.
+    private static final long EVENT_LOOP_SHUTDOWN_TIMEOUT_SECONDS = 15L;
 
     public static void main(String[] args) throws InterruptedException {
         LoggingBootstrap.initialize();
@@ -1035,32 +1038,72 @@ public class JmqxApplication {
      * Registers graceful shutdown in reverse dependency order.
      */
     private static void registerShutdownHook(RuntimeComponents runtimeComponents) {
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            runtimeComponents.adminPanelServer().stop();
-            if (runtimeComponents.metricsRegistry() != null) {
-                runtimeComponents.metricsRegistry().close();
+        Thread hook = new Thread(() -> shutdown(runtimeComponents), "jmqx-shutdown");
+        Runtime.getRuntime().addShutdownHook(hook);
+    }
+
+    /**
+     * Stops the runtime so that no component ever touches a dependency that has already been released.
+     *
+     * <p>Order matters. The control plane goes first, then the network endpoints are stopped and their
+     * event loops are awaited, which guarantees every in-flight client callback (and therefore every
+     * RocksDB write issued from a protocol thread) has finished before the broker handler, the cluster
+     * runtime, the stores and finally the RocksDB engine are released. Each step is isolated so that a
+     * failing close cannot skip the remaining ones.</p>
+     */
+    private static void shutdown(RuntimeComponents c) {
+        long startedAt = System.nanoTime();
+        LOG.info("JMQX shutting down");
+        // 1. Control plane: no new admin requests, dashboard publications or metric scrapes.
+        runShutdownStep("admin panel", c.adminPanelServer()::stop);
+        runShutdownStep("metrics registry", () -> {
+            if (c.metricsRegistry() != null) {
+                c.metricsRegistry().close();
             }
-            runtimeComponents.dashboardPublisher().shutdownNow();
-            if (runtimeComponents.ruleEngine() != null) {
-                runtimeComponents.ruleEngine().close();
+        });
+        runShutdownStep("dashboard publisher", c.dashboardPublisher()::shutdownNow);
+        // 2. Data plane: close the listeners, then wait until every client channel has been torn down.
+        //    The last channelInactive callback is the last protocol callback that may write to storage.
+        runShutdownStep("endpoint servers", c.endpointServers()::stopAll);
+        // 3. No protocol callback can arrive from here on.
+        runShutdownStep("broker handler", c.brokerMessageHandler()::shutdown);
+        runShutdownStep("rule engine", () -> {
+            if (c.ruleEngine() != null) {
+                c.ruleEngine().close();
             }
-            runtimeComponents.brokerMessageHandler().shutdown();
-            runtimeComponents.authProvider().close();
-            runtimeComponents.retainedMessageStore().close();
-            runtimeComponents.willMessageStore().close();
-            BuiltInUserStoreRegistry.unregister(runtimeComponents.builtInAuthDbPath());
-            closeQuietly(runtimeComponents.storageAsyncExecutorCloser());
-            closeQuietly(runtimeComponents.unifiedRocksDbEngine());
-            runtimeComponents.messageBridge().close();
-            closeQuietly(runtimeComponents.clusterMessageDispatcherCloser());
-            runtimeComponents.clusterMessageTransport().stop();
-            if (runtimeComponents.membershipHeartbeatService() != null) {
-                runtimeComponents.membershipHeartbeatService().stop();
+        });
+        runShutdownStep("cluster message dispatcher", () -> closeQuietly(c.clusterMessageDispatcherCloser()));
+        runShutdownStep("cluster message transport", c.clusterMessageTransport()::stop);
+        runShutdownStep("membership heartbeat", () -> {
+            if (c.membershipHeartbeatService() != null) {
+                c.membershipHeartbeatService().stop();
             }
-            runtimeComponents.metadataRuntime().replicator().stop();
-            runtimeComponents.metadataRuntime().gateway().close();
-            runtimeComponents.endpointServers().stopAll();
-        }));
+        });
+        runShutdownStep("metadata replicator", c.metadataRuntime().replicator()::stop);
+        runShutdownStep("metadata gateway", c.metadataRuntime().gateway()::close);
+        // 4. Extensions.
+        runShutdownStep("auth provider", c.authProvider()::close);
+        runShutdownStep("message bridge", c.messageBridge()::close);
+        // 5. Storage: stores, then the async executor (it drains pending writes), then the engine.
+        runShutdownStep("retained message store", c.retainedMessageStore()::close);
+        runShutdownStep("will message store", c.willMessageStore()::close);
+        runShutdownStep("built-in user store", () -> BuiltInUserStoreRegistry.unregister(c.builtInAuthDbPath()));
+        runShutdownStep("storage executor", () -> closeQuietly(c.storageAsyncExecutorCloser()));
+        runShutdownStep("rocksdb engine", () -> closeQuietly(c.unifiedRocksDbEngine()));
+        LOG.info("JMQX shutdown complete in {} ms", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt));
+    }
+
+    /**
+     * Runs one shutdown step, isolating it so a failure cannot abort the remaining cleanup.
+     */
+    private static void runShutdownStep(String name, Runnable step) {
+        long startedAt = System.nanoTime();
+        try {
+            step.run();
+        } catch (Throwable throwable) {
+            LOG.warn("Shutdown step '{}' failed: {}", name, throwable.toString());
+        }
+        LOG.debug("Shutdown step '{}' took {} ms", name, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt));
     }
 
     private static void printStartupSummary(StartupContext context) {
@@ -2123,15 +2166,30 @@ public class JmqxApplication {
             EventLoopGroup sharedWorkerGroup
     ) {
         private void stopAll() {
+            // Stop accepting first, then close the shared worker group and wait for it: every client
+            // channel lives there, and their channelInactive callbacks are the last protocol callbacks
+            // that may still write to storage.
             mqttWssServer.stop();
             mqttWebSocketServer.stop();
             mqttTlsServer.stop();
             mqttServer.stop();
             if (sharedWorkerGroup != null) {
-                sharedWorkerGroup.shutdownGracefully();
+                awaitEventLoopTermination("worker", sharedWorkerGroup.shutdownGracefully(
+                    0L, EVENT_LOOP_SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS));
             }
             if (sharedBossGroup != null) {
-                sharedBossGroup.shutdownGracefully();
+                awaitEventLoopTermination("boss", sharedBossGroup.shutdownGracefully(
+                    0L, EVENT_LOOP_SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            }
+        }
+
+        private static void awaitEventLoopTermination(String group, Future<?> termination) {
+            try {
+                termination.get(EVENT_LOOP_SHUTDOWN_TIMEOUT_SECONDS + 5L, TimeUnit.SECONDS);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            } catch (Exception exception) {
+                LOG.warn("Shared {} event loop group did not terminate cleanly: {}", group, exception.toString());
             }
         }
     }
