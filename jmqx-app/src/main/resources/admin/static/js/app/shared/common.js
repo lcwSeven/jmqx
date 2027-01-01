@@ -76,6 +76,11 @@ export const commonMethods = {
         if (menu === "websocket" && typeof this.syncWsToolDefaults === "function") {
             this.syncWsToolDefaults();
         }
+        if (menu === "traces" && typeof this.loadTraces === "function") {
+            this.loadTraces();
+        } else if (typeof this.stopTraceLogPolling === "function") {
+            this.stopTraceLogPolling();
+        }
         if (menu === "blacklist" && typeof this.loadBlacklistEntries === "function") {
             this.loadBlacklistEntries();
         }
@@ -148,6 +153,14 @@ export const commonMethods = {
         this.retainedSearch = initial.retainedSearch;
         this.retainedDetailDialog = false;
         this.selectedRetained = null;
+        this.traces = initial.traces;
+        this.traceCreateDialog = false;
+        this.traceForm = initial.traceForm;
+        this.activeTraceName = "";
+        this.activeTraceMeta = null;
+        this.traceLogs = [];
+        this.traceLogSearch = "";
+        this.traceLogEventFilter = "all";
     },
     async reloadCurrentClusterData() {
         this.clearTips();
@@ -329,6 +342,9 @@ export const commonMethods = {
         }
         if (typeof this.disconnectWsTool === "function") {
             this.disconnectWsTool();
+        }
+        if (typeof this.stopTraceLogPolling === "function") {
+            this.stopTraceLogPolling();
         }
         clearStoredAdminAuth();
         this.adminAuthenticated = false;

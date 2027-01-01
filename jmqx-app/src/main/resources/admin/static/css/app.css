@@ -1667,6 +1667,161 @@ textarea:not([class*="el-"]) {
     margin-left: 0;
 }
 
+/* Log Trace Console */
+.trace-live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    margin-right: 5px;
+    display: inline-block;
+    animation: trace-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes trace-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+.trace-viewer-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+}
+
+.trace-viewer-title-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.trace-viewer-name-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.trace-auto-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+}
+
+.trace-filter-bar {
+    gap: 10px;
+}
+
+.trace-event-select {
+    width: 210px;
+    flex: 0 0 210px;
+}
+
+.trace-search-input {
+    flex: 1 1 240px;
+    min-width: 180px;
+}
+
+.trace-console {
+    background: #10151d;
+    border: 1px solid #242e3d;
+    border-radius: 10px;
+    padding: 12px;
+    max-height: 560px;
+    overflow: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.55;
+    display: grid;
+    gap: 4px;
+}
+
+.trace-line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 5px 8px;
+    border-radius: 6px;
+    color: #d6deeb;
+    background: rgba(255, 255, 255, 0.02);
+    border-left: 2px solid transparent;
+}
+
+.trace-line:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.trace-ts {
+    color: #7c8aa1;
+    white-space: nowrap;
+}
+
+.trace-level {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+}
+
+.trace-level.is-info {
+    background: rgba(0, 177, 115, 0.18);
+    color: #45e2a7;
+}
+
+.trace-level.is-warn {
+    background: rgba(245, 158, 11, 0.22);
+    color: #fbbf24;
+}
+
+.trace-level.is-error {
+    background: rgba(239, 68, 68, 0.22);
+    color: #f87171;
+}
+
+.trace-event {
+    color: #60a5fa;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.trace-kv {
+    color: #9fb0c8;
+    word-break: break-word;
+}
+
+.trace-kv b {
+    color: #f1f5f9;
+    font-weight: 600;
+}
+
+.trace-kv.is-payload {
+    color: #86efac;
+}
+
+.trace-kv.is-detail {
+    color: #cbd5e1;
+}
+
+.trace-copy-btn {
+    margin-left: auto;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    background: transparent;
+    color: #94a3b8;
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.trace-copy-btn:hover {
+    color: #ffffff;
+    border-color: rgba(148, 163, 184, 0.5);
+}
+
 /* Existing pages compatibility styles */
 .blacklist-create {
     display: grid;

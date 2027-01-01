@@ -12,6 +12,7 @@ import com.jmqx.session.ClientSession;
 import com.jmqx.session.QueuedPublish;
 import com.jmqx.session.SessionRegistry;
 import com.jmqx.session.SessionStateManager;
+import com.jmqx.trace.LogTraceManager;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
@@ -21,6 +22,8 @@ import io.netty.handler.codec.mqtt.MqttQoS;
 import io.netty.handler.codec.mqtt.MqttVersion;
 import io.netty.util.ReferenceCountUtil;
 
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -57,6 +60,7 @@ public final class PublishRouter {
     private final boolean publishNoLocalEnabled;
     private final SessionStateManager sessionStateManager;
     private final Logger logger;
+    private volatile LogTraceManager logTraceManager;
 
     private final ConcurrentMap<String, AtomicLong> sharedGroupNodeRoundRobin = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, SharedGroupNodeOrderSnapshot> sharedGroupNodeOrderSnapshots = new ConcurrentHashMap<>();
@@ -115,6 +119,10 @@ public final class PublishRouter {
         this.publishNoLocalEnabled = publishNoLocalEnabled;
         this.sessionStateManager = sessionStateManager;
         this.logger = logger == null ? Logger.getLogger(PublishRouter.class.getName()) : logger;
+    }
+
+    public void setLogTraceManager(LogTraceManager logTraceManager) {
+        this.logTraceManager = logTraceManager;
     }
 
     /**
@@ -411,6 +419,7 @@ public final class PublishRouter {
                             channel.write(preEncodedV311.retainedDuplicate());
                         }
                         channelsToFlush.add(channel);
+                        emitDeliveryTrace(sourceClientId, session, topic, effectiveQos, outRetain, payload);
                         continue;
                     } catch (IllegalArgumentException ignored) {
                         rawEncodingFailed = true;
@@ -428,6 +437,7 @@ public final class PublishRouter {
                 if (effectiveQos == MqttQoS.AT_MOST_ONCE.value()) {
                     channel.write(MqttPacketFactory.buildQos0PublishMessage(topic, payload.retainedSlice(), outRetain, outProps));
                     channelsToFlush.add(channel);
+                    emitDeliveryTrace(sourceClientId, session, topic, effectiveQos, outRetain, payload);
                     continue;
                 }
                 int packetId = inflightManager.nextOutboundPacketId(subscriber);
@@ -435,11 +445,13 @@ public final class PublishRouter {
                     inflightManager.trackInflightQos1(subscriber, packetId, topic, payload.toBytes());
                     channel.write(MqttPacketFactory.buildQos1PublishMessage(topic, payload.retainedSlice(), packetId, false, outRetain, outProps));
                     channelsToFlush.add(channel);
+                    emitDeliveryTrace(sourceClientId, session, topic, effectiveQos, outRetain, payload);
                     continue;
                 }
                 inflightManager.trackInflightQos2(subscriber, packetId, topic, payload.toBytes());
                 channel.write(MqttPacketFactory.buildQos2PublishMessage(topic, payload.retainedSlice(), packetId, false, outRetain, outProps));
                 channelsToFlush.add(channel);
+                emitDeliveryTrace(sourceClientId, session, topic, effectiveQos, outRetain, payload);
             }
             flushDeliveryChannels(channelsToFlush);
         } finally {
@@ -447,6 +459,42 @@ public final class PublishRouter {
             ReferenceCountUtil.safeRelease(preEncodedV5);
             channelsToFlush.clear();
         }
+    }
+
+    private void emitDeliveryTrace(
+        String sourceClientId,
+        ClientSession session,
+        String topic,
+        int effectiveQos,
+        boolean outRetain,
+        RoutablePayload payload
+    ) {
+        LogTraceManager tracer = this.logTraceManager;
+        if (tracer == null || !tracer.hasActiveTraces() || session == null) {
+            return;
+        }
+        String clientIp = "";
+        Channel channel = session.channel();
+        if (channel != null) {
+            SocketAddress remote = channel.remoteAddress();
+            if (remote instanceof InetSocketAddress inet && inet.getAddress() != null) {
+                clientIp = inet.getAddress().getHostAddress();
+            } else if (remote != null) {
+                clientIp = remote.toString();
+            }
+        }
+        tracer.emit(
+            "INFO",
+            "mqtt_message_delivered",
+            session.clientId(),
+            clientIp,
+            session.username(),
+            topic,
+            effectiveQos,
+            outRetain,
+            payload == null ? null : payload.toBytes(),
+            sourceClientId == null ? "" : "from=" + sourceClientId
+        );
     }
 
     /**

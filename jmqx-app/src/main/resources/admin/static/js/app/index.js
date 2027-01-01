@@ -12,6 +12,7 @@ import { builtInUsersPageMethods } from "./pages/built-in-users.js";
 import { bridgePageMethods } from "./pages/bridge.js";
 import { rulesPageMethods } from "./pages/rules.js";
 import { websocketPageMethods } from "./pages/websocket.js";
+import { tracesPageMethods } from "./pages/traces.js";
 import { opsPageMethods } from "./pages/ops.js";
 import { auditPageMethods } from "./pages/audit.js";
 import { adminTemplate } from "./template.js";
@@ -54,6 +55,7 @@ export function createAdminApp() {
             this.disconnectDashboardStream();
             this.stopOverviewPolling();
             this.disconnectWsTool();
+            this.stopTraceLogPolling();
             if (this.refreshClientsTimer) {
                 clearTimeout(this.refreshClientsTimer);
                 this.refreshClientsTimer = null;
@@ -72,6 +74,7 @@ export function createAdminApp() {
             ...bridgePageMethods,
             ...rulesPageMethods,
             ...websocketPageMethods,
+            ...tracesPageMethods,
             ...opsPageMethods,
             ...auditPageMethods
         },

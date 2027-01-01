@@ -71,6 +71,7 @@ import com.jmqx.store.rocksdb.RocksDbWillMessageStore;
 import com.jmqx.store.rocksdb.StorageDurabilityMode;
 import com.jmqx.store.rocksdb.UnifiedRocksDbEngine;
 import com.jmqx.store.will.WillMessageStore;
+import com.jmqx.trace.LogTraceManager;
 import com.jmqx.transport.ConnectionMetrics;
 import com.jmqx.transport.NettyMqttEndpointServer;
 import com.jmqx.transport.NettyTransportSupport;
@@ -285,6 +286,8 @@ public class JmqxApplication {
         );
         RuleEngine ruleEngine = new RuleEngine();
         brokerMessageHandler.setRuleEngine(ruleEngine);
+        LogTraceManager logTraceManager = new LogTraceManager();
+        brokerMessageHandler.setLogTraceManager(logTraceManager);
         if (context.storageDurabilityMode() != StorageDurabilityMode.MEMORY_FIRST) {
             brokerMessageHandler.setOfflineMQueueStore(new RocksDbOfflineMQueueStore(stores.unifiedRocksDbEngine()));
             brokerMessageHandler.setPersistentSessionStore(new RocksDbPersistentSessionStore(stores.unifiedRocksDbEngine()));
@@ -351,6 +354,7 @@ public class JmqxApplication {
         );
         apiV2Router.setSubscriptionRegistry(context.subscriptionRegistry());
         apiV2Router.setRetainedMessageStore(stores.retainedMessageStore());
+        apiV2Router.setLogTraceManager(logTraceManager);
         apiV2Router.setWebsocketEndpoint(
                 context.brokerProperties().getWebsocketPort(),
                 context.brokerProperties().getWebsocketPath()

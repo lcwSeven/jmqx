@@ -26,6 +26,7 @@ import com.jmqx.store.retained.RetainedMessage;
 import com.jmqx.store.retained.RetainedMessageStore;
 import com.jmqx.store.retained.RetainedStoreMetrics;
 import com.jmqx.store.will.WillMessageStore;
+import com.jmqx.trace.LogTraceManager;
 import com.jmqx.transport.ConnectionMetrics;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -135,6 +136,8 @@ class ObservabilityAndApiV2Test {
             new BrokerRateLimitConfig(false, 0, false, 0, "", false, 0, 0, "", 60, 300)
         );
         brokerHandler.setRuleEngine(ruleEngine);
+        LogTraceManager logTraceManager = new LogTraceManager();
+        brokerHandler.setLogTraceManager(logTraceManager);
 
         GracefulDrainController drainController = new GracefulDrainController(sessionRegistry, brokerHandler, null);
         BrokerMetricsRegistry metricsRegistry = new BrokerMetricsRegistry(
@@ -161,6 +164,7 @@ class ObservabilityAndApiV2Test {
         );
         apiV2Router.setSubscriptionRegistry(subscriptionRegistry);
         apiV2Router.setRetainedMessageStore(inMemoryRetained);
+        apiV2Router.setLogTraceManager(logTraceManager);
         apiV2Router.setWebsocketEndpoint(8083, "/mqtt");
 
         AdminAuthRuntime authRuntime = new AdminAuthRuntime(new AdminAuthRuntime.Config("admin", "secret", "super_admin"));
@@ -240,6 +244,7 @@ class ObservabilityAndApiV2Test {
             assertTrue(status.body().contains("\"inboundBytes\":512"));
             assertTrue(status.body().contains("\"outboundBytes\":0"));
             assertTrue(status.body().contains("\"uptimeMs\":"));
+            assertTrue(status.body().contains("\"activeTraces\":0"));
             assertTrue(status.body().contains("\"websocketPort\":8083"));
 
             HttpResponse<String> members = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/cluster/members")).header("Authorization", basicAuth).GET().build(), HttpResponse.BodyHandlers.ofString());
@@ -293,6 +298,19 @@ class ObservabilityAndApiV2Test {
             assertEquals(200, delResp.statusCode());
             assertTrue(ruleEngine.listRules().isEmpty());
 
+            // 4b. Log Trace lifecycle via API v2
+            String createTraceJson = "{\"name\":\"trace-drain-c1\",\"type\":\"clientid\",\"filter\":\"drain-c1\",\"durationMinutes\":10,\"payloadFormat\":\"text\"}";
+            HttpResponse<String> createTraceResp = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/traces"))
+                .header("Authorization", basicAuth)
+                .POST(HttpRequest.BodyPublishers.ofString(createTraceJson)).build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, createTraceResp.statusCode());
+            assertTrue(createTraceResp.body().contains("\"status\":\"running\""));
+
+            HttpResponse<String> listTracesResp = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/traces"))
+                .header("Authorization", basicAuth).GET().build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, listTracesResp.statusCode());
+            assertTrue(listTracesResp.body().contains("\"name\":\"trace-drain-c1\""));
+
             // 5. Graceful drain: connect MQTT 5.0 client, trigger drain, verify DISCONNECT(0x8B), /readyz=503, new CONNECT refused
             brokerHandler.onMessage(mqtt5Client.pipeline().firstContext(), MqttMessageBuilders.connect()
                 .protocolVersion(MqttVersion.MQTT_5)
@@ -317,6 +335,25 @@ class ObservabilityAndApiV2Test {
             assertEquals(200, subsFiltered.statusCode());
             assertTrue(subsFiltered.body().contains("\"total\":1"));
             assertTrue(subsFiltered.body().contains("\"topic\":\"sensors/+/temp\""));
+
+            HttpResponse<String> traceLogsResp = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/traces/trace-drain-c1/logs"))
+                .header("Authorization", basicAuth).GET().build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, traceLogsResp.statusCode());
+            assertTrue(traceLogsResp.body().contains("mqtt_connected"));
+
+            HttpResponse<String> traceDownloadResp = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/traces/trace-drain-c1/download"))
+                .header("Authorization", basicAuth).GET().build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, traceDownloadResp.statusCode());
+            assertTrue(traceDownloadResp.body().contains("trace-drain-c1.log"));
+
+            HttpResponse<String> traceStopResp = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/traces/trace-drain-c1/stop"))
+                .header("Authorization", basicAuth)
+                .POST(HttpRequest.BodyPublishers.ofString("{}")).build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, traceStopResp.statusCode());
+
+            HttpResponse<String> traceDelResp = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/traces/trace-drain-c1"))
+                .header("Authorization", basicAuth).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, traceDelResp.statusCode());
 
             HttpResponse<String> drainResp = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/node/drain"))
                 .header("Authorization", basicAuth)

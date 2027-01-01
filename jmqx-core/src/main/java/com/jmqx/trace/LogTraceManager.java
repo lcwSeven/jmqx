@@ -1,0 +1,187 @@
+package com.jmqx.trace;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Pattern;
+
+/**
+ * Thread-safe registry for live broker log traces.
+ *
+ * <p>When no trace rules exist, {@link #hasActiveTraces()} exits after a single volatile read so
+ * the broker hot path incurs zero allocations and negligible overhead.</p>
+ */
+public final class LogTraceManager {
+    public static final int MAX_TRACES = 32;
+    private static final Pattern NAME_PATTERN = Pattern.compile("[a-zA-Z0-9._-]{1,64}");
+    private static final String DASHBOARD_TOPIC_PREFIX = "$SYS/dashboard/";
+
+    private final CopyOnWriteArrayList<LogTraceRule> rules = new CopyOnWriteArrayList<>();
+    private volatile boolean anyRulePresent;
+
+    public boolean hasActiveTraces() {
+        if (!anyRulePresent) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        for (LogTraceRule rule : rules) {
+            if (rule.isRunning(now)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public int activeTraceCount() {
+        if (!anyRulePresent) {
+            return 0;
+        }
+        long now = System.currentTimeMillis();
+        int count = 0;
+        for (LogTraceRule rule : rules) {
+            if (rule.isRunning(now)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public LogTraceRule createTrace(
+        String name,
+        TraceFilterType type,
+        String filter,
+        long startAtMs,
+        long endAtMs,
+        String payloadFormat
+    ) {
+        return createTrace(name, type, filter, startAtMs, endAtMs, payloadFormat, LogTraceRule.DEFAULT_MAX_ENTRIES);
+    }
+
+    public synchronized LogTraceRule createTrace(
+        String name,
+        TraceFilterType type,
+        String filter,
+        long startAtMs,
+        long endAtMs,
+        String payloadFormat,
+        int maxEntries
+    ) {
+        String trimmedName = name == null ? "" : name.trim();
+        if (!NAME_PATTERN.matcher(trimmedName).matches()) {
+            throw new IllegalArgumentException("trace name must match [a-zA-Z0-9._-]{1,64}");
+        }
+        if (type == null) {
+            throw new IllegalArgumentException("trace filter type is required");
+        }
+        String trimmedFilter = filter == null ? "" : filter.trim();
+        if (trimmedFilter.isEmpty()) {
+            throw new IllegalArgumentException("trace filter value is required");
+        }
+        if (endAtMs <= startAtMs) {
+            throw new IllegalArgumentException("endAt must be greater than startAt");
+        }
+        if (rules.size() >= MAX_TRACES) {
+            throw new IllegalArgumentException("maximum number of traces (" + MAX_TRACES + ") reached");
+        }
+        for (LogTraceRule existing : rules) {
+            if (existing.name().equals(trimmedName)) {
+                throw new IllegalArgumentException("trace already exists: " + trimmedName);
+            }
+        }
+        LogTraceRule rule = new LogTraceRule(
+            trimmedName,
+            type,
+            trimmedFilter,
+            startAtMs,
+            endAtMs,
+            payloadFormat,
+            maxEntries,
+            System.currentTimeMillis()
+        );
+        rules.add(rule);
+        anyRulePresent = true;
+        return rule;
+    }
+
+    public List<Map<String, Object>> listTraces() {
+        long now = System.currentTimeMillis();
+        List<LogTraceRule> copy = new ArrayList<>(rules);
+        copy.sort(Comparator.comparingLong(LogTraceRule::createdAtMs).reversed());
+        List<Map<String, Object>> out = new ArrayList<>(copy.size());
+        for (LogTraceRule rule : copy) {
+            out.add(rule.toSummaryMap(now));
+        }
+        return out;
+    }
+
+    public Optional<LogTraceRule> getTrace(String name) {
+        if (name == null || name.isBlank()) {
+            return Optional.empty();
+        }
+        for (LogTraceRule rule : rules) {
+            if (rule.name().equals(name)) {
+                return Optional.of(rule);
+            }
+        }
+        return Optional.empty();
+    }
+
+    public synchronized boolean stopTrace(String name) {
+        Optional<LogTraceRule> existing = getTrace(name);
+        if (existing.isEmpty()) {
+            return false;
+        }
+        existing.get().stop();
+        return true;
+    }
+
+    public synchronized boolean deleteTrace(String name) {
+        if (name == null || name.isBlank()) {
+            return false;
+        }
+        boolean removed = rules.removeIf(rule -> rule.name().equals(name));
+        anyRulePresent = !rules.isEmpty();
+        return removed;
+    }
+
+    public boolean clearTraceLogs(String name) {
+        Optional<LogTraceRule> existing = getTrace(name);
+        if (existing.isEmpty()) {
+            return false;
+        }
+        existing.get().clearEntries();
+        return true;
+    }
+
+    public void emit(
+        String level,
+        String event,
+        String clientId,
+        String clientIp,
+        String username,
+        String topic,
+        int qos,
+        boolean retain,
+        byte[] payloadBytes,
+        String detail
+    ) {
+        if (!anyRulePresent) {
+            return;
+        }
+        if ("system".equals(clientId) && topic != null && topic.startsWith(DASHBOARD_TOPIC_PREFIX)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (LogTraceRule rule : rules) {
+            if (!rule.isRunning(now)) {
+                continue;
+            }
+            if (rule.matches(clientId, clientIp, username, topic)) {
+                rule.record(now, level, event, clientId, clientIp, username, topic, qos, retain, payloadBytes, detail);
+            }
+        }
+    }
+}

@@ -22,8 +22,12 @@ import com.jmqx.session.ClientSession;
 import com.jmqx.session.SessionRegistry;
 import com.jmqx.store.retained.RetainedMessage;
 import com.jmqx.store.retained.RetainedMessageStore;
+import com.jmqx.trace.LogTraceManager;
+import com.jmqx.trace.LogTraceRule;
+import com.jmqx.trace.TraceFilterType;
 import com.jmqx.transport.ConnectionMetrics;
 
+import java.net.URLDecoder;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -62,6 +66,7 @@ public final class AdminApiV2Router {
     private volatile RuleReplicationGateway ruleReplicationGateway;
     private volatile SubscriptionRegistry subscriptionRegistry;
     private volatile RetainedMessageStore retainedMessageStore;
+    private volatile LogTraceManager logTraceManager;
     private volatile int websocketPort = 8083;
     private volatile String websocketPath = "/mqtt";
 
@@ -114,6 +119,10 @@ public final class AdminApiV2Router {
 
     public void setRetainedMessageStore(RetainedMessageStore retainedMessageStore) {
         this.retainedMessageStore = retainedMessageStore;
+    }
+
+    public void setLogTraceManager(LogTraceManager logTraceManager) {
+        this.logTraceManager = logTraceManager;
     }
 
     public void setWebsocketEndpoint(int websocketPort, String websocketPath) {
@@ -224,6 +233,23 @@ public final class AdminApiV2Router {
                 handleDeleteRetained(body, writer);
                 return true;
             }
+            if ("/api/v2/traces".equals(path) && "GET".equals(method)) {
+                if (logTraceManager == null) {
+                    writeJson(writer, 200, Map.of("total", 0, "traces", List.of()));
+                    return true;
+                }
+                List<Map<String, Object>> traces = logTraceManager.listTraces();
+                writeJson(writer, 200, Map.of("total", traces.size(), "traces", traces));
+                return true;
+            }
+            if ("/api/v2/traces".equals(path) && "POST".equals(method)) {
+                handleCreateTrace(body, writer);
+                return true;
+            }
+            if (path.startsWith("/api/v2/traces/")) {
+                handleTraceSubRoute(method, path.substring("/api/v2/traces/".length()), params, writer);
+                return true;
+            }
             if ("/api/v2/cluster/members".equals(path) && "GET".equals(method)) {
                 long now = System.currentTimeMillis();
                 List<?> members = membershipRegistry == null ? List.of() : membershipRegistry.activeMembers(now);
@@ -315,6 +341,7 @@ public final class AdminApiV2Router {
         map.put("activeSessions", sessionRegistry == null ? 0 : sessionRegistry.list().size());
         map.put("activeSubscriptions", activeSubscriptions);
         map.put("retainedCount", retainedCount);
+        map.put("activeTraces", logTraceManager == null ? 0 : logTraceManager.activeTraceCount());
         map.put("inboundBytes", connectionMetrics == null ? 0L : connectionMetrics.getInboundBytes());
         map.put("outboundBytes", connectionMetrics == null ? 0L : connectionMetrics.getOutboundBytes());
         map.put("uptimeMs", Math.max(0L, System.currentTimeMillis() - startedAtMs));
@@ -411,6 +438,130 @@ public final class AdminApiV2Router {
         out.put("messages", items);
         out.put("metrics", retainedMessageStore == null ? Map.of() : retainedMessageStore.metrics());
         return out;
+    }
+
+    private void handleCreateTrace(String body, ResponseWriter writer) throws Exception {
+        if (logTraceManager == null) {
+            writeJson(writer, 503, Map.of("error", "log trace manager unavailable"));
+            return;
+        }
+        JsonNode root = MAPPER.readTree(body == null || body.isBlank() ? "{}" : body);
+        String name = root.path("name").asText("").trim();
+        TraceFilterType type = TraceFilterType.from(root.path("type").asText("clientid"));
+        String filter = root.path("filter").asText("").trim();
+        String payloadFormat = root.path("payloadFormat").asText("text").trim();
+        long now = System.currentTimeMillis();
+        long startAt = root.path("startAt").asLong(0L);
+        if (startAt <= 0L) {
+            startAt = now;
+        }
+        long endAt = root.path("endAt").asLong(0L);
+        if (endAt <= 0L) {
+            int durationMinutes = root.path("durationMinutes").asInt(30);
+            if (durationMinutes <= 0) {
+                durationMinutes = 30;
+            }
+            endAt = startAt + Math.min(durationMinutes, 10_080) * 60_000L;
+        }
+        LogTraceRule rule = logTraceManager.createTrace(name, type, filter, startAt, endAt, payloadFormat);
+        writeJson(writer, 200, rule.toSummaryMap(System.currentTimeMillis()));
+    }
+
+    private void handleTraceSubRoute(
+        String method,
+        String suffix,
+        Map<String, String> query,
+        ResponseWriter writer
+    ) throws Exception {
+        if (logTraceManager == null) {
+            writeJson(writer, 503, Map.of("error", "log trace manager unavailable"));
+            return;
+        }
+        String trimmed = suffix == null ? "" : suffix.trim();
+        if (trimmed.isEmpty()) {
+            writeJson(writer, 400, Map.of("error", "trace name is required"));
+            return;
+        }
+        int slashIdx = trimmed.indexOf('/');
+        if (slashIdx < 0) {
+            String name = URLDecoder.decode(trimmed, StandardCharsets.UTF_8);
+            if ("DELETE".equals(method)) {
+                boolean deleted = logTraceManager.deleteTrace(name);
+                if (!deleted) {
+                    writeJson(writer, 404, Map.of("error", "trace not found", "name", name));
+                    return;
+                }
+                writeJson(writer, 200, Map.of("deleted", true, "name", name));
+                return;
+            }
+            if ("GET".equals(method)) {
+                LogTraceRule rule = logTraceManager.getTrace(name).orElse(null);
+                if (rule == null) {
+                    writeJson(writer, 404, Map.of("error", "trace not found", "name", name));
+                    return;
+                }
+                writeJson(writer, 200, rule.toSummaryMap(System.currentTimeMillis()));
+                return;
+            }
+            writeJson(writer, 405, Map.of("error", "method not allowed"));
+            return;
+        }
+
+        String name = URLDecoder.decode(trimmed.substring(0, slashIdx), StandardCharsets.UTF_8);
+        String action = trimmed.substring(slashIdx + 1);
+        if ("stop".equals(action) && ("POST".equals(method) || "PUT".equals(method))) {
+            boolean stopped = logTraceManager.stopTrace(name);
+            if (!stopped) {
+                writeJson(writer, 404, Map.of("error", "trace not found", "name", name));
+                return;
+            }
+            writeJson(writer, 200, Map.of("stopped", true, "name", name));
+            return;
+        }
+        if ("clear".equals(action) && "POST".equals(method)) {
+            boolean cleared = logTraceManager.clearTraceLogs(name);
+            if (!cleared) {
+                writeJson(writer, 404, Map.of("error", "trace not found", "name", name));
+                return;
+            }
+            writeJson(writer, 200, Map.of("cleared", true, "name", name));
+            return;
+        }
+        if ("logs".equals(action) && "GET".equals(method)) {
+            LogTraceRule rule = logTraceManager.getTrace(name).orElse(null);
+            if (rule == null) {
+                writeJson(writer, 404, Map.of("error", "trace not found", "name", name));
+                return;
+            }
+            String search = query.getOrDefault("search", "");
+            String event = query.getOrDefault("event", "all");
+            int limit = 500;
+            try {
+                if (query.containsKey("limit")) {
+                    limit = Integer.parseInt(query.get("limit"));
+                }
+            } catch (NumberFormatException ignored) {
+                limit = 500;
+            }
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("trace", rule.toSummaryMap(System.currentTimeMillis()));
+            out.put("entries", rule.snapshotEntries(search, event, limit));
+            writeJson(writer, 200, out);
+            return;
+        }
+        if ("download".equals(action) && "GET".equals(method)) {
+            LogTraceRule rule = logTraceManager.getTrace(name).orElse(null);
+            if (rule == null) {
+                writeJson(writer, 404, Map.of("error", "trace not found", "name", name));
+                return;
+            }
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("filename", name + ".log");
+            out.put("content", rule.exportLogText());
+            writeJson(writer, 200, out);
+            return;
+        }
+        writeJson(writer, 404, Map.of("error", "not found", "path", "/api/v2/traces/" + trimmed));
     }
 
     private void handleDeleteRetained(String body, ResponseWriter writer) throws Exception {

@@ -8,6 +8,7 @@ import { builtInUsersPageTemplate } from "./pages/built-in-users-template.js";
 import { bridgePageTemplate } from "./pages/bridge-template.js";
 import { rulesPageTemplate } from "./pages/rules-template.js";
 import { websocketPageTemplate } from "./pages/websocket-template.js";
+import { tracesPageTemplate } from "./pages/traces-template.js";
 import { opsPageTemplate } from "./pages/ops-template.js";
 import { auditPageTemplate } from "./pages/audit-template.js";
 
@@ -149,6 +150,10 @@ export const adminTemplate = `
             <button class="menu-item" :class="{ active: activeMenu === 'websocket' }" :title="tr('menu.websocket')" @click="setMenu('websocket')">
               <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>
               <span v-if="!sidebarCollapsed" class="menu-label">{{ tr('menu.websocket') }}</span>
+            </button>
+            <button class="menu-item" :class="{ active: activeMenu === 'traces' }" :title="tr('menu.traces')" @click="setMenu('traces')">
+              <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M8 11h2l1.2-2.5L12.8 13 14 11h1"/></svg></span>
+              <span v-if="!sidebarCollapsed" class="menu-label">{{ tr('menu.traces') }}</span>
             </button>
 
             <div v-if="!sidebarCollapsed" class="menu-title">{{ tr('sidebar.section.system') }}</div>
@@ -305,6 +310,7 @@ export const adminTemplate = `
             ${bridgePageTemplate}
             ${rulesPageTemplate}
             ${websocketPageTemplate}
+            ${tracesPageTemplate}
             ${opsPageTemplate}
             ${auditPageTemplate}
           </main>

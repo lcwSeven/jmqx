@@ -40,6 +40,7 @@ import com.jmqx.store.retained.RetainedMessageStore;
 import com.jmqx.store.qos.Qos1InflightStore;
 import com.jmqx.store.qos.Qos2InflightStore;
 import com.jmqx.store.will.WillMessageStore;
+import com.jmqx.trace.LogTraceManager;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
@@ -156,6 +157,7 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
     private final VirtualThreadBulkheadExecutor connectAuthExecutor;
     private final VirtualThreadBulkheadExecutor publishAclExecutor;
     private volatile RuleEngine ruleEngine;
+    private volatile LogTraceManager logTraceManager;
     private volatile PersistentSessionStore persistentSessionStore = PersistentSessionStore.NOOP;
     private final AtomicBoolean draining = new AtomicBoolean(false);
     private final SecurityPipelineMetrics securityPipelineMetrics;
@@ -274,6 +276,34 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
 
     public void setRuleEngine(RuleEngine ruleEngine) {
         this.ruleEngine = ruleEngine;
+    }
+
+    public void setLogTraceManager(LogTraceManager logTraceManager) {
+        this.logTraceManager = logTraceManager;
+        this.publishRouter.setLogTraceManager(logTraceManager);
+    }
+
+    private boolean isTracingEnabled() {
+        LogTraceManager tracer = this.logTraceManager;
+        return tracer != null && tracer.hasActiveTraces();
+    }
+
+    private void traceEvent(
+        String level,
+        String event,
+        String clientId,
+        String clientIp,
+        String username,
+        String topic,
+        int qos,
+        boolean retain,
+        byte[] payload,
+        String detail
+    ) {
+        LogTraceManager tracer = this.logTraceManager;
+        if (tracer != null && tracer.hasActiveTraces()) {
+            tracer.emit(level, event, clientId, clientIp, username, topic, qos, retain, payload, detail);
+        }
     }
 
     public void setOfflineMQueueStore(OfflineMQueueStore offlineMQueueStore) {
@@ -423,6 +453,11 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
                     expireAtMs,
                     MqttProperties.NO_PROPERTIES
                 );
+                if (isTracingEnabled()) {
+                    traceEvent("WARN", "mqtt_will_published", clientId, clientIp, username,
+                        willToPublish.topic(), willToPublish.qos(), willToPublish.retain(),
+                        willToPublish.payload(), "delaySeconds=" + willDelaySeconds);
+                }
                 LOG.fine(() -> "[WILL] published clientId=" + clientId + ", topic=" + willToPublish.topic());
             }
             willMessageStore.remove(clientId);
@@ -466,6 +501,10 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             gracefulDisconnect,
             (topic, payload, qos) -> publishInternal("system", topic, payload, qos, false)
         );
+        if (isTracingEnabled()) {
+            traceEvent("INFO", "mqtt_disconnected", clientId, clientIp, username, "", 0, false, null,
+                "graceful=" + gracefulDisconnect + " cleanStart=" + cleanStart + " hasWill=" + hasWill);
+        }
         LOG.fine(() -> "[SESSION] offline clientId=" + clientId
             + ", cleanStart=" + cleanStart + ", sessionExpirySeconds=" + sessionExpirySeconds
             + ", retainedOffline=" + retainedOffline);
@@ -643,6 +682,11 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         }
         LOG.warning(() -> "[CONNECT] rejected oversize will payload, clientId=" + clientId
             + ", maxWillPayloadBytes=" + maxWillPayloadBytes);
+        if (isTracingEnabled()) {
+            traceEvent("WARN", "mqtt_connect_failed", clientId, resolveClientIp(ctx.channel()),
+                message.payload().userName(), "", 0, false, null,
+                "reason=will_payload_too_large max=" + maxWillPayloadBytes);
+        }
         rejectConnection(ctx, MqttConnectReturnCode.CONNECTION_REFUSED_NOT_AUTHORIZED, mqtt5);
         return true;
     }
@@ -652,6 +696,10 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             return false;
         }
         LOG.warning(() -> "[CONNECT] blacklisted client rejected, clientId=" + clientId + ", clientIp=" + clientIp);
+        if (isTracingEnabled()) {
+            traceEvent("WARN", "mqtt_connect_failed", clientId, clientIp, "", "", 0, false, null,
+                "reason=blacklisted");
+        }
         rejectConnection(ctx, MqttConnectReturnCode.CONNECTION_REFUSED_NOT_AUTHORIZED, mqtt5);
         return true;
     }
@@ -777,6 +825,10 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         Set<String> packetNewSubscriptions = new LinkedHashSet<>();
         List<Integer> grantedQos = new ArrayList<>(topicSubscriptions.size());
         Set<String> retainedReplayFilters = retainedEnabled ? new LinkedHashSet<>() : Collections.emptySet();
+        String traceClientIp = isTracingEnabled() ? resolveClientIp(ctx.channel()) : "";
+        String traceUsername = isTracingEnabled()
+            ? sessionRegistry.get(clientId).map(ClientSession::username).orElse("")
+            : "";
         for (int i = 0; i < topicSubscriptions.size(); i++) {
             MqttTopicSubscription subscription = topicSubscriptions.get(i);
             String topicFilter = subscription.topicFilter();
@@ -784,12 +836,20 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             boolean isExisting = existingSubscriptions.containsKey(topicFilter) || packetNewSubscriptions.contains(topicFilter);
             if (!isExisting && projectedSubscriptionCount >= maxSubscriptionsPerClient) {
                 grantedQos.add(MqttQoS.FAILURE.value());
+                if (isTracingEnabled()) {
+                    traceEvent("WARN", "mqtt_subscribe_denied", clientId, traceClientIp, traceUsername,
+                        topicFilter, 0, false, null, "reason=max_subscriptions_exceeded");
+                }
                 LOG.warning(() -> "[SUBSCRIBE] rejected by maxSubscriptionsPerClient, clientId=" + clientId
                         + ", topicFilter=" + topicFilter + ", limit=" + maxSubscriptionsPerClient);
                 continue;
             }
             if (decisions[i] != AclDecision.ALLOW) {
                 grantedQos.add(MqttQoS.FAILURE.value());
+                if (isTracingEnabled()) {
+                    traceEvent("WARN", "mqtt_subscribe_denied", clientId, traceClientIp, traceUsername,
+                        topicFilter, 0, false, null, "reason=acl_denied");
+                }
                 LOG.warning(() -> "[ACL] subscribe denied clientId=" + clientId + ", topicFilter=" + topicFilter);
                 continue;
             }
@@ -809,6 +869,10 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             SharedSubscription.Parsed shared = SharedSubscription.parse(topicFilter);
             if (shared != null && !sharedSubscriptionManager.register(shared.group(), clientId)) {
                 grantedQos.add(MqttQoS.FAILURE.value());
+                if (isTracingEnabled()) {
+                    traceEvent("WARN", "mqtt_subscribe_denied", clientId, traceClientIp, traceUsername,
+                        topicFilter, 0, false, null, "reason=shared_group_limit group=" + shared.group());
+                }
                 LOG.warning(() -> "[SHARED] subscribe rejected by group limit clientId=" + clientId
                     + ", group=" + shared.group() + ", topicFilter=" + topicFilter);
                 continue;
@@ -828,6 +892,12 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
                 && (retainHandling == 0 || (retainHandling == 1 && !isExisting));
             if (shouldReplayRetained) {
                 retainedReplayFilters.add(normalizedFilter);
+            }
+            if (isTracingEnabled()) {
+                traceEvent("INFO", "mqtt_subscribed", clientId, traceClientIp, traceUsername,
+                    topicFilter, effectiveQos, false, null,
+                    "grantedQos=" + effectiveQos + " noLocal=" + noLocal
+                        + (shared != null ? " sharedGroup=" + shared.group() : ""));
             }
             LOG.fine(() -> "[SUBSCRIBE] clientId=" + clientId + ", topicFilter=" + topicFilter
                     + ", qos=" + qos + ", effectiveQos=" + effectiveQos
@@ -876,6 +946,13 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             persistSessionSnapshot(clientId, unsubState.sessionExpiryIntervalSeconds(), 0L);
         }
         scheduleClientSubscriptionsSync(clientId);
+        if (isTracingEnabled() && topics != null) {
+            String unsubIp = resolveClientIp(ctx.channel());
+            String unsubUser = sessionRegistry.get(clientId).map(ClientSession::username).orElse("");
+            for (String topicFilter : topics) {
+                traceEvent("INFO", "mqtt_unsubscribed", clientId, unsubIp, unsubUser, topicFilter, 0, false, null, "");
+            }
+        }
         LOG.fine(() -> "[UNSUBSCRIBE] clientId=" + clientId + ", topics=" + topics);
     }
 
@@ -1797,9 +1874,17 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         }
         if (error != null) {
             securityPipelineMetrics.recordConnectAuthError(authDurationNanos, connectContext.clientId(), error);
+            if (isTracingEnabled()) {
+                traceEvent("WARN", "mqtt_connect_failed", connectContext.clientId(), connectContext.clientIp(),
+                    connectContext.username(), "", 0, false, null, "reason=auth_error error=" + error.getMessage());
+            }
             LOG.log(Level.WARNING, "[CONNECT] async auth failed clientId=" + connectContext.clientId(), error);
         } else {
             securityPipelineMetrics.recordConnectAuthFailure(authDurationNanos, connectContext.clientId());
+            if (isTracingEnabled()) {
+                traceEvent("WARN", "mqtt_connect_failed", connectContext.clientId(), connectContext.clientIp(),
+                    connectContext.username(), "", 0, false, null, "reason=auth_failed");
+            }
             LOG.warning("[CONNECT] auth failed clientId=" + connectContext.clientId()
                 + ", username=" + connectContext.username());
         }
@@ -1860,6 +1945,14 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             connectedAt.toEpochMilli()
         );
         scheduleClientSubscriptionsSync(connectContext.clientId());
+        if (isTracingEnabled()) {
+            traceEvent("INFO", "mqtt_connected", connectContext.clientId(), connectContext.clientIp(),
+                connectContext.username(), "", 0, false, null,
+                "protocol=" + (connectContext.mqtt5() ? "MQTT_5" : "MQTT_3_1_1")
+                    + " cleanStart=" + connectContext.cleanStart()
+                    + " keepAlive=" + connectContext.keepAliveSeconds()
+                    + " sessionPresent=" + sessionPresent);
+        }
         logAcceptedConnect(connectContext);
     }
 
@@ -1991,6 +2084,12 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         );
         LOG.log(Level.WARNING, "[ACL] async publish acl failed clientId=" + publishContext.clientId()
             + ", topic=" + publishContext.topic(), error);
+        if (isTracingEnabled()) {
+            traceEvent("WARN", "mqtt_publish_denied", publishContext.clientId(), resolveClientIp(ctx.channel()),
+                sessionRegistry.get(publishContext.clientId()).map(ClientSession::username).orElse(""),
+                publishContext.topic(), publishContext.qos(), publishContext.retain(), null,
+                "reason=acl_error error=" + (error == null ? "" : error.getMessage()));
+        }
         handleDeniedPublish(
             ctx,
             publishContext.clientId(),
@@ -2015,6 +2114,12 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             publishContext.clientId(),
             publishContext.topic()
         );
+        if (isTracingEnabled()) {
+            traceEvent("WARN", "mqtt_publish_denied", publishContext.clientId(), resolveClientIp(ctx.channel()),
+                sessionRegistry.get(publishContext.clientId()).map(ClientSession::username).orElse(""),
+                publishContext.topic(), publishContext.qos(), publishContext.retain(), null,
+                "reason=acl_denied");
+        }
         handleDeniedPublish(
             ctx,
             publishContext.clientId(),
@@ -2035,6 +2140,12 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             publishContext.clientId(),
             publishContext.topic()
         );
+        if (isTracingEnabled()) {
+            traceEvent("INFO", "mqtt_publish_received", publishContext.clientId(), resolveClientIp(ctx.channel()),
+                sessionRegistry.get(publishContext.clientId()).map(ClientSession::username).orElse(""),
+                publishContext.topic(), publishContext.effectiveQos(), publishContext.retain(),
+                publishContext.payload().toBytes(), "packetId=" + publishContext.packetId());
+        }
         if (publishContext.qos() == 2) {
             handleInboundQos2Publish(
                 ctx,

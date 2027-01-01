@@ -408,6 +408,26 @@ export function createInitialState() {
             pubPayload: '{\n  "msg": "hello from JMQX console"\n}',
             messages: [],
             messageFilter: "all"
-        }
+        },
+        traces: {
+            total: 0,
+            records: [],
+            loading: false
+        },
+        traceCreateDialog: false,
+        traceForm: {
+            name: "",
+            type: "clientid",
+            filter: "",
+            durationMinutes: 30,
+            payloadFormat: "text"
+        },
+        activeTraceName: "",
+        activeTraceMeta: null,
+        traceLogs: [],
+        traceLogSearch: "",
+        traceLogEventFilter: "all",
+        traceAutoRefresh: true,
+        tracePollTimer: null
     };
 }

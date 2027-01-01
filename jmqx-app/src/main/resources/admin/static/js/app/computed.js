@@ -75,6 +75,7 @@ export const adminComputed = {
             bridge: "menu.bridge",
             rules: "menu.rules",
             websocket: "menu.websocket",
+            traces: "menu.traces",
             ops: "menu.ops",
             audit: "menu.audit"
         };
@@ -93,6 +94,7 @@ export const adminComputed = {
             rules: "sidebar.section.integration",
             bridge: "sidebar.section.integration",
             websocket: "sidebar.section.diagnostics",
+            traces: "sidebar.section.diagnostics",
             ops: "sidebar.section.system",
             audit: "sidebar.section.system"
         };
@@ -111,6 +113,7 @@ export const adminComputed = {
             bridge: "description.bridge",
             rules: "description.rules",
             websocket: "description.websocket",
+            traces: "description.traces",
             ops: "description.ops",
             audit: "description.audit"
         };
@@ -161,6 +164,11 @@ export const adminComputed = {
         return keyword
             ? this.tr("retained.summary.filtered", { total, keyword })
             : this.tr("retained.summary.total", { total });
+    },
+    tracesSummaryText() {
+        const records = Array.isArray(this.traces?.records) ? this.traces.records : [];
+        const running = records.filter(item => item?.status === "running").length;
+        return this.tr("traces.summary", { total: Number(this.traces?.total || records.length), running });
     },
     filteredWsToolMessages() {
         const list = Array.isArray(this.wsTool?.messages) ? this.wsTool.messages : [];

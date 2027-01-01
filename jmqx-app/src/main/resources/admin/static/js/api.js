@@ -289,3 +289,53 @@ export function deleteV2Retained(topic) {
         body: JSON.stringify({ topic: String(topic || "") })
     });
 }
+
+export function fetchV2Traces() {
+    return request(API_V2_BASE + "/traces");
+}
+
+export function createV2Trace(payload) {
+    return request(API_V2_BASE + "/traces", {
+        method: "POST",
+        body: JSON.stringify(payload)
+    });
+}
+
+export function stopV2Trace(name) {
+    return request(API_V2_BASE + "/traces/" + encodeURIComponent(name) + "/stop", {
+        method: "POST",
+        body: "{}"
+    });
+}
+
+export function deleteV2Trace(name) {
+    return request(API_V2_BASE + "/traces/" + encodeURIComponent(name), {
+        method: "DELETE"
+    });
+}
+
+export function fetchV2TraceLogs(name, { search = "", event = "all", limit = 500 } = {}) {
+    const query = new URLSearchParams();
+    if (search && String(search).trim()) {
+        query.set("search", String(search).trim());
+    }
+    if (event && event !== "all") {
+        query.set("event", String(event));
+    }
+    if (limit) {
+        query.set("limit", String(limit));
+    }
+    const qs = query.toString();
+    return request(API_V2_BASE + "/traces/" + encodeURIComponent(name) + "/logs" + (qs ? "?" + qs : ""));
+}
+
+export function clearV2TraceLogs(name) {
+    return request(API_V2_BASE + "/traces/" + encodeURIComponent(name) + "/clear", {
+        method: "POST",
+        body: "{}"
+    });
+}
+
+export function downloadV2TraceLogs(name) {
+    return request(API_V2_BASE + "/traces/" + encodeURIComponent(name) + "/download");
+}
