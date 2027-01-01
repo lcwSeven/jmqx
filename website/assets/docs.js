@@ -13,18 +13,19 @@ const UI_I18N = {
     tocTitle: "On This Page",
     pagerAria: "Chapter navigation",
     resourcesTitle: "Resources & Repo",
-    resArch: "v2 Architecture Blueprint ↗",
+    resRepo: "GitHub Repository ↗",
     resK8s: "Kubernetes Manifests ↗",
     resMonitoring: "Prometheus & Grafana ↗",
     resCi: "GitHub Actions CI ↗",
+    resArchDev: "Architecture Internals (Dev) ↗",
     copy: "Copy",
     copied: "Copied",
     copyAnnounce: "Code copied to clipboard",
     copyFailed: "Copy failed",
     prev: "← Previous",
     next: "Next →",
-    sourceLabel: "Source:",
-    sourceLink: "View on GitHub ↗",
+    feedbackLabel: "Questions or feedback on this guide?",
+    feedbackLink: "Open an issue on GitHub ↗",
     searchEmpty: (q) => `No docs found matching "${q}"`,
     titleSuffix: "JMQX v2 Docs",
     langNext: "中文"
@@ -41,18 +42,19 @@ const UI_I18N = {
     tocTitle: "本页目录",
     pagerAria: "章节翻页",
     resourcesTitle: "仓库与资源",
-    resArch: "v2 架构白皮书 ↗",
+    resRepo: "GitHub 仓库 ↗",
     resK8s: "Kubernetes 清单 ↗",
     resMonitoring: "Prometheus & Grafana ↗",
     resCi: "GitHub Actions CI ↗",
+    resArchDev: "架构设计文档（开发者向）↗",
     copy: "复制",
     copied: "已复制",
     copyAnnounce: "代码已复制",
     copyFailed: "复制失败",
     prev: "← 上一篇",
     next: "下一篇 →",
-    sourceLabel: "对应源码：",
-    sourceLink: "在 GitHub 查看源码 ↗",
+    feedbackLabel: "对本篇文档有疑问或改进建议？",
+    feedbackLink: "在 GitHub 提交反馈 ↗",
     searchEmpty: (q) => `未找到与 “${q}” 匹配的文档`,
     titleSuffix: "JMQX v2 官方文档",
     langNext: "EN"
@@ -221,10 +223,11 @@ function buildSidebar() {
   extra.innerHTML = `
     <summary class="sidebar-group-title">${dict.resourcesTitle}</summary>
     <ul class="sidebar-list">
-      <li><a href="https://github.com/lcwSeven/jmqx/blob/master/docs/10-v2-architecture-design.md" target="_blank" rel="noreferrer noopener">${dict.resArch}</a></li>
+      <li><a href="https://github.com/lcwSeven/jmqx" target="_blank" rel="noreferrer noopener">${dict.resRepo}</a></li>
       <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener">${dict.resK8s}</a></li>
       <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/monitoring" target="_blank" rel="noreferrer noopener">${dict.resMonitoring}</a></li>
       <li><a href="https://github.com/lcwSeven/jmqx/blob/master/.github/workflows/ci.yml" target="_blank" rel="noreferrer noopener">${dict.resCi}</a></li>
+      <li><a href="https://github.com/lcwSeven/jmqx/blob/master/docs/10-v2-architecture-design.md" target="_blank" rel="noreferrer noopener">${dict.resArchDev}</a></li>
     </ul>
   `;
   sidebar.appendChild(extra);
@@ -392,9 +395,8 @@ function activateHash(hash, shouldScroll = true) {
     bindCopyButtons(articleRoot);
     buildToc();
     buildPager(chapterIdx);
-    if (sourceBar && chapter.source) {
-      const ghUrl = `https://github.com/lcwSeven/jmqx/blob/master/${chapter.source}`;
-      sourceBar.innerHTML = `<span>${dict.sourceLabel}<code>${chapter.source}</code></span><a href="${ghUrl}" target="_blank" rel="noreferrer noopener">${dict.sourceLink}</a>`;
+    if (sourceBar) {
+      sourceBar.innerHTML = `<span>${dict.feedbackLabel}</span><a href="https://github.com/lcwSeven/jmqx/issues" target="_blank" rel="noreferrer noopener">${dict.feedbackLink}</a>`;
     }
   }
 

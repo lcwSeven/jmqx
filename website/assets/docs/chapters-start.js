@@ -4,29 +4,37 @@ export const START_CHAPTERS = [
     group: "入门与快速开始",
     title: "安装与快速启动",
     breadcrumb: "入门与快速开始 / Quick Start",
-    lead: "本节介绍 JMQX v2.2 的环境要求、Docker / Docker Compose / Fat JAR / 开发态四种启动方式，以及首次启动后的健康探针与控制台验证清单。",
-    source: "README.md",
+    lead: "本节介绍 JMQX v2.2 的环境要求、默认端口、四种启动方式（Docker、Docker Compose、Fat JAR 与开发态），以及首次启动后的健康探针与控制台验证步骤。",
     html: `
-<h2 id="qs-requirements">版本与依赖矩阵</h2>
+<h2 id="qs-requirements">系统要求与默认端口</h2>
 <div class="doc-table-wrap">
   <table class="doc-table">
-    <thead><tr><th>组件</th><th>版本</th><th>作用与说明</th></tr></thead>
+    <thead><tr><th>项目</th><th>要求 / 推荐值</th><th>说明</th></tr></thead>
     <tbody>
-      <tr><td>JDK</td><td><strong>25 LTS</strong></td><td>启用 Generational ZGC、Compact Object Headers、无 Pinning 虚拟线程（JEP 491）</td></tr>
-      <tr><td>Maven</td><td>3.9+</td><td>多模块 reactor 构建与运行（共 10 个模块）</td></tr>
-      <tr><td>Netty</td><td><code>4.2.5.Final</code></td><td>原生 <code>io_uring</code> / Epoll / KQueue / NIO 传输与零拷贝 <code>ByteBuf</code></td></tr>
-      <tr><td>SOFAJRaft</td><td><code>1.4.0</code></td><td><code>ConsensusEngine</code> SPI + Multi-Raft 分片共识（共享单一 RPC Server）</td></tr>
-      <tr><td>RocksDB JNI</td><td><code>9.2.1</code></td><td>统一单实例 9 列族持久化引擎（已排除冲突的 <code>rocketmq-rocksdb</code>）</td></tr>
-      <tr><td>Caffeine</td><td><code>3.2.0</code></td><td>Auth / ACL 有界 W-TinyLFU 本地缓存</td></tr>
-      <tr><td>Lettuce</td><td><code>6.5.5.RELEASE</code></td><td>单条多路复用长连接 Redis 客户端（ACL 合并为单次 <code>MGET</code>）</td></tr>
-      <tr><td>Jackson / SnakeYAML</td><td><code>2.18.2</code> / <code>2.2</code></td><td>SQL 规则引擎 JSON 惰性解析与声明式 YAML 加载</td></tr>
-      <tr><td>Micrometer</td><td><code>1.14.5</code></td><td>Prometheus <code>/metrics</code> 指标导出与 JVM/ZGC 绑定</td></tr>
+      <tr><td>Java 运行时</td><td><strong>Java 25+ LTS</strong></td><td>通过 Docker 运行时无需在宿主机单独安装</td></tr>
+      <tr><td>容器环境</td><td>Docker 24+ / Compose v2</td><td>快速体验与容器化部署推荐</td></tr>
+      <tr><td>构建工具</td><td>Maven 3.9+</td><td>仅在从源码编译打包时需要</td></tr>
+      <tr><td>操作系统</td><td>Linux / macOS / Windows</td><td>生产环境推荐 Linux（x86_64 或 arm64）</td></tr>
+      <tr><td>内存与磁盘</td><td>2 GB+ 内存 / 本地 SSD</td><td>用于承载并发连接、持久化会话与离线消息</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="doc-table-wrap">
+  <table class="doc-table">
+    <thead><tr><th>端口</th><th>协议 / 用途</th><th>默认状态</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>1883</code></td><td>MQTT over TCP</td><td>启用</td><td>支持 MQTT 3.1.1 与 5.0</td></tr>
+      <tr><td><code>8883</code></td><td>MQTTS (TLS)</td><td>关闭</td><td>配置 TLS 证书与私钥后开启</td></tr>
+      <tr><td><code>8083</code></td><td>WebSocket</td><td>启用</td><td>默认路径 <code>/mqtt</code></td></tr>
+      <tr><td><code>8084</code></td><td>WSS (TLS)</td><td>关闭</td><td>默认路径 <code>/mqtt</code>，与 MQTTS 共用证书</td></tr>
+      <tr><td><code>18081</code></td><td>管理控制台与 HTTP API</td><td>启用</td><td>含 Web 控制台、REST API v2、健康探针与 Prometheus <code>/metrics</code></td></tr>
     </tbody>
   </table>
 </div>
 
 <h2 id="qs-docker">方式一：Docker 一键体验</h2>
-<p>根目录 <code>Dockerfile</code> 采用多阶段构建（<code>maven:3.9.11-eclipse-temurin-25</code> 编译，<code>eclipse-temurin:25-jre</code> 运行），默认开启 Generational ZGC 与 Compact Object Headers：</p>
+<p>项目根目录提供多阶段构建的 <code>Dockerfile</code>（基于 Eclipse Temurin 25），默认已配置低停顿垃圾回收与紧凑对象头参数：</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git
@@ -41,7 +49,7 @@ docker run --rm --name jmqx \\
 </div>
 
 <h2 id="qs-compose">方式二：Docker Compose 单机持久化部署</h2>
-<p>如需挂载外部 <code>rules.yaml</code> 与自定义 JVM 参数，可使用如下 <code>docker-compose.yml</code>：</p>
+<p>如需挂载外部 <code>rules.yaml</code>、持久化本地数据并启用容器健康检查，可使用如下 <code>docker-compose.yml</code>：</p>
 <div class="code-block">
   <div class="code-head"><span>docker-compose.yml</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code>services:
@@ -73,39 +81,40 @@ docker run --rm --name jmqx \\
 </div>
 
 <h2 id="qs-jar">方式三：JDK 25 编译并运行 Fat JAR</h2>
+<p>默认启动时，持久化会话、离线消息、保留消息与规则配置会自动保存在本地 <code>data/</code> 目录中，无需额外安装数据库：</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
-  <pre><code># 1. 全量 10 模块编译与单元测试
+  <pre><code># 1. 运行全量编译与单元测试
 mvn -B clean test
 
-# 2. 打包可执行 Fat JAR（产物约 153 MB，位于 jmqx-app/target/jmqx-app.jar）
+# 2. 打包可执行 Fat JAR（产物位于 jmqx-app/target/jmqx-app.jar）
 mvn -B -pl jmqx-app -am -DskipTests package
 
-# 3. 生产参数启动
+# 3. 使用推荐 JVM 参数启动
 java \\
   -Xms2g -Xmx2g \\
   -XX:+UseZGC \\
   -XX:+UseCompactObjectHeaders \\
   --add-opens=java.base/java.util=ALL-UNNAMED \\
   --add-opens=java.base/java.lang=ALL-UNNAMED \\
-  -Djmqx.storage.rocksdb.path=data/jmqx-rocksdb \\
+  -Djmqx.broker.host=0.0.0.0 \\
   -Djmqx.storage.durability=balanced \\
   -jar jmqx-app/target/jmqx-app.jar</code></pre>
 </div>
 
 <h2 id="qs-dev">方式四：开发态快速启动</h2>
-<p>项目已在 <code>.mvn/jvm.config</code> 中配置好 JDK 模块开放参数，开发调试时直接执行：</p>
+<p>仓库已在 <code>.mvn/jvm.config</code> 中预设好必要的 JDK 模块参数，本地调试可直接运行：</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code>mvn -pl jmqx-app -am exec:java</code></pre>
 </div>
 
 <h2 id="qs-verify">启动核对清单与健康探针</h2>
-<p>启动完成后（默认冷启动 &lt; 1 秒），依次确认以下关键日志与端点：</p>
+<p>启动完成后（通常不到 1 秒），依次确认以下日志与 HTTP 端点：</p>
 <ol>
-  <li><code>[ROCKSDB][UNIFIED] opened path=... columnFamilies=9</code> — 统一 9 列族引擎已就绪。</li>
-  <li><code>AdminPanelServer started ... :18081</code> — 管理控制台、API v2 与监控端点已就绪。</li>
-  <li>通过无鉴权探针与 Prometheus 端点验证运行态：</li>
+  <li><code>JMQX started on ...:1883</code> — MQTT 监听端口已就绪。</li>
+  <li><code>[ADMIN-PANEL] started at http://127.0.0.1:18081/admin/</code> — 管理控制台、API v2 与监控端点已就绪。</li>
+  <li>通过无鉴权健康探针与 Prometheus 指标端点验证运行状态：</li>
 </ol>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
@@ -119,7 +128,7 @@ curl -s http://127.0.0.1:18081/metrics | grep -E '^(jmqx_|jvm_gc_pause_seconds_m
 </div>
 <div class="callout tip">
   <strong class="callout-title">管理控制台入口</strong>
-  <p>浏览器打开 <code>http://127.0.0.1:18081/admin/</code>（默认管理员 <code>admin</code> / <code>public</code>），即可查看集群概览、在线客户端、黑名单、Auth/ACL、桥接、<strong>SQL 规则引擎</strong> 与 <strong>节点运维</strong> 页面。生产环境请立即修改默认密码。</p>
+  <p>浏览器打开 <code>http://127.0.0.1:18081/admin/</code>（默认管理员 <code>admin</code> / <code>public</code>），即可查看集群概览、在线客户端、黑名单、认证与权限、数据桥接、<strong>SQL 规则引擎</strong> 与 <strong>节点运维</strong> 页面。生产环境请立即修改默认密码。</p>
 </div>
 `
   },
@@ -129,7 +138,6 @@ curl -s http://127.0.0.1:18081/metrics | grep -E '^(jmqx_|jvm_gc_pause_seconds_m
     title: "客户端接入与 SDK 示例",
     breadcrumb: "入门与快速开始 / Connect Clients",
     lead: "通过 Mosquitto CLI、Java Eclipse Paho MQTTv5、Python paho-mqtt v2 以及浏览器/Node.js MQTT.js 快速验证 TCP 与 WebSocket 接入，并体验 MQTT 5.0 特性。",
-    source: "jmqx-transport/src/main/java/com/jmqx/transport/NettyMqttEndpointServer.java",
     html: `
 <h2 id="sdk-ports">默认接入地址一览</h2>
 <div class="doc-table-wrap">
@@ -164,7 +172,7 @@ mosquitto_sub -h 127.0.0.1 -p 1883 -t '$share/workers/sensors/+/data' -v</code><
 </div>
 
 <h2 id="sdk-java">Java（Eclipse Paho MQTTv5）</h2>
-<p>演示如何启用持久会话、Topic Alias、User Properties 与 MQTT 5.0 回调：</p>
+<p>演示如何启用持久会话、Topic Alias、User Properties 与流量控制（Receive Maximum）：</p>
 <div class="code-block">
   <div class="code-head"><span>Mqtt5QuickStart.java</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code>import org.eclipse.paho.mqttv5.client.MqttClient;
@@ -269,63 +277,70 @@ client.on("message", (topic, payload, packet) => {
     group: "入门与快速开始",
     title: "核心概念与系统架构",
     breadcrumb: "入门与快速开始 / Architecture",
-    lead: "JMQX v2 采用控制面（Core Multi-Raft）与接入面（Replicant）分离的云原生架构，全链路针对 Java 25 LTS 与 Netty 4.2 原生传输重构，消除锁竞争与内存拷贝瓶颈。",
-    source: "docs/10-v2-architecture-design.md",
+    lead: "JMQX v2 采用控制与接入分离的分布式架构：由少数高可靠的 Core 节点管理集群状态，由可弹性扩缩容的 Replicant 节点承接海量设备连接，并内置本地持久化与 SQL 规则引擎。",
     html: `
-<h2 id="arch-adr">关键架构决策（ADR-01 ~ ADR-04）</h2>
+<h2 id="arch-adr">架构概览与设计原则</h2>
+<p>JMQX 面向物联网开发者与运维团队，围绕“易于部署、高吞吐低延迟、弹性可扩展”三个目标设计：</p>
 <div class="doc-table-wrap">
   <table class="doc-table">
-    <thead><tr><th>决策编号</th><th>决策内容</th><th>核心收益</th></tr></thead>
+    <thead><tr><th>设计原则</th><th>给用户带来的价值</th></tr></thead>
     <tbody>
-      <tr><td><code>ADR-01</code></td><td>直上 <strong>Java 25 LTS</strong></td><td>分代 ZGC（亚毫秒停顿）、Compact Object Headers、无 Pinning 虚拟线程</td></tr>
-      <tr><td><code>ADR-02</code></td><td>允许 v2 配置与 Admin API 破坏性演进</td><td>统一配置模型、模块化的 REST API v2 与 Vue 3 控制台</td></tr>
-      <tr><td><code>ADR-03</code></td><td>完整 EMQX 风格 SQL 规则引擎</td><td>独立 <code>jmqx-rule</code> 模块，无反射编译期 AST + 隔离微批 Sink</td></tr>
-      <tr><td><code>ADR-04</code></td><td>抽象 <code>ConsensusEngine</code> SPI</td><td>SOFAJRaft 演进为 Multi-Raft 分片共识，支持未来替换共识实现</td></tr>
+      <tr><td><strong>控制与接入分离</strong></td><td>集群状态协调与海量设备连接彼此解耦，扩容连接能力时无需扩大核心协调集群。</td></tr>
+      <tr><td><strong>开箱即用的本地持久化</strong></td><td>离线消息、持久会话、保留消息、遗嘱消息与规则自动落盘保存，节点重启不丢失，无需依赖外部数据库。</td></tr>
+      <tr><td><strong>高并发与稳定低延迟</strong></td><td>统一支持 MQTT 3.1.1 / 5.0 与 WebSocket，在大规模并发订阅与高频发布场景下保持平稳的响应延迟。</td></tr>
+      <tr><td><strong>内置流式处理与桥接</strong></td><td>直接用 SQL 过滤、转换设备数据，并异步转发至 Kafka、关系型数据库、Webhook 或其他 MQTT 主题。</td></tr>
     </tbody>
   </table>
 </div>
 
 <h2 id="arch-roles">节点角色：Core 与 Replicant</h2>
-<h3>Core 节点（有状态多数派）</h3>
+<h3>Core 节点（集群状态与协调）</h3>
 <ul>
-  <li>组成 3 或 5 节点 <strong>Multi-Raft</strong> 共识组，分片承载 <code>control</code>（配置/规则/黑名单/成员）、<code>route-0..K-1</code>（订阅/Retained）与 <code>session-0..K-1</code>（全局会话唯一性与踢出）。</li>
-  <li>运行 <code>NettyMetadataCoreServer</code>（默认端口 <code>7800</code>），以虚拟线程处理全双工多路复用 RPC，并通过微批 <code>submitBatch</code>（最多聚合 64 key）提高写入吞吐。</li>
-  <li>向 Replicant 推送增量元数据流与路由快照，维护 <code>200,000</code> 条重放缓冲（<code>replay.maxEvents</code>）。</li>
+  <li>负责维护集群全局一致的状态，包括配置、规则、黑名单、节点成员、全局订阅关系、保留消息以及会话唯一性（同一 Client ID 在集群内自动踢出旧连接）。</li>
+  <li>生产环境通常部署 <strong>3 个或 5 个</strong> Core 节点组成多数派容错组，确保单节点故障时集群仍可正常协调。</li>
+  <li>将路由变更实时同步给所有 Replicant 节点，让设备消息转发始终保持高效。</li>
 </ul>
-<h3>Replicant 节点（无状态水平扩容）</h3>
+<h3>Replicant 节点（可弹性扩容的连接工作节点）</h3>
 <ul>
-  <li>承载海量 MQTT / MQTTS / WS / WSS 客户端长连接，持有本地只读全局路由副本。</li>
-  <li>通过 <code>NettyMetadataCommandGateway</code>（每端点最多 4,096 在途请求）将元数据变更转发至对应域 Leader。</li>
-  <li>通过 <code>NettyClusterMessageTransport</code> 的条带化 Direct <code>ByteBuf</code> TLV 长连接（默认每 Peer 2 条，按 topic 哈希保序）直接与目标节点转发业务消息，<strong>不绕行 Core</strong>。</li>
+  <li>专门承接设备的 MQTT / MQTTS / WebSocket / WSS 长连接，并在本地保存一份只读的全局路由副本。</li>
+  <li>当消息需要发往另一台节点上的订阅者时，Replicant 会<strong>直接与目标节点通信</strong>转发消息，<strong>不绕行 Core 节点</strong>，避免核心节点成为流量瓶颈。</li>
+  <li>无复杂状态协调负担，可在业务高峰期按需横向增加实例，低谷期平滑缩容。</li>
 </ul>
 
-<h2 id="arch-hotpath">PUBLISH 消息热路径剖析</h2>
-<ol>
-  <li><strong>接入解码</strong>：四端口共享 Netty 4.2 原生 <code>MultiThreadIoEventLoopGroup</code>（自动探测 <code>io_uring → epoll → kqueue → nio</code>），<code>preparePublish</code> 直接 <code>retainSlice</code> 保留 Direct <code>ByteBuf</code>。</li>
-  <li><strong>Topic Alias 与限流</strong>：解析连接级 <code>TopicAliasTable</code>，按 <code>clientId</code> / IP 执行限流检查（<code>fixed_window / sliding_window / token_bucket</code>）。</li>
-  <li><strong>发布 ACL 鉴权</strong>：优先走 <code>tryAuthorizeFast</code>（命中 Caffeine 缓存直接在 EventLoop 完成，零线程切换）；未命中时提交至 <code>VirtualThreadBulkheadExecutor</code>（最大并发 512）并按通道 <code>ChannelTaskSequencer</code> 保序完成。</li>
-  <li><strong>SQL 规则引擎匹配</strong>：<code>RuleEngine.onPublish</code> 读取不可变索引快照（精确表 + 通配符列表），无锁求值并将命中的 <code>RuleActionEvent</code> 非阻塞投递到各 Sink 队列。</li>
-  <li><strong>本地双层路由与零拷贝扇出</strong>：Tier 1 精确表 O(1) + Tier 2 懒初始化无正则 Trie；QoS 0 广播复用预编码线帧（v3.1.1 / v5.0 各编码一次），出站按 <code>Receive Maximum</code> 执行背压或写入 <code>MQueue</code>。</li>
-  <li><strong>跨节点转发</strong>：若 <code>DefaultGlobalSubscriptionRegistry</code> 返回远端节点，通过 <code>AsyncClusterMessageDispatcher</code> 与条带化 TLV 连接直发目标节点。</li>
-</ol>
-
-<h2 id="arch-modules">10 模块代码结构与职责</h2>
 <div class="doc-table-wrap">
   <table class="doc-table">
-    <thead><tr><th>模块</th><th>核心类 / 能力</th></tr></thead>
+    <thead><tr><th>部署形态</th><th>节点组成</th><th>适用场景</th></tr></thead>
     <tbody>
-      <tr><td><code>jmqx-common</code></td><td><code>TopicMatcher</code>（零分配）、<code>SharedSubscription</code>、日志引导</td></tr>
-      <tr><td><code>jmqx-protocol</code></td><td><code>ClientAuthenticator</code>、<code>AuthResult</code>、<code>ClientBlacklist</code></td></tr>
-      <tr><td><code>jmqx-rule</code></td><td><code>RuleEngine</code>、<code>RuleSqlParser</code>、<code>CompiledRuleSql</code>、<code>AbstractBatchedRuleSink</code></td></tr>
-      <tr><td><code>jmqx-plugin</code></td><td>Caffeine 缓存、Lettuce Redis、常驻内置 DB、<code>KafkaBatchedRuleSink</code>、<code>JdbcBatchedRuleSink</code></td></tr>
-      <tr><td><code>jmqx-cluster</code></td><td><code>ConsensusEngine</code>、<code>SofaJraftConsensusEngine</code>、<code>MetadataWireCodec</code>、<code>ClusterMembershipHeartbeatService</code></td></tr>
-      <tr><td><code>jmqx-core</code></td><td><code>MqttBrokerMessageHandler</code>、<code>PublishRouter</code>、<code>UnifiedRocksDbEngine</code>、<code>BrokerTimerWheel</code>、<code>SessionStateManager</code></td></tr>
-      <tr><td><code>jmqx-transport</code></td><td><code>NettyTransportSupport</code>、<code>NettyMqttEndpointServer</code>、<code>NettyMqttChannelHandler</code></td></tr>
-      <tr><td><code>jmqx-bench</code></td><td><code>JmqxBenchApplication</code>（Netty 4.2 + <code>PooledByteBufAllocator</code>）</td></tr>
-      <tr><td><code>jmqx-app</code></td><td><code>JmqxApplication</code>、<code>AdminApiV2Router</code>、<code>BrokerMetricsRegistry</code>、<code>GracefulDrainController</code>、<code>RocksDbRuleStore</code></td></tr>
+      <tr><td><strong>单机模式</strong></td><td>1 个 Core 节点（兼接客户端）</td><td>本地开发、测试验证、边缘网关或中小规模接入</td></tr>
+      <tr><td><strong>小型高可用集群</strong></td><td>3 个 Core 节点（兼接客户端）</td><td>需要节点容错、但总连接规模适中的生产环境</td></tr>
+      <tr><td><strong>大型弹性集群</strong></td><td>3 或 5 个 Core + N 个 Replicant</td><td>海量设备长连接、高扇出广播、需要按流量弹性扩容的云端平台</td></tr>
     </tbody>
   </table>
 </div>
+
+<h2 id="arch-hotpath">端到端消息流转</h2>
+<p>从设备接入到数据落地外部系统，一条消息在 JMQX 中依次经过以下阶段：</p>
+<ol>
+  <li><strong>连接与认证（Connect &amp; Authenticate）</strong>：设备通过 TCP、TLS、WebSocket 或 WSS 建立连接。JMQX 先执行黑名单与连接速率限制检查，再通过配置的认证链（内置数据库、Redis、HTTP 等）校验身份，并在集群内注册会话（如存在同 Client ID 旧连接则自动接管）。</li>
+  <li><strong>发布与鉴权（Publish &amp; Authorize）</strong>：设备发布消息（支持 MQTT 5.0 Topic Alias 缩短报文）。JMQX 按客户端与 IP 执行限流，并校验该客户端对目标主题的发布权限。</li>
+  <li><strong>SQL 规则评估（Evaluate SQL Rules）</strong>：命中主题过滤条件的 SQL 规则会实时筛选、提取或转换消息内容，与正常消息投递并行执行，不会阻塞客户端收发。</li>
+  <li><strong>投递给订阅者（Deliver to Subscribers）</strong>：JMQX 匹配精确、通配符与共享订阅（<code>$share</code>），本地订阅者直接推送，远端订阅者跨节点直连转发；对于离线的持久会话，消息会按 QoS 与消息过期时间暂存，待重连后按 <code>Receive Maximum</code> 流量控制补发。</li>
+  <li><strong>转发至外部系统（Forward to External Systems）</strong>：SQL 规则命中的动作会以异步微批方式投递到 Kafka、JDBC 数据库、HTTP Webhook 或重发布主题，与设备收发链路相互隔离，外部系统变慢或短暂中断不会拖垮消息代理。</li>
+</ol>
+
+<h2 id="arch-modules">水平扩容、故障容错与平滑升级</h2>
+<h3>水平扩容</h3>
+<p>当连接数、TLS 握手压力或消息扇出流量增长时，只需在四层负载均衡器（TCP / WebSocket）后方新增 <strong>Replicant</strong> 节点（或通过 Kubernetes HPA 自动扩容）。新节点启动后会自动发现集群、同步当前路由视图，并在 <code>/readyz</code> 就绪后开始承接新设备连接。</p>
+
+<h3>节点故障容错</h3>
+<ul>
+  <li><strong>Replicant 节点故障</strong>：集群其余节点与 Core 状态不受影响；负载均衡器摘除故障实例后，设备会自动重连至健康节点，持久会话状态可平滑恢复。</li>
+  <li><strong>Core 节点故障</strong>：3 节点 Core 集群可容忍 1 台宕机，5 节点可容忍 2 台宕机；存活多数派会自动完成主节点重新选举，保证全局配置、规则与会话一致性。</li>
+  <li><strong>外部系统故障</strong>：规则动作的批量缓冲与隔离投递机制可吸收下游数据库、Kafka 或 Webhook 的短暂抖动，避免影响核心 MQTT 通信。</li>
+</ul>
+
+<h3>平滑滚动升级</h3>
+<p>升级节点前，可通过管理控制台的<strong>节点运维</strong>页面或 REST API 触发<strong>优雅排水（Graceful Drain）</strong>：节点会先将 <code>/readyz</code> 标记为未就绪，让负载均衡器停止分配新连接，再按设定速率逐步断开存量连接，引导设备分散重连，避免重连风暴，实现业务无感升级。</p>
 `
   }
 ];

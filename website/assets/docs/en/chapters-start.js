@@ -4,29 +4,37 @@ export const START_CHAPTERS = [
     group: "Getting Started",
     title: "Installation & Quick Start",
     breadcrumb: "Getting Started / Quick Start",
-    lead: "This section covers JMQX v2.2 system requirements, four startup options (Docker, Docker Compose, Fat JAR, and dev mode), and a post-startup checklist for health probes and the admin console.",
-    source: "README.md",
+    lead: "This section covers JMQX v2.2 system requirements, default ports, four startup options (Docker, Docker Compose, Fat JAR, and dev mode), and a post-startup checklist for health probes and the admin console.",
     html: `
-<h2 id="qs-requirements">Version & Dependency Matrix</h2>
+<h2 id="qs-requirements">System Requirements &amp; Default Ports</h2>
 <div class="doc-table-wrap">
   <table class="doc-table">
-    <thead><tr><th>Component</th><th>Version</th><th>Role & Notes</th></tr></thead>
+    <thead><tr><th>Item</th><th>Requirement / Recommended</th><th>Notes</th></tr></thead>
     <tbody>
-      <tr><td>JDK</td><td><strong>25 LTS</strong></td><td>Enables Generational ZGC, Compact Object Headers, and pinning-free virtual threads (JEP 491)</td></tr>
-      <tr><td>Maven</td><td>3.9+</td><td>Multi-module reactor build and execution (10 modules total)</td></tr>
-      <tr><td>Netty</td><td><code>4.2.5.Final</code></td><td>Native <code>io_uring</code> / Epoll / KQueue / NIO transports and zero-copy <code>ByteBuf</code></td></tr>
-      <tr><td>SOFAJRaft</td><td><code>1.4.0</code></td><td><code>ConsensusEngine</code> SPI + Multi-Raft sharded consensus (sharing a single RPC server)</td></tr>
-      <tr><td>RocksDB JNI</td><td><code>9.2.1</code></td><td>Unified single-instance, 9-column-family persistence engine (conflicting <code>rocketmq-rocksdb</code> excluded)</td></tr>
-      <tr><td>Caffeine</td><td><code>3.2.0</code></td><td>Bounded W-TinyLFU local cache for Auth / ACL</td></tr>
-      <tr><td>Lettuce</td><td><code>6.5.5.RELEASE</code></td><td>Single multiplexed persistent Redis connection (ACL lookups coalesced into a single <code>MGET</code>)</td></tr>
-      <tr><td>Jackson / SnakeYAML</td><td><code>2.18.2</code> / <code>2.2</code></td><td>Lazy JSON parsing for the SQL rule engine and declarative YAML loading</td></tr>
-      <tr><td>Micrometer</td><td><code>1.14.5</code></td><td>Prometheus <code>/metrics</code> export and JVM/ZGC bindings</td></tr>
+      <tr><td>Java runtime</td><td><strong>Java 25+ LTS</strong></td><td>Not required on the host when running with Docker</td></tr>
+      <tr><td>Container runtime</td><td>Docker 24+ / Compose v2</td><td>Recommended for quick evaluation and containerized deployments</td></tr>
+      <tr><td>Build tool</td><td>Maven 3.9+</td><td>Required only when building from source</td></tr>
+      <tr><td>Operating system</td><td>Linux / macOS / Windows</td><td>Linux (x86_64 or arm64) is recommended for production</td></tr>
+      <tr><td>Memory &amp; disk</td><td>2 GB+ RAM / local SSD</td><td>For concurrent connections, persistent sessions, and offline messages</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="doc-table-wrap">
+  <table class="doc-table">
+    <thead><tr><th>Port</th><th>Protocol / Purpose</th><th>Default State</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><code>1883</code></td><td>MQTT over TCP</td><td>Enabled</td><td>Supports MQTT 3.1.1 and 5.0</td></tr>
+      <tr><td><code>8883</code></td><td>MQTTS (TLS)</td><td>Disabled</td><td>Enable by configuring TLS certificate and private key</td></tr>
+      <tr><td><code>8083</code></td><td>WebSocket</td><td>Enabled</td><td>Default path is <code>/mqtt</code></td></tr>
+      <tr><td><code>8084</code></td><td>WSS (TLS)</td><td>Disabled</td><td>Default path is <code>/mqtt</code>; shares TLS certificates with MQTTS</td></tr>
+      <tr><td><code>18081</code></td><td>Admin Console &amp; HTTP API</td><td>Enabled</td><td>Web console, REST API v2, health probes, and Prometheus <code>/metrics</code></td></tr>
     </tbody>
   </table>
 </div>
 
 <h2 id="qs-docker">Option 1: One-Command Docker Launch</h2>
-<p>The root <code>Dockerfile</code> uses a multi-stage build (compiling with <code>maven:3.9.11-eclipse-temurin-25</code> and running on <code>eclipse-temurin:25-jre</code>), with Generational ZGC and Compact Object Headers enabled by default:</p>
+<p>The root <code>Dockerfile</code> uses a multi-stage build (based on Eclipse Temurin 25) with low-pause garbage collection and compact object headers configured by default:</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git
@@ -41,7 +49,7 @@ docker run --rm --name jmqx \\
 </div>
 
 <h2 id="qs-compose">Option 2: Standalone Persistent Docker Compose Deployment</h2>
-<p>To mount an external <code>rules.yaml</code> and customize JVM options, use the following <code>docker-compose.yml</code>:</p>
+<p>To mount an external <code>rules.yaml</code>, persist local data, and enable container health checks, use the following <code>docker-compose.yml</code>:</p>
 <div class="code-block">
   <div class="code-head"><span>docker-compose.yml</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code>services:
@@ -72,40 +80,41 @@ docker run --rm --name jmqx \\
       retries: 3</code></pre>
 </div>
 
-<h2 id="qs-jar">Option 3: Build & Run the Fat JAR with JDK 25</h2>
+<h2 id="qs-jar">Option 3: Build &amp; Run the Fat JAR with JDK 25</h2>
+<p>By default, persistent sessions, offline messages, retained messages, and rules are stored locally under <code>data/</code>—no external database is required:</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
-  <pre><code># 1. Compile and run unit tests across all 10 modules
+  <pre><code># 1. Compile and run unit tests
 mvn -B clean test
 
-# 2. Package the executable Fat JAR (~153 MB, written to jmqx-app/target/jmqx-app.jar)
+# 2. Package the executable Fat JAR (written to jmqx-app/target/jmqx-app.jar)
 mvn -B -pl jmqx-app -am -DskipTests package
 
-# 3. Start with production JVM flags
+# 3. Start with recommended JVM flags
 java \\
   -Xms2g -Xmx2g \\
   -XX:+UseZGC \\
   -XX:+UseCompactObjectHeaders \\
   --add-opens=java.base/java.util=ALL-UNNAMED \\
   --add-opens=java.base/java.lang=ALL-UNNAMED \\
-  -Djmqx.storage.rocksdb.path=data/jmqx-rocksdb \\
+  -Djmqx.broker.host=0.0.0.0 \\
   -Djmqx.storage.durability=balanced \\
   -jar jmqx-app/target/jmqx-app.jar</code></pre>
 </div>
 
 <h2 id="qs-dev">Option 4: Quick Start in Development Mode</h2>
-<p>The project already configures the required JDK <code>--add-opens</code> flags in <code>.mvn/jvm.config</code>. For local development and debugging, run:</p>
+<p>The repository already sets the required JDK module flags in <code>.mvn/jvm.config</code>. For local debugging, run:</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code>mvn -pl jmqx-app -am exec:java</code></pre>
 </div>
 
-<h2 id="qs-verify">Startup Checklist & Health Probes</h2>
-<p>Once startup completes (default cold start is &lt; 1 second), verify the following log lines and HTTP endpoints:</p>
+<h2 id="qs-verify">Startup Checklist &amp; Health Probes</h2>
+<p>Once startup completes (typically under 1 second), confirm the following log lines and HTTP endpoints:</p>
 <ol>
-  <li><code>[ROCKSDB][UNIFIED] opened path=... columnFamilies=9</code> — the unified 9-column-family engine is ready.</li>
-  <li><code>AdminPanelServer started ... :18081</code> — the admin console, API v2, and monitoring endpoints are ready.</li>
-  <li>Check runtime health via the unauthenticated probes and Prometheus metrics endpoint:</li>
+  <li><code>JMQX started on ...:1883</code> — the MQTT listener is ready.</li>
+  <li><code>[ADMIN-PANEL] started at http://127.0.0.1:18081/admin/</code> — the admin console, API v2, and monitoring endpoints are ready.</li>
+  <li>Verify runtime health with the unauthenticated probes and Prometheus metrics endpoint:</li>
 </ol>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
@@ -129,7 +138,6 @@ curl -s http://127.0.0.1:18081/metrics | grep -E '^(jmqx_|jvm_gc_pause_seconds_m
     title: "Connecting Clients & SDK Examples",
     breadcrumb: "Getting Started / Connect Clients",
     lead: "Verify TCP and WebSocket connectivity and explore MQTT 5.0 features using Mosquitto CLI, Java Eclipse Paho MQTTv5, Python paho-mqtt v2, and browser/Node.js MQTT.js.",
-    source: "jmqx-transport/src/main/java/com/jmqx/transport/NettyMqttEndpointServer.java",
     html: `
 <h2 id="sdk-ports">Default Listener Endpoints</h2>
 <div class="doc-table-wrap">
@@ -164,7 +172,7 @@ mosquitto_sub -h 127.0.0.1 -p 1883 -t '$share/workers/sensors/+/data' -v</code><
 </div>
 
 <h2 id="sdk-java">Java (Eclipse Paho MQTTv5)</h2>
-<p>Demonstrates persistent sessions, Topic Alias, User Properties, and MQTT 5.0 options:</p>
+<p>Demonstrates persistent sessions, Topic Alias, User Properties, and flow control (Receive Maximum):</p>
 <div class="code-block">
   <div class="code-head"><span>Mqtt5QuickStart.java</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code>import org.eclipse.paho.mqttv5.client.MqttClient;
@@ -269,63 +277,70 @@ client.on("message", (topic, payload, packet) => {
     group: "Getting Started",
     title: "Core Concepts & System Architecture",
     breadcrumb: "Getting Started / Architecture",
-    lead: "JMQX v2 adopts a cloud-native architecture that separates the control plane (Core Multi-Raft) from the access plane (Replicant). The entire pipeline is rebuilt for Java 25 LTS and Netty 4.2 native transports to eliminate lock contention and unnecessary memory copies.",
-    source: "docs/10-v2-architecture-design.md",
+    lead: "JMQX v2 uses a distributed architecture that separates cluster state coordination (Core nodes) from client connection handling (Replicant nodes), with built-in local persistence and an SQL rule engine.",
     html: `
-<h2 id="arch-adr">Key Architecture Decision Records (ADR-01 to ADR-04)</h2>
+<h2 id="arch-adr">Architecture Overview &amp; Design Principles</h2>
+<p>Designed for IoT developers, architects, and operations teams, JMQX prioritizes straightforward deployment, predictable low-latency messaging, and elastic horizontal scaling:</p>
 <div class="doc-table-wrap">
   <table class="doc-table">
-    <thead><tr><th>ADR</th><th>Decision</th><th>Key Benefit</th></tr></thead>
+    <thead><tr><th>Design Principle</th><th>What It Means for You</th></tr></thead>
     <tbody>
-      <tr><td><code>ADR-01</code></td><td>Adopt <strong>Java 25 LTS</strong> directly</td><td>Generational ZGC (sub-millisecond pauses), Compact Object Headers, and pinning-free virtual threads</td></tr>
-      <tr><td><code>ADR-02</code></td><td>Allow breaking evolution of v2 config and Admin API</td><td>Unified configuration model, modular REST API v2, and a Vue 3 admin console</td></tr>
-      <tr><td><code>ADR-03</code></td><td>Full EMQX-style SQL rule engine</td><td>Dedicated <code>jmqx-rule</code> module with reflection-free compiled AST and isolated micro-batched sinks</td></tr>
-      <tr><td><code>ADR-04</code></td><td>Abstract the <code>ConsensusEngine</code> SPI</td><td>Evolves SOFAJRaft into Multi-Raft sharded consensus while keeping the consensus backend swappable</td></tr>
+      <tr><td><strong>Separated Control &amp; Access Planes</strong></td><td>Cluster coordination is decoupled from device connections, so you can scale client capacity independently without enlarging the core quorum.</td></tr>
+      <tr><td><strong>Built-In Local Persistence</strong></td><td>Offline messages, persistent sessions, retained messages, Last Will messages, and rules are stored on disk automatically—no external database is needed to survive restarts.</td></tr>
+      <tr><td><strong>High Concurrency &amp; Low Latency</strong></td><td>Unified support for MQTT 3.1.1, MQTT 5.0, and WebSocket delivers smooth, consistent latency under heavy concurrent subscriptions and bursts.</td></tr>
+      <tr><td><strong>Native SQL Rules &amp; Data Bridging</strong></td><td>Filter, transform, and route device payloads with SQL directly to Kafka, relational databases, webhooks, or other MQTT topics.</td></tr>
     </tbody>
   </table>
 </div>
 
 <h2 id="arch-roles">Node Roles: Core vs. Replicant</h2>
-<h3>Core Nodes (Stateful Majority Quorum)</h3>
+<h3>Core Nodes (Cluster State &amp; Coordination)</h3>
 <ul>
-  <li>Form 3- or 5-node <strong>Multi-Raft</strong> consensus groups, sharding <code>control</code> (config, rules, blacklist, membership), <code>route-0..K-1</code> (subscriptions and retained messages), and <code>session-0..K-1</code> (global session uniqueness and kickouts).</li>
-  <li>Run <code>NettyMetadataCoreServer</code> (default port <code>7800</code>), handling full-duplex multiplexed RPC on virtual threads and batching writes via <code>submitBatch</code> (coalescing up to 64 keys).</li>
-  <li>Push incremental metadata streams and routing snapshots to Replicants while maintaining a <code>200,000</code>-event replay buffer (<code>replay.maxEvents</code>).</li>
+  <li>Maintain authoritative cluster state, including configuration, rules, blacklist, membership, global subscriptions, retained messages, and cluster-wide session uniqueness (connecting with an existing Client ID automatically takes over the previous session).</li>
+  <li>In production, deploy <strong>3 or 5 Core nodes</strong> to form a fault-tolerant quorum that keeps coordinating even if a node goes offline.</li>
+  <li>Stream routing updates to all Replicant nodes so every worker stays synchronized for efficient delivery.</li>
 </ul>
-<h3>Replicant Nodes (Stateless Horizontal Scaling)</h3>
+<h3>Replicant Nodes (Scalable Client Connection Workers)</h3>
 <ul>
-  <li>Terminate massive numbers of persistent MQTT / MQTTS / WS / WSS client connections while keeping a local read-only replica of global routes.</li>
-  <li>Forward metadata mutations to the owning domain Leader via <code>NettyMetadataCommandGateway</code> (up to 4,096 in-flight requests per endpoint).</li>
-  <li>Forward application messages directly to target peers over striped Direct <code>ByteBuf</code> TLV persistent connections in <code>NettyClusterMessageTransport</code> (default 2 connections per peer, ordered by topic hash), <strong>bypassing Core nodes entirely</strong>.</li>
+  <li>Terminate MQTT, MQTTS, WebSocket, and WSS connections from devices and apps while holding a read-only local copy of global routing state.</li>
+  <li>When a message targets a subscriber on another node, Replicants forward it <strong>directly to the peer node</strong>—<strong>without routing payload traffic through Core nodes</strong>.</li>
+  <li>Stay lightweight to add or remove, letting you scale out during traffic peaks and scale back down cleanly.</li>
 </ul>
 
-<h2 id="arch-hotpath">PUBLISH Message Hot Path</h2>
-<ol>
-  <li><strong>Ingress decoding</strong>: All four listeners share a Netty 4.2 native <code>MultiThreadIoEventLoopGroup</code> (auto-probing <code>io_uring → epoll → kqueue → nio</code>). <code>preparePublish</code> calls <code>retainSlice</code> directly to preserve the Direct <code>ByteBuf</code>.</li>
-  <li><strong>Topic Alias & rate limiting</strong>: Resolves the per-connection <code>TopicAliasTable</code> and applies rate limiting by <code>clientId</code> / IP (<code>fixed_window / sliding_window / token_bucket</code>).</li>
-  <li><strong>Publish ACL authorization</strong>: Takes <code>tryAuthorizeFast</code> first (completes directly on the EventLoop on Caffeine cache hit with zero thread hops). On cache miss, dispatches to <code>VirtualThreadBulkheadExecutor</code> (max concurrency 512) and preserves per-channel order via <code>ChannelTaskSequencer</code>.</li>
-  <li><strong>SQL rule engine evaluation</strong>: <code>RuleEngine.onPublish</code> reads an immutable index snapshot (exact map + wildcard list), evaluates lock-free, and enqueues matching <code>RuleActionEvent</code> items into each sink's queue without blocking.</li>
-  <li><strong>Local two-tier routing & zero-copy fan-out</strong>: Tier 1 exact map O(1) + Tier 2 lazily initialized regex-free Trie. QoS 0 broadcasts reuse pre-encoded wire frames (encoded once for v3.1.1 and once for v5.0), and outbound delivery enforces <code>Receive Maximum</code> backpressure or spools into <code>MQueue</code>.</li>
-  <li><strong>Cross-node forwarding</strong>: When <code>DefaultGlobalSubscriptionRegistry</code> returns remote nodes, <code>AsyncClusterMessageDispatcher</code> sends directly to the target peer over striped TLV connections.</li>
-</ol>
-
-<h2 id="arch-modules">10-Module Code Structure & Responsibilities</h2>
 <div class="doc-table-wrap">
   <table class="doc-table">
-    <thead><tr><th>Module</th><th>Core Classes / Capabilities</th></tr></thead>
+    <thead><tr><th>Topology</th><th>Node Composition</th><th>When to Use</th></tr></thead>
     <tbody>
-      <tr><td><code>jmqx-common</code></td><td><code>TopicMatcher</code> (zero-allocation), <code>SharedSubscription</code>, logging bootstrap</td></tr>
-      <tr><td><code>jmqx-protocol</code></td><td><code>ClientAuthenticator</code>, <code>AuthResult</code>, <code>ClientBlacklist</code></td></tr>
-      <tr><td><code>jmqx-rule</code></td><td><code>RuleEngine</code>, <code>RuleSqlParser</code>, <code>CompiledRuleSql</code>, <code>AbstractBatchedRuleSink</code></td></tr>
-      <tr><td><code>jmqx-plugin</code></td><td>Caffeine caching, Lettuce Redis, resident built-in DB, <code>KafkaBatchedRuleSink</code>, <code>JdbcBatchedRuleSink</code></td></tr>
-      <tr><td><code>jmqx-cluster</code></td><td><code>ConsensusEngine</code>, <code>SofaJraftConsensusEngine</code>, <code>MetadataWireCodec</code>, <code>ClusterMembershipHeartbeatService</code></td></tr>
-      <tr><td><code>jmqx-core</code></td><td><code>MqttBrokerMessageHandler</code>, <code>PublishRouter</code>, <code>UnifiedRocksDbEngine</code>, <code>BrokerTimerWheel</code>, <code>SessionStateManager</code></td></tr>
-      <tr><td><code>jmqx-transport</code></td><td><code>NettyTransportSupport</code>, <code>NettyMqttEndpointServer</code>, <code>NettyMqttChannelHandler</code></td></tr>
-      <tr><td><code>jmqx-bench</code></td><td><code>JmqxBenchApplication</code> (Netty 4.2 + <code>PooledByteBufAllocator</code>)</td></tr>
-      <tr><td><code>jmqx-app</code></td><td><code>JmqxApplication</code>, <code>AdminApiV2Router</code>, <code>BrokerMetricsRegistry</code>, <code>GracefulDrainController</code>, <code>RocksDbRuleStore</code></td></tr>
+      <tr><td><strong>Single Node</strong></td><td>1 Core node (also accepts clients)</td><td>Local development, testing, edge gateways, or small deployments</td></tr>
+      <tr><td><strong>Small HA Cluster</strong></td><td>3 Core nodes (also accept clients)</td><td>Production workloads needing high availability with moderate connection counts</td></tr>
+      <tr><td><strong>Large Elastic Cluster</strong></td><td>3 or 5 Core + N Replicant nodes</td><td>High-scale IoT fleets, heavy message fan-out, and independent horizontal scaling</td></tr>
     </tbody>
   </table>
 </div>
+
+<h2 id="arch-hotpath">End-to-End Message Flow</h2>
+<p>From device connection to external system integration, every message flows through five clear stages:</p>
+<ol>
+  <li><strong>Connect &amp; Authenticate</strong>: A client connects over TCP, TLS, WebSocket, or WSS. JMQX checks the blacklist and connection rate limits, verifies credentials against the configured auth chain (built-in database, Redis, HTTP, etc.), and registers the session across the cluster (taking over any duplicate Client ID).</li>
+  <li><strong>Publish &amp; Authorize</strong>: The client publishes a message (resolving MQTT 5.0 Topic Alias if used). JMQX applies per-client and per-IP rate limits and verifies publish ACL permissions before accepting the payload.</li>
+  <li><strong>Evaluate SQL Rules</strong>: Matching SQL rules filter, enrich, or transform the payload concurrently alongside message delivery, keeping client throughput responsive.</li>
+  <li><strong>Deliver to Subscribers</strong>: JMQX matches exact, wildcard, and shared (<code>$share</code>) subscriptions, delivers directly to local sessions, and forwards cross-node messages straight to peer nodes holding remote subscribers. For offline persistent sessions, messages are queued according to QoS and message expiry and drained within MQTT 5.0 <code>Receive Maximum</code> flow-control limits upon reconnect.</li>
+  <li><strong>Forward to External Systems</strong>: Triggered rule actions are batched and sent asynchronously to Kafka, JDBC databases, HTTP webhooks, or republished MQTT topics—isolating slow or unavailable downstream systems from broker messaging latency.</li>
+</ol>
+
+<h2 id="arch-modules">Horizontal Scaling, Fault Tolerance &amp; Upgrades</h2>
+<h3>Horizontal Scaling</h3>
+<p>When connection counts, TLS handshakes, or fan-out volume grow, add more <strong>Replicant</strong> nodes behind your Layer-4 TCP/WebSocket load balancer (or let Kubernetes HPA scale them automatically). Each new node discovers the cluster, syncs routing state, and starts serving clients once <code>/readyz</code> turns green.</p>
+
+<h3>Handling Node Failures</h3>
+<ul>
+  <li><strong>Replicant failure</strong>: Core nodes and healthy Replicants keep running normally. Once the load balancer removes the failed worker, devices reconnect to healthy nodes and persistent sessions resume smoothly.</li>
+  <li><strong>Core failure</strong>: A 3-node Core group tolerates 1 failure and a 5-node group tolerates 2 failures. Surviving nodes automatically elect a new leader to preserve consistency for configuration, rules, and sessions.</li>
+  <li><strong>Downstream integration failure</strong>: Asynchronous batching and isolation buffer transient slowdowns or outages in Kafka, databases, or webhooks without disrupting MQTT traffic.</li>
+</ul>
+
+<h3>Rolling Upgrades</h3>
+<p>Before upgrading or restarting a node, trigger <strong>graceful draining</strong> from the <strong>Node Operations</strong> page in the admin console or via REST API. The node marks <code>/readyz</code> unready so load balancers stop sending new connections, then disconnects existing clients at a controlled rate to avoid reconnect storms and enable smooth, zero-downtime upgrades.</p>
 `
   }
 ];

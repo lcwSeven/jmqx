@@ -19,15 +19,15 @@
 - **部署与运维**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#deployment
 - **最佳实践**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#best-practices
 - **配置参考**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#config
-- **架构设计白皮书**：[docs/10-v2-architecture-design.md](docs/10-v2-architecture-design.md)
+- **架构设计文档（开发者向）**：[docs/10-v2-architecture-design.md](docs/10-v2-architecture-design.md)
 
 ## 核心特性
 
-- **原生传输与零拷贝扇出**：四端口（MQTT / MQTTS / WS / WSS）共享 Netty 4.2 原生 `MultiThreadIoEventLoopGroup`，QoS 0 预编码广播帧与双层无锁路由（O(1) 精确表 + 无正则 Trie）。
-- **统一 9 列族 RocksDB 存储**：共享 64 MB 缓存与 LZ4 压缩，`cf_mqueue` 离线队列、`cf_session` 订阅快照与 `cf_admin` SQL 规则均支持重启自动恢复。
-- **MQTT 3.1.1 & 5.0 核心对齐**：支持 `Topic Alias`、`Receive Maximum` 流控、`Will Delay`、`Subscription Identifier`、`No Local`、`Retain As Published` 与消息过期。
-- **Cluster 2.0 多分片共识**：`ConsensusEngine` SPI + SOFAJRaft Multi-Raft、全双工多路复用 RPC、条带化 TLV 数据面与 K8s `dns://` 租约发现。
-- **SQL 规则引擎与云原生运维**：EMQX 风格编译期 AST、`republish / webhook / kafka / jdbc / log` 隔离微批 Sink、Prometheus `/metrics`、REST API v2 与 `DISCONNECT(0x8B)` 优雅排水。
+- **高吞吐原生网络**：统一提供 MQTT、MQTTS、WebSocket、WSS 四种接入方式，基于操作系统原生网络栈（`io_uring` / Epoll / KQueue），轻松支撑海量长连接与低延迟消息投递。
+- **内置消息与会话持久化**：离线消息、持久会话、保留消息、遗嘱消息与规则默认自动落盘到节点本地存储，无需额外搭建外部数据库即可在服务重启后自动恢复。
+- **完整支持 MQTT 3.1.1 & 5.0**：支持主题别名（Topic Alias）、接收上限流控（Receive Maximum）、延迟遗嘱（Will Delay）、订阅标识符、No Local、Retain As Published、共享订阅（`$share`）与消息过期。
+- **弹性分布式集群**：采用管理节点（Core）与接入节点（Replicant）分离架构，支持静态节点列表与 Kubernetes DNS 自动发现，业务增长时按需横向扩容。
+- **SQL 规则引擎与云原生运维**：用 SQL 实时过滤转换设备消息并转发到 Kafka、MySQL/PostgreSQL、Webhook 或 MQTT 主题；内置网页控制台、Prometheus `/metrics`、REST API v2 与平滑升级排水能力。
 
 ## 30 秒快速开始
 
@@ -56,7 +56,7 @@ java -XX:+UseZGC -XX:+UseCompactObjectHeaders \
 - `jmqx-*`：10 个 Maven 模块（`common` / `protocol` / `rule` / `plugin` / `cluster` / `core` / `transport` / `bench` / `app`）
 - `deploy/`：Kubernetes StatefulSet / Deployment / HPA、Prometheus `ServiceMonitor` 与 Grafana 大盘
 - `website/`：官方网站与文档站源码（由 [.github/workflows/pages.yml](.github/workflows/pages.yml) 自动发布至 GitHub Pages）
-- `docs/`：设计文档与分册 Markdown（见 [docs/README.md](docs/README.md)）
+- `docs/`：设计文档与开发者向架构说明（见 [docs/README.md](docs/README.md)）
 
 ## 许可证
 

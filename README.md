@@ -19,15 +19,15 @@ All guides, deployment playbooks, tuning best practices, and configuration refer
 - **Deployment & Ops**: https://lcwseven.github.io/jmqx/docs.html#deployment
 - **Best Practices**: https://lcwseven.github.io/jmqx/docs.html#best-practices
 - **Configuration Reference**: https://lcwseven.github.io/jmqx/docs.html#config
-- **Architecture Blueprint**: [docs/10-v2-architecture-design.md](docs/10-v2-architecture-design.md)
+- **Architecture Design (Contributors)**: [docs/10-v2-architecture-design.md](docs/10-v2-architecture-design.md)
 
 ## Key Capabilities
 
-- **Native Transport & Zero-Copy Fan-Out**: Four listeners (MQTT / MQTTS / WS / WSS) share a Netty 4.2 native `MultiThreadIoEventLoopGroup`, with QoS 0 pre-encoded broadcast frames and lock-free two-tier routing (O(1) exact map + regex-free Trie).
-- **Unified 9-CF RocksDB Storage**: Shared 64 MB block cache with LZ4 compression; `cf_mqueue` offline queues, `cf_session` subscription snapshots, and `cf_admin` SQL rules survive restarts automatically.
-- **MQTT 3.1.1 & 5.0 Core Alignment**: Supports `Topic Alias`, `Receive Maximum` flow control, `Will Delay`, `Subscription Identifier`, `No Local`, `Retain As Published`, and message expiry.
-- **Cluster 2.0 Multi-Raft Consensus**: `ConsensusEngine` SPI + SOFAJRaft Multi-Raft, full-duplex multiplexed RPC, striped TLV data plane, and Kubernetes `dns://` lease discovery.
-- **SQL Rule Engine & Cloud-Native Ops**: EMQX-style compiled AST, isolated micro-batch sinks (`republish / webhook / kafka / jdbc / log`), Prometheus `/metrics`, REST API v2, and `DISCONNECT(0x8B)` graceful drain.
+- **High-Throughput Native Networking**: MQTT, MQTTS, WebSocket, and WSS listeners built on native OS networking (`io_uring` / Epoll / KQueue) for massive concurrent connections and low-latency message delivery.
+- **Built-In Message & Session Persistence**: Automatically persists offline messages, persistent sessions, retained messages, Last Will messages, and rules locally on disk — zero external database required to survive restarts.
+- **MQTT 3.1.1 & 5.0 Ready**: Supports Topic Alias, Receive Maximum flow control, Will Delay, Subscription Identifiers, No Local, Retain As Published, Shared Subscriptions (`$share`), and message expiry.
+- **Elastic Distributed Clustering**: Separates cluster state nodes (Core) from connection worker nodes (Replicant) with static or Kubernetes DNS discovery for effortless horizontal scaling.
+- **SQL Rule Engine & Cloud-Native Operations**: Filter and transform device messages with SQL and forward straight to Kafka, MySQL/PostgreSQL, Webhooks, or MQTT topics; includes Web Console, Prometheus `/metrics`, REST API v2, and zero-downtime rolling upgrades.
 
 ## 30-Second Quick Start
 
@@ -56,7 +56,7 @@ Once started, open the web console at `http://127.0.0.1:18081/admin/` (default c
 - `jmqx-*`: 10 Maven modules (`common` / `protocol` / `rule` / `plugin` / `cluster` / `core` / `transport` / `bench` / `app`)
 - `deploy/`: Kubernetes StatefulSet / Deployment / HPA manifests, Prometheus `ServiceMonitor`, and Grafana dashboard
 - `website/`: Official website & bilingual docs portal source (auto-deployed to GitHub Pages via [.github/workflows/pages.yml](.github/workflows/pages.yml))
-- `docs/`: Architecture design specifications and technical notes (see [docs/README.md](docs/README.md))
+- `docs/`: Design specifications and contributor architecture notes (see [docs/README.md](docs/README.md))
 
 ## License
 
