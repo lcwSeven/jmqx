@@ -81,6 +81,15 @@ public class AdminPanelServer {
     private volatile BrokerMetricsRegistry metricsRegistry;
     private volatile GracefulDrainController drainController;
     private volatile AdminApiV2Router apiV2Router;
+    private volatile boolean endpointsReady = true;
+
+    public void setEndpointsReady(boolean endpointsReady) {
+        this.endpointsReady = endpointsReady;
+    }
+
+    public boolean isEndpointsReady() {
+        return endpointsReady;
+    }
 
     public void setMetricsRegistry(BrokerMetricsRegistry metricsRegistry) {
         this.metricsRegistry = metricsRegistry;
@@ -230,6 +239,8 @@ public class AdminPanelServer {
                     if (dc != null && dc.isDraining()) {
                         writeJson(exchange, 503, "{\"status\":\"DRAINING\",\"remainingSessions\":"
                             + dc.status().remainingSessions() + "}");
+                    } else if (!endpointsReady) {
+                        writeJson(exchange, 503, "{\"status\":\"STARTING\"}");
                     } else {
                         writeJson(exchange, 200, "{\"status\":\"READY\"}");
                     }

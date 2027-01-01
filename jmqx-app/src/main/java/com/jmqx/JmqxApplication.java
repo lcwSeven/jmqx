@@ -160,8 +160,8 @@ public class JmqxApplication {
         int sharedSlowThreshold = getIntProperty(config, "jmqx.shared.slowConsumerStrikeThreshold", 3);
         ClusterDispatchAsyncSettings clusterDispatchAsyncSettings = new ClusterDispatchAsyncSettings(
                 getBooleanProperty(config, "jmqx.cluster.dispatch.async.enabled", true),
-                getIntProperty(config, "jmqx.cluster.dispatch.async.queueCapacity", 20000),
-                getIntProperty(config, "jmqx.cluster.dispatch.async.workerCount", 2),
+                getIntProperty(config, "jmqx.cluster.dispatch.async.queueCapacity", 100000),
+                getIntProperty(config, "jmqx.cluster.dispatch.async.workerCount", 4),
                 getIntProperty(config, "jmqx.cluster.dispatch.async.enqueueTimeoutMs", 2)
         );
         StorageAsyncSettings storageAsyncSettings = new StorageAsyncSettings(
@@ -387,6 +387,13 @@ public class JmqxApplication {
                 ));
             }
         });
+        if (clusterDispatchRuntime.dispatcher() instanceof AsyncClusterMessageDispatcher asyncClusterDispatcher) {
+            metricsRegistry.bindClusterForwardMetrics(() -> new BrokerMetricsRegistry.ClusterForwardMetricsSnapshot(
+                    asyncClusterDispatcher.dispatchedCount(),
+                    asyncClusterDispatcher.droppedCount(),
+                    asyncClusterDispatcher.queueSize()
+            ));
+        }
         adminPanelServer.setMetricsRegistry(metricsRegistry);
         adminPanelServer.setDrainController(drainController);
         adminPanelServer.setApiV2Router(apiV2Router);
@@ -395,6 +402,7 @@ public class JmqxApplication {
                 brokerMessageHandler,
                 connectionMetrics
         );
+        adminPanelServer.setEndpointsReady(true);
         return new RuntimeComponents(
                 context,
                 metadataRuntime,
@@ -1373,6 +1381,7 @@ public class JmqxApplication {
                 builtInDatabaseUsersUpdater,
                 builtInDatabaseUserService
         );
+        server.setEndpointsReady(false);
         if (settings.enabled()) {
             server.start();
         }

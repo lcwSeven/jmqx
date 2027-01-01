@@ -34,7 +34,7 @@ jmqx:
     message:
       bindHost: 0.0.0.0
       port: 7900
-      stripesPerPeer: 2
+      stripesPerPeer: 4
       advertiseEndpoint: ""
     # Static seed nodeId -> endpoint map for cross-node routing (auto-updated by membership heartbeats).
     nodeEndpoints: node-1=127.0.0.1:7900
@@ -42,8 +42,8 @@ jmqx:
     dispatch:
       async:
         enabled: true
-        queueCapacity: 20000
-        workerCount: 2
+        queueCapacity: 100000
+        workerCount: 4
         enqueueTimeoutMs: 2
     # Multi-Raft metadata consensus settings for Core nodes (set routeShards=0 & sessionShards=0 for legacy single-group).
     raft:

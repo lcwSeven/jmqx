@@ -177,9 +177,12 @@ class ObservabilityAndApiV2Test {
             null,
             null
         );
+        metricsRegistry.bindClusterForwardMetrics(
+            () -> new BrokerMetricsRegistry.ClusterForwardMetricsSnapshot(42L, 3L, 5));
         server.setMetricsRegistry(metricsRegistry);
         server.setDrainController(drainController);
         server.setApiV2Router(apiV2Router);
+        server.setEndpointsReady(false);
         server.start();
 
         EmbeddedChannel mqtt5Client = new EmbeddedChannel(new ChannelInboundHandlerAdapter());
@@ -189,11 +192,17 @@ class ObservabilityAndApiV2Test {
             String basicAuth = "Basic " + Base64.getEncoder().encodeToString("admin:secret".getBytes(StandardCharsets.UTF_8));
             HttpClient http = HttpClient.newHttpClient();
 
-            // 1. Probes (unauthenticated)
+            // 1. Probes (unauthenticated): STARTING before endpoints bind, READY after
             HttpResponse<String> healthz = http.send(HttpRequest.newBuilder(URI.create(base + "/healthz")).GET().build(), HttpResponse.BodyHandlers.ofString());
             assertEquals(200, healthz.statusCode());
+            HttpResponse<String> startingReadyz = http.send(HttpRequest.newBuilder(URI.create(base + "/readyz")).GET().build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(503, startingReadyz.statusCode());
+            assertTrue(startingReadyz.body().contains("STARTING"));
+
+            server.setEndpointsReady(true);
             HttpResponse<String> readyz = http.send(HttpRequest.newBuilder(URI.create(base + "/readyz")).GET().build(), HttpResponse.BodyHandlers.ofString());
             assertEquals(200, readyz.statusCode());
+            assertTrue(readyz.body().contains("READY"));
 
             // 2. Prometheus /metrics
             HttpResponse<String> metrics = http.send(HttpRequest.newBuilder(URI.create(base + "/metrics")).GET().build(), HttpResponse.BodyHandlers.ofString());
@@ -201,6 +210,9 @@ class ObservabilityAndApiV2Test {
             assertTrue(metrics.body().contains("jmqx_connections_active"));
             assertTrue(metrics.body().contains("jmqx_sessions_active"));
             assertTrue(metrics.body().contains("jmqx_rules_count"));
+            assertTrue(metrics.body().contains("jmqx_cluster_forward_dispatched"));
+            assertTrue(metrics.body().contains("jmqx_cluster_forward_dropped"));
+            assertTrue(metrics.body().contains("jmqx_cluster_forward_queue_size"));
             assertTrue(metrics.body().contains("jvm_memory_used_bytes"));
 
             // 3. API v2 requires auth

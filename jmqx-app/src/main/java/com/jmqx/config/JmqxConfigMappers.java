@@ -196,7 +196,7 @@ public final class JmqxConfigMappers {
                 config.getInt("jmqx.cluster.raft.snapshotIntervalSecs", 30),
                 config.getInt("jmqx.cluster.raft.routeShards", 4),
                 config.getInt("jmqx.cluster.raft.sessionShards", 4),
-                config.getInt("jmqx.cluster.message.stripesPerPeer", 2),
+                config.getInt("jmqx.cluster.message.stripesPerPeer", 4),
                 config.getString("jmqx.cluster.message.advertiseEndpoint", ""),
                 config.getBoolean("jmqx.cluster.membership.enabled", true),
                 config.getInt("jmqx.cluster.membership.heartbeatIntervalMs", 5000),

@@ -1,6 +1,8 @@
 package com.jmqx.broker.core;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -24,8 +26,21 @@ public class AsyncClusterMessageDispatcher implements ClusterMessageDispatcher, 
     private final long enqueueTimeoutMs;
     private final Thread[] workers;
     private final AtomicBoolean running = new AtomicBoolean(true);
+    private final AtomicLong dispatchedCount = new AtomicLong(0);
     private final AtomicLong droppedCount = new AtomicLong(0);
     private final AtomicLong lastDropLogAtMs = new AtomicLong(0);
+
+    public long dispatchedCount() {
+        return dispatchedCount.get();
+    }
+
+    public long droppedCount() {
+        return droppedCount.get();
+    }
+
+    public int queueSize() {
+        return queue.size();
+    }
 
     public AsyncClusterMessageDispatcher(
             ClusterMessageDispatcher delegate,
@@ -100,20 +115,28 @@ public class AsyncClusterMessageDispatcher implements ClusterMessageDispatcher, 
      * @param index worker thread index
      */
     private void runWorker(int index) {
+        List<DispatchTask> batch = new ArrayList<>(256);
         while (running.get()) {
             try {
-                // Fetch task from the queue
-                DispatchTask task = queue.poll(500, TimeUnit.MILLISECONDS);
-                if (task == null) {
+                // Block for the first task, then drain a batch to cut lock contention
+                DispatchTask first = queue.poll(500, TimeUnit.MILLISECONDS);
+                if (first == null) {
                     continue;
                 }
-                // Dispatch task
-                delegate.dispatch(task.topic(), task.payload(), task.publishQos(), task.targetPlans());
+                batch.clear();
+                batch.add(first);
+                queue.drainTo(batch, 255);
+                for (DispatchTask task : batch) {
+                    try {
+                        delegate.dispatch(task.topic(), task.payload(), task.publishQos(), task.targetPlans());
+                        dispatchedCount.incrementAndGet();
+                    } catch (Exception exception) {
+                        LOG.warning("[CLUSTER][ASYNC_DISPATCH] worker failed index=" + index + ", error=" + exception.getMessage());
+                    }
+                }
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
                 break;
-            } catch (Exception exception) {
-                LOG.warning("[CLUSTER][ASYNC_DISPATCH] worker failed index=" + index + ", error=" + exception.getMessage());
             }
         }
     }

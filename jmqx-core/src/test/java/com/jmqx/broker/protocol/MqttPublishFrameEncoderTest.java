@@ -148,4 +148,38 @@ class MqttPublishFrameEncoderTest {
             ch.finishAndReleaseAll();
         }
     }
+
+    @Test
+    void shouldEncodeSubscribeWithNettyEncoderWithoutIndexOutOfBounds() {
+        for (MqttVersion version : new MqttVersion[]{MqttVersion.MQTT_3_1_1, MqttVersion.MQTT_5}) {
+            EmbeddedChannel ch = new EmbeddedChannel(MqttEncoder.INSTANCE);
+            try {
+                ch.writeOutbound(MqttMessageBuilders.connect()
+                    .protocolVersion(version)
+                    .clientId("sub-regression-" + version.name())
+                    .cleanSession(true)
+                    .build());
+                ByteBuf connBuf = ch.readOutbound();
+                if (connBuf != null) {
+                    connBuf.release();
+                }
+
+                ch.writeOutbound(MqttMessageBuilders.subscribe()
+                    .messageId(1)
+                    .addSubscription(MqttQoS.AT_LEAST_ONCE, "cluster/test/#")
+                    .build());
+                ByteBuf subBuf = ch.readOutbound();
+                try {
+                    assertEquals(true, subBuf != null && subBuf.readableBytes() > 0,
+                        "Expected non-empty SUBSCRIBE frame for " + version);
+                } finally {
+                    if (subBuf != null) {
+                        subBuf.release();
+                    }
+                }
+            } finally {
+                ch.finishAndReleaseAll();
+            }
+        }
+    }
 }

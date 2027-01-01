@@ -24,7 +24,7 @@
     <properties>
         <java.version>25</java.version>
         <maven.compiler.release>${java.version}</maven.compiler.release>
-        <netty.version>4.2.5.Final</netty.version>
+        <netty.version>4.2.22.Final</netty.version>
         <caffeine.version>3.2.0</caffeine.version>
         <lettuce.version>6.5.5.RELEASE</lettuce.version>
         <jackson.version>2.18.2</jackson.version>

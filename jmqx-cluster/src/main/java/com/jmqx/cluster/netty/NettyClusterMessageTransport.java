@@ -24,6 +24,7 @@ import io.netty.handler.codec.ByteToMessageDecoder;
 import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
 import io.netty.handler.codec.LengthFieldPrepender;
 import io.netty.handler.codec.MessageToByteEncoder;
+import io.netty.handler.flush.FlushConsolidationHandler;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -55,8 +56,8 @@ public class NettyClusterMessageTransport implements MetadataReplicator {
     private static final short TAG_SHARED_GROUPS = 6;
     private static final int MAX_SEND_RETRIES = 2;
     private static final long SEND_RETRY_BACKOFF_MS = 150L;
-    private static final int DEFAULT_STRIPES_PER_PEER = 2;
-    private static final WriteBufferWaterMark WATER_MARK = new WriteBufferWaterMark(64 * 1024, 128 * 1024);
+    private static final int DEFAULT_STRIPES_PER_PEER = 4;
+    private static final WriteBufferWaterMark WATER_MARK = new WriteBufferWaterMark(256 * 1024, 1024 * 1024);
 
     private final String localNodeId;
     private final String bindHost;
@@ -179,7 +180,7 @@ public class NettyClusterMessageTransport implements MetadataReplicator {
         }
         serverBossGroup = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
         serverWorkerGroup = new MultiThreadIoEventLoopGroup(NioIoHandler.newFactory());
-        clientGroup = new MultiThreadIoEventLoopGroup(Math.max(1, Math.min(4, stripesPerPeer)), NioIoHandler.newFactory());
+        clientGroup = new MultiThreadIoEventLoopGroup(Math.max(2, Math.min(8, stripesPerPeer)), NioIoHandler.newFactory());
         try {
             ServerBootstrap bootstrap = new ServerBootstrap();
             bootstrap.group(serverBossGroup, serverWorkerGroup)
@@ -214,6 +215,7 @@ public class NettyClusterMessageTransport implements MetadataReplicator {
                 .handler(new ChannelInitializer<SocketChannel>() {
                     @Override
                     protected void initChannel(SocketChannel ch) {
+                        ch.pipeline().addLast(new FlushConsolidationHandler(256, true));
                         ch.pipeline().addLast(new LengthFieldPrepender(4));
                         ch.pipeline().addLast(new ClusterFrameEncoder());
                     }

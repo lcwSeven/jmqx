@@ -106,6 +106,27 @@ public final class BrokerMetricsRegistry implements AutoCloseable {
         }
     }
 
+    public record ClusterForwardMetricsSnapshot(long dispatched, long dropped, int queueSize) {
+    }
+
+    public void bindClusterForwardMetrics(Supplier<ClusterForwardMetricsSnapshot> supplier) {
+        if (supplier == null) {
+            return;
+        }
+        Gauge.builder("jmqx.cluster.forward.dispatched", supplier, s -> {
+            ClusterForwardMetricsSnapshot snap = s.get();
+            return snap == null ? 0 : snap.dispatched();
+        }).register(this.registry);
+        Gauge.builder("jmqx.cluster.forward.dropped", supplier, s -> {
+            ClusterForwardMetricsSnapshot snap = s.get();
+            return snap == null ? 0 : snap.dropped();
+        }).register(this.registry);
+        Gauge.builder("jmqx.cluster.forward.queue.size", supplier, s -> {
+            ClusterForwardMetricsSnapshot snap = s.get();
+            return snap == null ? 0 : snap.queueSize();
+        }).register(this.registry);
+    }
+
     public PrometheusMeterRegistry registry() {
         return registry;
     }
