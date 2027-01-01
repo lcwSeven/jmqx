@@ -11,33 +11,60 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 class CachedAuthProviderTest {
     @Test
-    void shouldReuseCachedResultForSameClientId() {
-        CountingAuthProvider delegate = new CountingAuthProvider();
+    void shouldReuseCachedResultOnlyForTheSameCredentials() {
+        CountingAuthProvider delegate = new CountingAuthProvider("user-a", "password-a");
         CachedAuthProvider provider = new CachedAuthProvider(delegate, 5_000);
 
         AuthResult first = provider.authenticateResult(new AuthRequest("client-1", "user-a", "password-a"));
-        AuthResult second = provider.authenticateResult(new AuthRequest("client-1", "user-b", "password-b"));
+        AuthResult again = provider.authenticateResult(new AuthRequest("client-1", "user-a", "password-a"));
+        AuthResult otherUser = provider.authenticateResult(new AuthRequest("client-1", "user-b", "password-a"));
+        AuthResult otherPassword = provider.authenticateResult(new AuthRequest("client-1", "user-a", "wrong"));
 
-        assertEquals(first, second);
-        assertEquals(1, delegate.syncCalls.get());
+        assertEquals(AuthDecision.ALLOW, first.decision());
+        assertEquals(first, again);
+        assertEquals(AuthDecision.DENY, otherUser.decision());
+        assertEquals(AuthDecision.DENY, otherPassword.decision());
+        // "again" is served from the cache; every other call reaches the delegate.
+        assertEquals(3, delegate.syncCalls.get());
     }
 
     @Test
-    void shouldEvictCachedResultByClientId() {
-        CountingAuthProvider delegate = new CountingAuthProvider();
+    void shouldNotLetWrongPasswordReuseOrPoisonAnotherClientsDecision() {
+        CountingAuthProvider delegate = new CountingAuthProvider("user-a", "password-a");
+        CachedAuthProvider provider = new CachedAuthProvider(delegate, 5_000);
+
+        // An attacker who only knows the clientId must not inherit the real client's ALLOW ...
+        AuthResult attacker = provider.authenticateResult(new AuthRequest("client-1", "user-a", "guess"));
+        assertEquals(AuthDecision.DENY, attacker.decision());
+
+        // ... and the failed attempt must not lock the real client out afterwards.
+        AuthResult real = provider.authenticateResult(new AuthRequest("client-1", "user-a", "password-a"));
+        assertEquals(AuthDecision.ALLOW, real.decision());
+        assertEquals(2, delegate.syncCalls.get());
+
+        // The fast path honours the same key.
+        assertEquals(AuthDecision.ALLOW, provider.tryAuthenticateFast(new AuthRequest("client-1", "user-a", "password-a")).decision());
+        assertEquals(AuthDecision.DENY, provider.tryAuthenticateFast(new AuthRequest("client-1", "user-a", "guess")).decision());
+        assertEquals(2, delegate.syncCalls.get());
+    }
+
+    @Test
+    void shouldEvictEveryCachedPasswordOfTheClient() {
+        CountingAuthProvider delegate = new CountingAuthProvider("user-a", "password-a");
         CachedAuthProvider provider = new CachedAuthProvider(delegate, 5_000);
 
         provider.authenticateResult(new AuthRequest("client-1", "user-a", "password-a"));
+        provider.authenticateResult(new AuthRequest("client-1", "user-a", "guess"));
         provider.evictCache("client-1", "user-a");
         provider.authenticateResult(new AuthRequest("client-1", "user-a", "password-a"));
 
-        assertEquals(2, delegate.syncCalls.get());
+        assertEquals(3, delegate.syncCalls.get());
         assertEquals(1, delegate.evictCalls.get());
     }
 
     @Test
     void shouldReturnFastResultOnCacheHitOrFastDelegate() {
-        CountingAuthProvider blockingDelegate = new CountingAuthProvider();
+        CountingAuthProvider blockingDelegate = new CountingAuthProvider("user-a", "pass");
         CachedAuthProvider cachedBlocking = new CachedAuthProvider(blockingDelegate, 5_000);
         AuthRequest request = new AuthRequest("client-fast", "user-a", "pass");
 
@@ -55,7 +82,7 @@ class CachedAuthProviderTest {
 
     @Test
     void shouldEnforceCaffeineMaximumSizeAndTtl() throws Exception {
-        CountingAuthProvider delegate = new CountingAuthProvider();
+        CountingAuthProvider delegate = new CountingAuthProvider("u", "p");
         CachedAuthProvider bounded = new CachedAuthProvider(delegate, 120, 5);
         for (int i = 0; i < 50; i++) {
             bounded.authenticateResult(new AuthRequest("c-" + i, "u", "p"));
@@ -70,14 +97,23 @@ class CachedAuthProviderTest {
         assertEquals(51, delegate.syncCalls.get());
     }
 
+    /** Allows exactly the given username/password pair, denies everything else. */
     private static class CountingAuthProvider implements AuthProvider {
         private final AtomicInteger syncCalls = new AtomicInteger();
         private final AtomicInteger evictCalls = new AtomicInteger();
+        private final String validUsername;
+        private final String validPassword;
+
+        private CountingAuthProvider(String validUsername, String validPassword) {
+            this.validUsername = validUsername;
+            this.validPassword = validPassword;
+        }
 
         @Override
         public AuthResult authenticateResult(AuthRequest request) {
-            int call = syncCalls.incrementAndGet();
-            return call == 1 ? AuthResult.allow() : AuthResult.deny();
+            syncCalls.incrementAndGet();
+            boolean allowed = validUsername.equals(request.getUsername()) && validPassword.equals(request.getPassword());
+            return allowed ? AuthResult.allow() : AuthResult.deny();
         }
 
         @Override

@@ -15,6 +15,8 @@ import java.util.ServiceLoader;
  * @date 2026/4/4
  */
 public final class AuthProviderFactory {
+    private static final java.util.logging.Logger LOG = java.util.logging.Logger.getLogger(AuthProviderFactory.class.getName());
+
     private AuthProviderFactory() {
     }
 
@@ -36,20 +38,27 @@ public final class AuthProviderFactory {
         Map<String, AuthProviderPlugin> plugins
     ) {
         List<String> chainTypes = parseChain(properties.getChain());
-        if (!chainTypes.isEmpty()) {
-            List<AuthProvider> chain = new ArrayList<>();
-            for (String chainType : chainTypes) {
-                AuthProviderPlugin plugin = plugins.get(chainType);
-                if (plugin != null) {
-                    chain.add(plugin.create(properties));
-                }
-            }
-            if (chain.isEmpty()) {
-                return plugins.get("allow_all").create(properties);
-            }
-            return new ChainedAuthProvider(chain);
+        if (chainTypes.isEmpty()) {
+            LOG.warning("[AUTH] jmqx.auth.chain is empty: every client will be authenticated (allow all)");
+            return plugins.get("allow_all").create(properties);
         }
-        return plugins.get("allow_all").create(properties);
+        List<AuthProviderPlugin> chainPlugins = new ArrayList<>(chainTypes.size());
+        for (String chainType : chainTypes) {
+            AuthProviderPlugin plugin = plugins.get(chainType);
+            if (plugin == null) {
+                // A misspelled type used to be skipped silently, and a chain made only of unknown
+                // types degraded to allow-all without any notice: an auth bypass by typo.
+                throw new IllegalArgumentException("Unknown auth provider type '" + chainType
+                    + "' in jmqx.auth.chain (known types: " + new java.util.TreeSet<>(plugins.keySet()) + ")");
+            }
+            chainPlugins.add(plugin);
+        }
+        // Every type is validated before any provider is built, so nothing is half-constructed on failure.
+        List<AuthProvider> chain = new ArrayList<>(chainPlugins.size());
+        for (AuthProviderPlugin plugin : chainPlugins) {
+            chain.add(plugin.create(properties));
+        }
+        return new ChainedAuthProvider(chain);
     }
 
     private static List<String> parseChain(String chainRaw) {

@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AclAuthorizerFactoryTest {
     @Test
@@ -19,16 +21,14 @@ class AclAuthorizerFactoryTest {
     }
 
     @Test
-    void shouldUseDefaultDecisionWhenChainContainsOnlyUnknownProviders() {
+    void shouldFailFastWhenChainContainsAnUnknownProvider() {
         AclProperties properties = new AclProperties();
-        properties.setChain("unknown-provider");
+        properties.setChain("file, unknown-provider");
         properties.setDefaultAllow(false);
         properties.setCacheMillis(0);
 
-        AclAuthorizer authorizer = AclAuthorizerFactory.create(properties);
-        AclDecision decision = authorizer.authorize(new AclRequest("client-1", "user", "sensor/temp", AclAction.SUBSCRIBE));
-
-        assertEquals(AclDecision.DENY, decision);
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> AclAuthorizerFactory.create(properties));
+        assertTrue(error.getMessage().contains("unknown-provider"), error.getMessage());
     }
 
     @Test

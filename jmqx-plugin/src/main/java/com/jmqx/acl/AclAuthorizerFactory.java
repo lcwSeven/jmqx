@@ -32,17 +32,24 @@ public final class AclAuthorizerFactory {
             Map<String, AclAuthorizerPlugin> plugins
     ) {
         List<String> chainTypes = parseChain(properties.getChain());
-        if (!chainTypes.isEmpty()) {
-            List<AclAuthorizer> chain = new ArrayList<>();
-            for (String chainType : chainTypes) {
-                AclAuthorizerPlugin plugin = plugins.get(chainType);
-                if (plugin != null) {
-                    chain.add(plugin.create(properties));
-                }
-            }
-            return new ChainedAclAuthorizer(chain, properties.isDefaultAllow());
+        if (chainTypes.isEmpty()) {
+            return plugins.get("allow_all").create(properties);
         }
-        return plugins.get("allow_all").create(properties);
+        List<AclAuthorizerPlugin> chainPlugins = new ArrayList<>(chainTypes.size());
+        for (String chainType : chainTypes) {
+            AclAuthorizerPlugin plugin = plugins.get(chainType);
+            if (plugin == null) {
+                // Same fail-fast rule as the auth chain: a misspelled type must not be skipped silently.
+                throw new IllegalArgumentException("Unknown ACL authorizer type '" + chainType
+                    + "' in jmqx.acl.chain (known types: " + new java.util.TreeSet<>(plugins.keySet()) + ")");
+            }
+            chainPlugins.add(plugin);
+        }
+        List<AclAuthorizer> chain = new ArrayList<>(chainPlugins.size());
+        for (AclAuthorizerPlugin plugin : chainPlugins) {
+            chain.add(plugin.create(properties));
+        }
+        return new ChainedAclAuthorizer(chain, properties.isDefaultAllow());
     }
 
     private static void registerBuiltins(Map<String, AclAuthorizerPlugin> plugins) {
