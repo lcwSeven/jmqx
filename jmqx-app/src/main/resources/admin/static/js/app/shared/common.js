@@ -22,6 +22,24 @@ export const commonMethods = {
         this.message = "";
         this.error = "";
     },
+    applyTheme(theme) {
+        const resolved = theme === "dark" ? "dark" : "light";
+        this.theme = resolved;
+        document.documentElement.setAttribute("data-theme", resolved);
+        const meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta) {
+            meta.setAttribute("content", resolved);
+        }
+    },
+    toggleTheme() {
+        const next = this.theme === "dark" ? "light" : "dark";
+        this.applyTheme(next);
+        try {
+            window.localStorage.setItem("jmqx-admin-theme", next);
+        } catch (e) {
+            // Ignore local storage failures.
+        }
+    },
     toggleSidebar() {
         this.sidebarCollapsed = !this.sidebarCollapsed;
         try {
@@ -46,6 +64,18 @@ export const commonMethods = {
             this.bridgeEditingType = "";
             this.bridgeStep = 1;
         }
+        if (menu === "overview" && typeof this.refreshOverview === "function") {
+            this.refreshOverview().catch(() => {});
+        }
+        if (menu === "subscriptions" && typeof this.loadSubscriptions === "function") {
+            this.loadSubscriptions();
+        }
+        if (menu === "retained" && typeof this.loadRetainedMessages === "function") {
+            this.loadRetainedMessages();
+        }
+        if (menu === "websocket" && typeof this.syncWsToolDefaults === "function") {
+            this.syncWsToolDefaults();
+        }
         if (menu === "blacklist" && typeof this.loadBlacklistEntries === "function") {
             this.loadBlacklistEntries();
         }
@@ -57,6 +87,9 @@ export const commonMethods = {
         }
         if (menu === "ops" && typeof this.loadV2Ops === "function") {
             this.loadV2Ops();
+        }
+        if (menu === "audit" && typeof this.loadAuditLogs === "function") {
+            this.loadAuditLogs();
         }
         this.clearTips();
     },
@@ -107,6 +140,14 @@ export const commonMethods = {
         this.v2ClusterMembers = initial.v2ClusterMembers;
         this.v2DrainStatus = initial.v2DrainStatus;
         this.v2DrainRate = initial.v2DrainRate;
+        this.overviewSeries = [];
+        this.overviewLastTrafficSample = null;
+        this.subscriptions = initial.subscriptions;
+        this.subscriptionSearch = initial.subscriptionSearch;
+        this.retained = initial.retained;
+        this.retainedSearch = initial.retainedSearch;
+        this.retainedDetailDialog = false;
+        this.selectedRetained = null;
     },
     async reloadCurrentClusterData() {
         this.clearTips();
@@ -224,6 +265,9 @@ export const commonMethods = {
             await this.reloadCurrentClusterData();
             if (this.adminAuthenticated) {
                 this.connectDashboardStream();
+                if (typeof this.startOverviewPolling === "function") {
+                    this.startOverviewPolling();
+                }
                 this.message = this.tr("message.loginSuccess");
             }
         } catch (e) {
@@ -280,6 +324,12 @@ export const commonMethods = {
     },
     logoutAdminPanel() {
         this.disconnectDashboardStream();
+        if (typeof this.stopOverviewPolling === "function") {
+            this.stopOverviewPolling();
+        }
+        if (typeof this.disconnectWsTool === "function") {
+            this.disconnectWsTool();
+        }
         clearStoredAdminAuth();
         this.adminAuthenticated = false;
         this.adminAuthRequired = true;

@@ -17,6 +17,7 @@ export const clientsPageTemplate = `
       <span class="chip">{{ tr('clients.chip.realtime') }}</span>
       <span class="chip">{{ tr('clients.chip.detailHint') }}</span>
     </div>
+    <div class="table-scroll" tabindex="0" role="region" :aria-label="tr('clients.title')">
     <table class="data-table">
       <thead>
       <tr>
@@ -49,6 +50,7 @@ export const clientsPageTemplate = `
       </tr>
       </tbody>
     </table>
+    </div>
     <div class="hint">{{ tr('clients.footer.total', { total: clients.total }) }}</div>
   </section>
 

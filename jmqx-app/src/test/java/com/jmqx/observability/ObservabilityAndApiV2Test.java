@@ -45,6 +45,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -76,19 +77,28 @@ class ObservabilityAndApiV2Test {
                 return AuthResult.allow(false);
             }
         };
-        RetainedMessageStore noopRetained = new RetainedMessageStore() {
+        ConcurrentHashMap<String, RetainedMessage> retainedMap = new ConcurrentHashMap<>();
+        RetainedMessageStore inMemoryRetained = new RetainedMessageStore() {
             @Override
             public void saveOrRemove(RetainedMessage message) {
+                if (message == null || message.topic() == null) {
+                    return;
+                }
+                if (message.payload() == null || message.payload().length == 0) {
+                    retainedMap.remove(message.topic());
+                } else {
+                    retainedMap.put(message.topic(), message);
+                }
             }
 
             @Override
             public List<RetainedMessage> findByTopicFilter(String topicFilter) {
-                return List.of();
+                return List.copyOf(retainedMap.values());
             }
 
             @Override
             public RetainedStoreMetrics metrics() {
-                return new RetainedStoreMetrics(0, 0, 0, 0, 0, 0);
+                return new RetainedStoreMetrics(retainedMap.size(), 0, 0, 0, 0, 0);
             }
 
             @Override
@@ -99,7 +109,7 @@ class ObservabilityAndApiV2Test {
         MqttBrokerMessageHandler brokerHandler = new MqttBrokerMessageHandler(
             sessionRegistry,
             subscriptionRegistry,
-            noopRetained,
+            inMemoryRetained,
             allowAllAuth,
             ClientBlacklist.NOOP,
             new AllowAllAclAuthorizer(),
@@ -132,7 +142,7 @@ class ObservabilityAndApiV2Test {
             "CORE",
             connectionMetrics,
             sessionRegistry,
-            noopRetained,
+            inMemoryRetained,
             brokerHandler::securityPipelineMetricsSnapshot,
             membershipRegistry,
             ruleEngine,
@@ -149,6 +159,9 @@ class ObservabilityAndApiV2Test {
             brokerHandler,
             drainController
         );
+        apiV2Router.setSubscriptionRegistry(subscriptionRegistry);
+        apiV2Router.setRetainedMessageStore(inMemoryRetained);
+        apiV2Router.setWebsocketEndpoint(8083, "/mqtt");
 
         AdminAuthRuntime authRuntime = new AdminAuthRuntime(new AdminAuthRuntime.Config("admin", "secret", "super_admin"));
         AdminPanelServer server = new AdminPanelServer(
@@ -222,10 +235,40 @@ class ObservabilityAndApiV2Test {
             HttpResponse<String> status = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/status")).header("Authorization", basicAuth).GET().build(), HttpResponse.BodyHandlers.ofString());
             assertEquals(200, status.statusCode());
             assertTrue(status.body().contains("\"nodeId\":\"node-1\""));
+            assertTrue(status.body().contains("\"activeSubscriptions\":"));
+            assertTrue(status.body().contains("\"retainedCount\":"));
+            assertTrue(status.body().contains("\"inboundBytes\":512"));
+            assertTrue(status.body().contains("\"outboundBytes\":0"));
+            assertTrue(status.body().contains("\"uptimeMs\":"));
+            assertTrue(status.body().contains("\"websocketPort\":8083"));
 
             HttpResponse<String> members = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/cluster/members")).header("Authorization", basicAuth).GET().build(), HttpResponse.BodyHandlers.ofString());
             assertEquals(200, members.statusCode());
             assertTrue(members.body().contains("node-1"));
+
+            // 3b. Subscriptions & retained messages via API v2
+            inMemoryRetained.saveOrRemove(new RetainedMessage(
+                "factory/line1/status",
+                "{\"ok\":true}".getBytes(StandardCharsets.UTF_8),
+                1,
+                true
+            ));
+            HttpResponse<String> retainedList = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/retained"))
+                .header("Authorization", basicAuth).GET().build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, retainedList.statusCode());
+            assertTrue(retainedList.body().contains("\"total\":1"));
+            assertTrue(retainedList.body().contains("\"topic\":\"factory/line1/status\""));
+            assertTrue(retainedList.body().contains("\"payloadSize\":11"));
+            assertTrue(retainedList.body().contains("\"payloadText\":\"{\\\"ok\\\":true}\""));
+
+            HttpResponse<String> retainedDel = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/retained/delete"))
+                .header("Authorization", basicAuth)
+                .POST(HttpRequest.BodyPublishers.ofString("{\"topic\":\"factory/line1/status\"}")).build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, retainedDel.statusCode());
+            HttpResponse<String> retainedAfter = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/retained"))
+                .header("Authorization", basicAuth).GET().build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, retainedAfter.statusCode());
+            assertTrue(retainedAfter.body().contains("\"total\":0"));
 
             // 4. Rules CRUD via API v2
             String badRule = "{\"id\":\"r-bad\",\"sql\":\"INVALID SQL\"}";
@@ -259,6 +302,21 @@ class ObservabilityAndApiV2Test {
             MqttConnAckMessage connAck = mqtt5Client.readOutbound();
             assertNotNull(connAck);
             assertEquals(MqttConnectReturnCode.CONNECTION_ACCEPTED, connAck.variableHeader().connectReturnCode());
+
+            subscriptionRegistry.subscribeAndCheckFirst("drain-c1", "sensors/+/temp", 1);
+            subscriptionRegistry.subscribeAndCheckFirst("drain-c1", "$share/g1/devices/#", 0);
+            HttpResponse<String> subsAll = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/subscriptions"))
+                .header("Authorization", basicAuth).GET().build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, subsAll.statusCode());
+            assertTrue(subsAll.body().contains("\"total\":2"));
+            assertTrue(subsAll.body().contains("\"sharedGroup\":\"g1\""));
+            assertTrue(subsAll.body().contains("\"topic\":\"sensors/+/temp\""));
+
+            HttpResponse<String> subsFiltered = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/subscriptions?topic=sensors"))
+                .header("Authorization", basicAuth).GET().build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, subsFiltered.statusCode());
+            assertTrue(subsFiltered.body().contains("\"total\":1"));
+            assertTrue(subsFiltered.body().contains("\"topic\":\"sensors/+/temp\""));
 
             HttpResponse<String> drainResp = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v2/node/drain"))
                 .header("Authorization", basicAuth)

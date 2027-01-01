@@ -316,7 +316,7 @@ public class AdminPanelServer {
                 writeJson(exchange, 503, "{\"error\":\"api v2 unavailable\"}");
                 return;
             }
-            router.tryHandle(method, path, body, (status, json) -> writeJson(exchange, status, json));
+            router.tryHandle(method, path, query, body, (status, json) -> writeJson(exchange, status, json));
             return;
         }
 

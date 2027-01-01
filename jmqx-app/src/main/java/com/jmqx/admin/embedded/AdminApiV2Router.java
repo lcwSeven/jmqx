@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jmqx.broker.core.MqttBrokerMessageHandler;
 import com.jmqx.cluster.membership.ClusterMembershipRegistry;
+import com.jmqx.common.SharedSubscription;
 import com.jmqx.observability.GracefulDrainController;
+import com.jmqx.router.SubscriptionRegistry;
 import com.jmqx.rule.RocksDbRuleStore;
 import com.jmqx.rule.RuleDefinition;
 import com.jmqx.rule.RuleEngine;
@@ -16,10 +18,19 @@ import com.jmqx.rule.sink.RuleSink;
 import com.jmqx.rule.sink.WebhookRuleSink;
 import com.jmqx.rule.sql.RuleSqlException;
 import com.jmqx.rule.sql.RuleSqlParser;
+import com.jmqx.session.ClientSession;
 import com.jmqx.session.SessionRegistry;
+import com.jmqx.store.retained.RetainedMessage;
+import com.jmqx.store.retained.RetainedMessageStore;
 import com.jmqx.transport.ConnectionMetrics;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -35,9 +46,12 @@ public final class AdminApiV2Router {
     private static final Logger LOG = Logger.getLogger(AdminApiV2Router.class.getName());
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
+    private static final int MAX_RETAINED_PREVIEW_BYTES = 4096;
+
     private final String nodeId;
     private final String nodeRole;
     private final String nodeIp;
+    private final long startedAtMs = System.currentTimeMillis();
     private final ConnectionMetrics connectionMetrics;
     private final SessionRegistry sessionRegistry;
     private final ClusterMembershipRegistry membershipRegistry;
@@ -46,6 +60,10 @@ public final class AdminApiV2Router {
     private final GracefulDrainController drainController;
     private final RocksDbRuleStore ruleStore;
     private volatile RuleReplicationGateway ruleReplicationGateway;
+    private volatile SubscriptionRegistry subscriptionRegistry;
+    private volatile RetainedMessageStore retainedMessageStore;
+    private volatile int websocketPort = 8083;
+    private volatile String websocketPath = "/mqtt";
 
     public AdminApiV2Router(
         String nodeId,
@@ -88,6 +106,19 @@ public final class AdminApiV2Router {
 
     public void setRuleReplicationGateway(RuleReplicationGateway ruleReplicationGateway) {
         this.ruleReplicationGateway = ruleReplicationGateway;
+    }
+
+    public void setSubscriptionRegistry(SubscriptionRegistry subscriptionRegistry) {
+        this.subscriptionRegistry = subscriptionRegistry;
+    }
+
+    public void setRetainedMessageStore(RetainedMessageStore retainedMessageStore) {
+        this.retainedMessageStore = retainedMessageStore;
+    }
+
+    public void setWebsocketEndpoint(int websocketPort, String websocketPath) {
+        this.websocketPort = websocketPort > 0 ? websocketPort : 8083;
+        this.websocketPath = (websocketPath == null || websocketPath.isBlank()) ? "/mqtt" : websocketPath;
     }
 
     public int loadPersistedRules() {
@@ -168,12 +199,29 @@ public final class AdminApiV2Router {
     }
 
     public boolean tryHandle(String method, String path, String body, ResponseWriter writer) {
+        return tryHandle(method, path, Map.of(), body, writer);
+    }
+
+    public boolean tryHandle(String method, String path, Map<String, String> query, String body, ResponseWriter writer) {
         if (!path.startsWith("/api/v2/")) {
             return false;
         }
+        Map<String, String> params = query == null ? Map.of() : query;
         try {
             if ("/api/v2/status".equals(path) && "GET".equals(method)) {
                 writeJson(writer, 200, buildStatusMap());
+                return true;
+            }
+            if ("/api/v2/subscriptions".equals(path) && "GET".equals(method)) {
+                writeJson(writer, 200, buildSubscriptionsMap(params));
+                return true;
+            }
+            if ("/api/v2/retained".equals(path) && "GET".equals(method)) {
+                writeJson(writer, 200, buildRetainedMap(params));
+                return true;
+            }
+            if ("/api/v2/retained/delete".equals(path) && "POST".equals(method)) {
+                handleDeleteRetained(body, writer);
                 return true;
             }
             if ("/api/v2/cluster/members".equals(path) && "GET".equals(method)) {
@@ -237,6 +285,27 @@ public final class AdminApiV2Router {
 
     private Map<String, Object> buildStatusMap() {
         Runtime rt = Runtime.getRuntime();
+        int activeSubscriptions = 0;
+        if (sessionRegistry != null && subscriptionRegistry != null) {
+            for (ClientSession session : sessionRegistry.list()) {
+                Map<String, Integer> subs = subscriptionRegistry.findSubscriptions(session.clientId());
+                if (subs != null) {
+                    activeSubscriptions += subs.size();
+                }
+            }
+        }
+        int retainedCount = 0;
+        if (retainedMessageStore != null) {
+            long now = System.currentTimeMillis();
+            List<RetainedMessage> allRetained = retainedMessageStore.findByTopicFilter("#");
+            if (allRetained != null) {
+                for (RetainedMessage msg : allRetained) {
+                    if (msg != null && !msg.isExpired(now)) {
+                        retainedCount++;
+                    }
+                }
+            }
+        }
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("nodeId", nodeId);
         map.put("nodeRole", nodeRole);
@@ -244,11 +313,156 @@ public final class AdminApiV2Router {
         map.put("javaVersion", Runtime.version().toString());
         map.put("activeConnections", connectionMetrics == null ? 0 : connectionMetrics.getActiveConnections());
         map.put("activeSessions", sessionRegistry == null ? 0 : sessionRegistry.list().size());
+        map.put("activeSubscriptions", activeSubscriptions);
+        map.put("retainedCount", retainedCount);
+        map.put("inboundBytes", connectionMetrics == null ? 0L : connectionMetrics.getInboundBytes());
+        map.put("outboundBytes", connectionMetrics == null ? 0L : connectionMetrics.getOutboundBytes());
+        map.put("uptimeMs", Math.max(0L, System.currentTimeMillis() - startedAtMs));
+        map.put("websocketPort", websocketPort);
+        map.put("websocketPath", websocketPath);
         map.put("draining", drainController != null && drainController.isDraining());
         map.put("heapUsedBytes", rt.totalMemory() - rt.freeMemory());
         map.put("heapMaxBytes", rt.maxMemory());
         map.put("ruleCount", ruleEngine == null ? 0 : ruleEngine.listRules().size());
         return map;
+    }
+
+    private Map<String, Object> buildSubscriptionsMap(Map<String, String> query) {
+        String clientIdFilter = normalizeFilter(query.get("clientId"));
+        String topicFilter = normalizeFilter(query.get("topic"));
+        List<Map<String, Object>> items = new ArrayList<>();
+        if (sessionRegistry != null && subscriptionRegistry != null) {
+            for (ClientSession session : sessionRegistry.list()) {
+                if (session == null || session.clientId() == null) {
+                    continue;
+                }
+                if (!clientIdFilter.isEmpty() && !session.clientId().toLowerCase(Locale.ROOT).contains(clientIdFilter)) {
+                    continue;
+                }
+                Map<String, Integer> subs = subscriptionRegistry.findSubscriptions(session.clientId());
+                if (subs == null || subs.isEmpty()) {
+                    continue;
+                }
+                for (Map.Entry<String, Integer> entry : subs.entrySet()) {
+                    String topic = entry.getKey();
+                    if (topic == null) {
+                        continue;
+                    }
+                    if (!topicFilter.isEmpty() && !topic.toLowerCase(Locale.ROOT).contains(topicFilter)) {
+                        continue;
+                    }
+                    SharedSubscription.Parsed shared = SharedSubscription.parse(topic);
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("clientId", session.clientId());
+                    row.put("username", session.username() == null ? "" : session.username());
+                    row.put("nodeId", nodeId);
+                    row.put("topic", topic);
+                    row.put("qos", entry.getValue() == null ? 0 : entry.getValue());
+                    row.put("sharedGroup", shared == null ? "" : shared.group());
+                    row.put("cleanStart", session.cleanStart());
+                    row.put("protocolVersion", session.protocolVersion() == null ? "MQTT_3_1_1" : session.protocolVersion().name());
+                    items.add(row);
+                }
+            }
+        }
+        items.sort(Comparator.comparing((Map<String, Object> row) -> String.valueOf(row.get("clientId")))
+                .thenComparing(row -> String.valueOf(row.get("topic"))));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("total", items.size());
+        out.put("subscriptions", items);
+        return out;
+    }
+
+    private Map<String, Object> buildRetainedMap(Map<String, String> query) {
+        String topicFilter = normalizeFilter(query.get("topic"));
+        List<Map<String, Object>> items = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        if (retainedMessageStore != null) {
+            List<RetainedMessage> messages = retainedMessageStore.findByTopicFilter("#");
+            if (messages != null) {
+                for (RetainedMessage msg : messages) {
+                    if (msg == null || msg.topic() == null || msg.isExpired(now)) {
+                        continue;
+                    }
+                    if (!topicFilter.isEmpty() && !msg.topic().toLowerCase(Locale.ROOT).contains(topicFilter)) {
+                        continue;
+                    }
+                    byte[] payload = msg.payload() == null ? new byte[0] : msg.payload();
+                    boolean truncated = payload.length > MAX_RETAINED_PREVIEW_BYTES;
+                    byte[] previewBytes = truncated ? Arrays.copyOf(payload, MAX_RETAINED_PREVIEW_BYTES) : payload;
+                    boolean binary = isBinaryPayload(previewBytes);
+                    String payloadText = binary ? toHexPreview(previewBytes) : new String(previewBytes, StandardCharsets.UTF_8);
+
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("topic", msg.topic());
+                    row.put("qos", msg.qos());
+                    row.put("payloadSize", payload.length);
+                    row.put("payloadText", payloadText);
+                    row.put("isBinary", binary);
+                    row.put("truncated", truncated);
+                    row.put("expireAtMs", msg.expireAtMs());
+                    items.add(row);
+                }
+            }
+        }
+        items.sort(Comparator.comparing(row -> String.valueOf(row.get("topic"))));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("total", items.size());
+        out.put("messages", items);
+        out.put("metrics", retainedMessageStore == null ? Map.of() : retainedMessageStore.metrics());
+        return out;
+    }
+
+    private void handleDeleteRetained(String body, ResponseWriter writer) throws Exception {
+        if (retainedMessageStore == null) {
+            writeJson(writer, 503, Map.of("error", "retained store unavailable"));
+            return;
+        }
+        JsonNode root = MAPPER.readTree(body == null || body.isBlank() ? "{}" : body);
+        String topic = root.path("topic").asText("").trim();
+        if (topic.isEmpty()) {
+            throw new IllegalArgumentException("topic is required");
+        }
+        retainedMessageStore.saveOrRemove(new RetainedMessage(topic, new byte[0], 0, true));
+        writeJson(writer, 200, Map.of("deleted", true, "topic", topic));
+    }
+
+    private static String normalizeFilter(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean isBinaryPayload(byte[] bytes) {
+        int inspectLen = Math.min(bytes.length, 512);
+        if (inspectLen == 0) {
+            return false;
+        }
+        try {
+            String decoded = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes, 0, inspectLen))
+                    .toString();
+            for (int i = 0; i < decoded.length(); i++) {
+                char c = decoded.charAt(i);
+                if (c < 0x20 && c != '\t' && c != '\r' && c != '\n') {
+                    return true;
+                }
+            }
+            return false;
+        } catch (CharacterCodingException ignored) {
+            return true;
+        }
+    }
+
+    private static String toHexPreview(byte[] bytes) {
+        StringBuilder sb = new StringBuilder(bytes.length * 3);
+        for (int i = 0; i < bytes.length; i++) {
+            if (i > 0) {
+                sb.append(' ');
+            }
+            sb.append(String.format("%02X", bytes[i]));
+        }
+        return sb.toString();
     }
 
     private List<Map<String, Object>> buildRulesList() {

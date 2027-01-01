@@ -44,13 +44,13 @@ export const auditPageMethods = {
         try {
             if (navigator?.clipboard?.writeText) {
                 await navigator.clipboard.writeText(text);
-                this.message = "审计快照已复制";
+                this.message = this.tr("audit.message.copied");
                 this.error = "";
                 return;
             }
         } catch (e) {
             // fallback below
         }
-        this.error = "当前环境不支持复制，请手动复制内容";
+        this.error = this.tr("audit.message.copyFailed");
     }
 };

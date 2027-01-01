@@ -3,7 +3,10 @@ import { getStoredAdminAuth } from "../../api.js";
 export const dashboardMethods = {
     resolveDashboardWsUrl() {
         const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-        return protocol + "://" + window.location.hostname + ":8083/mqtt";
+        const port = Number(this.v2Status?.websocketPort || 8083);
+        const path = this.v2Status?.websocketPath || "/mqtt";
+        const normalizedPath = path.startsWith("/") ? path : "/" + path;
+        return protocol + "://" + window.location.hostname + ":" + port + normalizedPath;
     },
     connectDashboardStream() {
         const mqttWsUrl = this.resolveDashboardWsUrl();
@@ -111,7 +114,7 @@ export const dashboardMethods = {
             this.refreshClientsTimer = setTimeout(() => {
                 Promise.all([
                     this.queryClients(),
-                    this.loadOverview()
+                    this.refreshOverview()
                 ]);
                 this.refreshClientsTimer = null;
             }, 500);
@@ -129,5 +132,9 @@ export const dashboardMethods = {
         this.overview.totalPublishAclError = nodes.reduce((acc, node) => acc + Number(node.publishAclError || 0), 0);
         this.overview.maxConnectAuthMs = nodes.reduce((acc, node) => Math.max(acc, Number(node.connectAuthMaxMs || 0)), 0);
         this.overview.maxPublishAclMs = nodes.reduce((acc, node) => Math.max(acc, Number(node.publishAclMaxMs || 0)), 0);
+        this.overview.totalConnections = nodes.reduce((acc, node) => acc + Number(node.connectedClients || 0), 0);
+        if (typeof this.recordOverviewSample === "function") {
+            this.recordOverviewSample();
+        }
     }
 };

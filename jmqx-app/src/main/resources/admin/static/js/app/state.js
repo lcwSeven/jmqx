@@ -1,6 +1,7 @@
 import { getAdminLocaleOptions, getStoredAdminLocale } from "./i18n.js";
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "jmqx-admin-sidebar-collapsed";
+const THEME_STORAGE_KEY = "jmqx-admin-theme";
 
 function getStoredSidebarCollapsed() {
     try {
@@ -10,10 +11,23 @@ function getStoredSidebarCollapsed() {
     }
 }
 
+function getStoredAdminTheme() {
+    try {
+        const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+        if (stored === "dark" || stored === "light") {
+            return stored;
+        }
+        return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    } catch (e) {
+        return "light";
+    }
+}
+
 export function createInitialState() {
     return {
         locale: getStoredAdminLocale(),
         availableLocales: getAdminLocaleOptions(),
+        theme: getStoredAdminTheme(),
         sidebarCollapsed: getStoredSidebarCollapsed(),
         activeMenu: "overview",
         message: "",
@@ -348,6 +362,52 @@ export function createInitialState() {
         v2Status: {},
         v2ClusterMembers: [],
         v2DrainStatus: {},
-        v2DrainRate: 500
+        v2DrainRate: 500,
+        overviewPollTimer: null,
+        overviewSeries: [],
+        overviewLastTrafficSample: null,
+        subscriptions: {
+            total: 0,
+            records: [],
+            loading: false
+        },
+        subscriptionSearch: {
+            clientId: "",
+            topic: ""
+        },
+        retained: {
+            total: 0,
+            records: [],
+            metrics: {},
+            loading: false
+        },
+        retainedSearch: {
+            topic: ""
+        },
+        retainedDetailDialog: false,
+        selectedRetained: null,
+        wsTool: {
+            protocol: window.location.protocol === "https:" ? "wss" : "ws",
+            host: window.location.hostname || "127.0.0.1",
+            port: 8083,
+            path: "/mqtt",
+            clientId: "jmqx-ws-" + Math.random().toString(16).slice(2, 8),
+            protocolVersion: 5,
+            username: "",
+            password: "",
+            clean: true,
+            keepalive: 60,
+            status: "disconnected",
+            errorMessage: "",
+            subTopic: "testtopic/#",
+            subQos: 0,
+            subscriptions: [],
+            pubTopic: "testtopic/hello",
+            pubQos: 0,
+            pubRetain: false,
+            pubPayload: '{\n  "msg": "hello from JMQX console"\n}',
+            messages: [],
+            messageFilter: "all"
+        }
     };
 }

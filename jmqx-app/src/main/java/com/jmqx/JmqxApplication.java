@@ -349,6 +349,12 @@ public class JmqxApplication {
                 drainController,
                 ruleStore
         );
+        apiV2Router.setSubscriptionRegistry(context.subscriptionRegistry());
+        apiV2Router.setRetainedMessageStore(stores.retainedMessageStore());
+        apiV2Router.setWebsocketEndpoint(
+                context.brokerProperties().getWebsocketPort(),
+                context.brokerProperties().getWebsocketPath()
+        );
         int loadedRules = apiV2Router.loadPersistedRules();
         if (loadedRules > 0) {
             LOG.info("Loaded {} persisted SQL rule(s) from unified RocksDB cf_admin", loadedRules);

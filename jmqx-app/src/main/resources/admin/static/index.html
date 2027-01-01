@@ -3,9 +3,23 @@
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-    <title>JMQX Console</title>
+    <meta name="color-scheme" content="light dark"/>
+    <title>JMQX Dashboard</title>
     <link rel="icon" type="image/png" href="image/logo.png"/>
     <link rel="apple-touch-icon" href="image/logo.png"/>
+    <script>
+    try {
+      var savedTheme = localStorage.getItem("jmqx-admin-theme");
+      var resolved = (savedTheme === "dark" || savedTheme === "light")
+        ? savedTheme
+        : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", resolved);
+      var meta = document.querySelector('meta[name="color-scheme"]');
+      if (meta && (savedTheme === "dark" || savedTheme === "light")) {
+        meta.content = savedTheme;
+      }
+    } catch (e) {}
+    </script>
     <link rel="stylesheet" href="https://unpkg.com/element-plus@2.8.8/dist/index.css"/>
     <link rel="stylesheet" href="/admin/css/app.css"/>
 </head>

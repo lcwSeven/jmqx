@@ -261,3 +261,31 @@ export function triggerV2Drain(ratePerSecond) {
         body: JSON.stringify({ ratePerSecond: Number(ratePerSecond) || 500 })
     });
 }
+
+export function fetchV2Subscriptions({ clientId = "", topic = "" } = {}) {
+    const query = new URLSearchParams();
+    if (clientId && String(clientId).trim()) {
+        query.set("clientId", String(clientId).trim());
+    }
+    if (topic && String(topic).trim()) {
+        query.set("topic", String(topic).trim());
+    }
+    const qs = query.toString();
+    return request(API_V2_BASE + "/subscriptions" + (qs ? "?" + qs : ""));
+}
+
+export function fetchV2Retained({ topic = "" } = {}) {
+    const query = new URLSearchParams();
+    if (topic && String(topic).trim()) {
+        query.set("topic", String(topic).trim());
+    }
+    const qs = query.toString();
+    return request(API_V2_BASE + "/retained" + (qs ? "?" + qs : ""));
+}
+
+export function deleteV2Retained(topic) {
+    return request(API_V2_BASE + "/retained/delete", {
+        method: "POST",
+        body: JSON.stringify({ topic: String(topic || "") })
+    });
+}

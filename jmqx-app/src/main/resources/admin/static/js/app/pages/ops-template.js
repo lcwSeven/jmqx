@@ -42,7 +42,7 @@ export const opsPageTemplate = `
       </div>
     </div>
 
-    <div class="panel" style="margin-top: 16px;">
+    <div class="panel">
       <div class="panel-header">
         <div>
           <h2 class="panel-title">{{ tr('ops.drain.title') }}</h2>
@@ -63,7 +63,7 @@ export const opsPageTemplate = `
       </div>
     </div>
 
-    <div class="panel" style="margin-top: 16px;">
+    <div class="panel">
       <div class="panel-header">
         <div>
           <h2 class="panel-title">{{ tr('ops.members.title') }}</h2>
