@@ -1,6 +1,6 @@
 {
-  "uid": "jmqx-v2-overview",
-  "title": "JMQX v2 Cluster Overview",
+  "uid": "jmqx-overview",
+  "title": "JMQX Cluster Overview",
   "tags": ["jmqx", "mqtt", "zgc"],
   "timezone": "browser",
   "schemaVersion": 39,

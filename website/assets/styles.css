@@ -1,4 +1,4 @@
-/* JMQX v2 Official Website — EMQX-Inspired Enterprise Visual System (zero build step) */
+/* JMQX Official Website — EMQX-Inspired Enterprise Visual System (zero build step) */
 
 :root {
   color-scheme: light dark;
@@ -1169,7 +1169,7 @@ a:hover {
   }
 
   .comparison-table td:nth-child(2)::before {
-    content: var(--label-2, "JMQX v2") ": ";
+    content: var(--label-2, "JMQX") ": ";
     font-weight: 700;
     color: var(--brand);
   }

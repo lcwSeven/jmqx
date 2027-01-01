@@ -330,6 +330,7 @@ curl -u admin:public http://127.0.0.1:18081/api/v2/node/drain
       <tr><td><code>jmqx_security_auth_success</code> / <code>failure</code> / <code>error</code></td><td>Connection auth successes, denials, and backend errors</td></tr>
       <tr><td><code>jmqx_security_acl_allow</code> / <code>deny</code></td><td>Publish ACL allows and denials</td></tr>
       <tr><td><code>jmqx_cluster_members_active</code></td><td>Cluster members with currently valid leases</td></tr>
+      <tr><td><code>jmqx_cluster_forward_dispatched</code> / <code>jmqx_cluster_forward_dropped</code> / <code>jmqx_cluster_forward_queue_size</code></td><td>Cross-node async forwarding dispatched count, dropped count, and current queue backlog</td></tr>
       <tr><td><code>jmqx_rules_count</code></td><td>Active SQL rule count</td></tr>
       <tr><td><code>jmqx_node_draining</code></td><td><code>1</code> when draining, <code>0</code> when serving normally</td></tr>
       <tr><td><code>jvm_memory_used_bytes</code> / <code>jvm_gc_pause_seconds_max</code></td><td>JVM heap usage and max ZGC pause duration in seconds</td></tr>
@@ -407,7 +408,7 @@ curl -u admin:public http://127.0.0.1:18081/api/v2/node/drain
 <p>Open <code>http://&lt;node&gt;:18081/admin/</code>. Beyond cluster overview, clients, blacklist, Auth/ACL, built-in users, and bridges, the console provides two dedicated operations pages:</p>
 <ul>
   <li><strong>SQL Rule Engine</strong>: Visually manage all rules, monitor live <code>eval / match / fail</code> and per-sink <code>delivered / dropped / dlq</code> metrics, and configure <code>republish / webhook / kafka / jdbc / log</code> sinks via dynamic forms.</li>
-  <li><strong>Node Ops</strong>: Displays live v2 node status cards, the active cluster member lease table, and a graceful drain control panel with a confirmation modal.</li>
+  <li><strong>Node Ops</strong>: Displays live node status cards, the active cluster member lease table, and a graceful drain control panel with a confirmation modal.</li>
 </ul>
 `
   },

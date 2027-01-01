@@ -4,7 +4,7 @@ export const START_CHAPTERS = [
     group: "入门与快速开始",
     title: "安装与快速启动",
     breadcrumb: "入门与快速开始 / Quick Start",
-    lead: "本节介绍 JMQX v2.2 的环境要求、默认端口、四种启动方式（Docker、Docker Compose、Fat JAR 与开发态），以及首次启动后的健康探针与控制台验证步骤。",
+    lead: "本节介绍 JMQX 的环境要求、默认端口、四种启动方式（Docker、Docker Compose、Fat JAR 与开发态），以及首次启动后的健康探针与控制台验证步骤。",
     html: `
 <h2 id="qs-requirements">系统要求与默认端口</h2>
 <div class="doc-table-wrap">
@@ -39,13 +39,13 @@ export const START_CHAPTERS = [
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git
 cd jmqx
-docker build -t jmqx:2.2.0 .
+docker build -t jmqx:1.0.0 .
 
 docker run --rm --name jmqx \\
   -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
   -e JMQX_JAVA_OPTS="-Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED -Djmqx.broker.host=0.0.0.0" \\
   -v $(pwd)/data:/opt/jmqx/data \\
-  jmqx:2.2.0</code></pre>
+  jmqx:1.0.0</code></pre>
 </div>
 
 <h2 id="qs-compose">方式二：Docker Compose 单机持久化部署</h2>
@@ -54,7 +54,7 @@ docker run --rm --name jmqx \\
   <div class="code-head"><span>docker-compose.yml</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code>services:
   jmqx:
-    image: jmqx:2.2.0
+    image: jmqx:1.0.0
     container_name: jmqx-node-1
     restart: unless-stopped
     ports:
@@ -277,7 +277,7 @@ client.on("message", (topic, payload, packet) => {
     group: "入门与快速开始",
     title: "核心概念与系统架构",
     breadcrumb: "入门与快速开始 / Architecture",
-    lead: "JMQX v2 采用控制与接入分离的分布式架构：由少数高可靠的 Core 节点管理集群状态，由可弹性扩缩容的 Replicant 节点承接海量设备连接，并内置本地持久化与 SQL 规则引擎。",
+    lead: "JMQX 采用控制与接入分离的分布式架构：由少数高可靠的 Core 节点管理集群状态，由可弹性扩缩容的 Replicant 节点承接海量设备连接，并内置本地持久化与 SQL 规则引擎。",
     html: `
 <h2 id="arch-adr">架构概览与设计原则</h2>
 <p>JMQX 面向物联网开发者与运维团队，围绕“易于部署、高吞吐低延迟、弹性可扩展”三个目标设计：</p>

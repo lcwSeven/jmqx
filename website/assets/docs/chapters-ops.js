@@ -330,6 +330,7 @@ curl -u admin:public http://127.0.0.1:18081/api/v2/node/drain
       <tr><td><code>jmqx_security_auth_success</code> / <code>failure</code> / <code>error</code></td><td>连接认证成功、拒绝与后端异常数</td></tr>
       <tr><td><code>jmqx_security_acl_allow</code> / <code>deny</code></td><td>发布 ACL 放行与拒绝数</td></tr>
       <tr><td><code>jmqx_cluster_members_active</code></td><td>当前租约有效的集群成员数</td></tr>
+      <tr><td><code>jmqx_cluster_forward_dispatched</code> / <code>jmqx_cluster_forward_dropped</code> / <code>jmqx_cluster_forward_queue_size</code></td><td>跨节点异步转发已派发数、丢弃数与当前队列积压</td></tr>
       <tr><td><code>jmqx_rules_count</code></td><td>活跃 SQL 规则数量</td></tr>
       <tr><td><code>jmqx_node_draining</code></td><td><code>1</code> 表示排水中，<code>0</code> 表示正常服务</td></tr>
       <tr><td><code>jvm_memory_used_bytes</code> / <code>jvm_gc_pause_seconds_max</code></td><td>JVM 堆内存与 ZGC 最大停顿秒数</td></tr>
@@ -407,7 +408,7 @@ curl -u admin:public http://127.0.0.1:18081/api/v2/node/drain
 <p>访问 <code>http://&lt;node&gt;:18081/admin/</code>，除集群概览、客户端、黑名单、Auth/ACL、内置用户与桥接管理外，控制台还提供两个专用运维页面：</p>
 <ul>
   <li><strong>SQL 规则引擎</strong>：可视化管理全部规则、实时查看 <code>eval / match / fail</code> 与各 Sink 的 <code>delivered / dropped / dlq</code> 指标，提供 <code>republish / webhook / kafka / jdbc / log</code> 动态表单。</li>
-  <li><strong>节点运维</strong>：实时展示节点 v2 状态卡片、活跃集群成员租约表，以及带二次确认弹窗的优雅排水控制台。</li>
+  <li><strong>节点运维</strong>：实时展示节点状态卡片、活跃集群成员租约表，以及带二次确认弹窗的优雅排水控制台。</li>
 </ul>
 `
   },

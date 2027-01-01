@@ -1,4 +1,4 @@
-// JMQX v2 Official Documentation Portal — Bilingual Modular 6-Group / 16-Page Engine
+// JMQX Official Documentation Portal — Bilingual Modular 6-Group / 16-Page Engine
 
 const UI_I18N = {
   "en-US": {
@@ -27,7 +27,7 @@ const UI_I18N = {
     feedbackLabel: "Questions or feedback on this guide?",
     feedbackLink: "Open an issue on GitHub ↗",
     searchEmpty: (q) => `No docs found matching "${q}"`,
-    titleSuffix: "JMQX v2 Docs",
+    titleSuffix: "JMQX Docs",
     langNext: "中文"
   },
   "zh-CN": {
@@ -56,7 +56,7 @@ const UI_I18N = {
     feedbackLabel: "对本篇文档有疑问或改进建议？",
     feedbackLink: "在 GitHub 提交反馈 ↗",
     searchEmpty: (q) => `未找到与 “${q}” 匹配的文档`,
-    titleSuffix: "JMQX v2 官方文档",
+    titleSuffix: "JMQX 官方文档",
     langNext: "EN"
   }
 };

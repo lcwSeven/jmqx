@@ -1,4 +1,4 @@
-# JMQX v2
+# JMQX
 
 [English](README.md) | **简体中文**
 
@@ -6,7 +6,7 @@
 
 [![Website](https://img.shields.io/badge/Docs-lcwseven.github.io%2Fjmqx-00b173)](https://lcwseven.github.io/jmqx/?lang=zh-CN)
 [![Java](https://img.shields.io/badge/Java-25%20LTS-0284c7)](https://openjdk.org/)
-[![Netty](https://img.shields.io/badge/Netty-4.2.5-6d28d9)](https://netty.io/)
+[![Netty](https://img.shields.io/badge/Netty-4.2.22-6d28d9)](https://netty.io/)
 [![License](https://img.shields.io/badge/License-See%20LICENSE-475569)](LICENSE)
 
 ## 官方网站与完整文档
@@ -34,9 +34,9 @@
 ### Docker
 
 ```bash
-docker build -t jmqx:2.2.0 .
+docker build -t jmqx:1.0.0 .
 docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \
-  -v $(pwd)/data:/opt/jmqx/data jmqx:2.2.0
+  -v $(pwd)/data:/opt/jmqx/data jmqx:1.0.0
 ```
 
 ### JDK 25 Fat JAR

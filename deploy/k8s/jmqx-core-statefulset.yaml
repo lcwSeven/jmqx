@@ -59,7 +59,7 @@ spec:
       terminationGracePeriodSeconds: 90
       containers:
         - name: jmqx
-          image: jmqx:2.1.0
+          image: jmqx:1.0.0
           imagePullPolicy: IfNotPresent
           command:
             - sh

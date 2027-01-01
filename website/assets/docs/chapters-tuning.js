@@ -156,7 +156,8 @@ mvn -pl jmqx-bench -am exec:java \\
       <tr><td><code>jmqx.cluster.nodeDownCleanupDelayMs</code></td><td><code>15000</code></td><td>节点失联后延迟清理其订阅路由的宽限时间（ms）</td></tr>
       <tr><td><code>jmqx.cluster.replay.maxEvents</code></td><td><code>200000</code></td><td>节点重连时用于补齐元数据的缓冲事件上限</td></tr>
       <tr><td><code>jmqx.cluster.membership.enabled</code> / <code>heartbeatIntervalMs</code> / <code>leaseTtlMs</code></td><td><code>true</code> / <code>5000</code> / <code>15000</code></td><td>动态成员发现开关、心跳间隔与租约超时（ms）</td></tr>
-      <tr><td><code>jmqx.cluster.message.bindHost</code> / <code>port</code> / <code>stripesPerPeer</code></td><td><code>0.0.0.0</code> / <code>7900</code> / <code>2</code></td><td>消息转发监听地址与端口；<code>stripesPerPeer</code> 为向每个对等节点建立的并行连接数（按主题保序）</td></tr>
+      <tr><td><code>jmqx.cluster.message.bindHost</code> / <code>port</code> / <code>stripesPerPeer</code></td><td><code>0.0.0.0</code> / <code>7900</code> / <code>4</code></td><td>消息转发监听地址与端口；<code>stripesPerPeer</code> 为向每个对等节点建立的并行连接数（按主题保序）</td></tr>
+      <tr><td><code>jmqx.cluster.dispatch.async.queueCapacity</code> / <code>workerCount</code></td><td><code>100000</code> / <code>4</code></td><td>跨节点异步转发队列容量与工作线程数</td></tr>
       <tr><td><code>jmqx.cluster.raft.groupId</code> / <code>routeShards</code> / <code>sessionShards</code></td><td><code>jmqx-metadata</code> / <code>4</code> / <code>4</code></td><td>集群状态组 ID，以及用于路由和会话复制的集群状态分区数</td></tr>
       <tr><td><code>jmqx.cluster.raft.serverId</code> / <code>initialConf</code></td><td><code>127.0.0.1:17800</code></td><td>本节点集群复制通信地址与初始成员列表（不可使用 <code>0.0.0.0</code>）</td></tr>
       <tr><td><code>jmqx.cluster.raft.electionTimeoutMs</code> / <code>snapshotIntervalSecs</code></td><td><code>1000</code> / <code>30</code></td><td>主节点选举超时（ms）与状态快照间隔（秒）</td></tr>

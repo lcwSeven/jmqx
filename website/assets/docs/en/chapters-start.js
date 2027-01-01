@@ -4,7 +4,7 @@ export const START_CHAPTERS = [
     group: "Getting Started",
     title: "Installation & Quick Start",
     breadcrumb: "Getting Started / Quick Start",
-    lead: "This section covers JMQX v2.2 system requirements, default ports, four startup options (Docker, Docker Compose, Fat JAR, and dev mode), and a post-startup checklist for health probes and the admin console.",
+    lead: "This section covers JMQX system requirements, default ports, four startup options (Docker, Docker Compose, Fat JAR, and dev mode), and a post-startup checklist for health probes and the admin console.",
     html: `
 <h2 id="qs-requirements">System Requirements &amp; Default Ports</h2>
 <div class="doc-table-wrap">
@@ -39,13 +39,13 @@ export const START_CHAPTERS = [
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git
 cd jmqx
-docker build -t jmqx:2.2.0 .
+docker build -t jmqx:1.0.0 .
 
 docker run --rm --name jmqx \\
   -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
   -e JMQX_JAVA_OPTS="-Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED -Djmqx.broker.host=0.0.0.0" \\
   -v $(pwd)/data:/opt/jmqx/data \\
-  jmqx:2.2.0</code></pre>
+  jmqx:1.0.0</code></pre>
 </div>
 
 <h2 id="qs-compose">Option 2: Standalone Persistent Docker Compose Deployment</h2>
@@ -54,7 +54,7 @@ docker run --rm --name jmqx \\
   <div class="code-head"><span>docker-compose.yml</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code>services:
   jmqx:
-    image: jmqx:2.2.0
+    image: jmqx:1.0.0
     container_name: jmqx-node-1
     restart: unless-stopped
     ports:
@@ -277,7 +277,7 @@ client.on("message", (topic, payload, packet) => {
     group: "Getting Started",
     title: "Core Concepts & System Architecture",
     breadcrumb: "Getting Started / Architecture",
-    lead: "JMQX v2 uses a distributed architecture that separates cluster state coordination (Core nodes) from client connection handling (Replicant nodes), with built-in local persistence and an SQL rule engine.",
+    lead: "JMQX uses a distributed architecture that separates cluster state coordination (Core nodes) from client connection handling (Replicant nodes), with built-in local persistence and an SQL rule engine.",
     html: `
 <h2 id="arch-adr">Architecture Overview &amp; Design Principles</h2>
 <p>Designed for IoT developers, architects, and operations teams, JMQX prioritizes straightforward deployment, predictable low-latency messaging, and elastic horizontal scaling:</p>
