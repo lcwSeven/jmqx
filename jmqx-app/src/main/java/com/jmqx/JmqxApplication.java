@@ -1278,12 +1278,16 @@ public class JmqxApplication {
     private static AdminPanelSettings loadAdminPanelSettings(JmqxConfig config) {
         return new AdminPanelSettings(
                 getBooleanProperty(config, "jmqx.admin.panel.enabled", true),
-                getStringProperty(config, "jmqx.admin.panel.host", "0.0.0.0"),
+                // Loopback by default: the console ships with default credentials and no TLS.
+                // Container/cluster deployments that need it on other interfaces set this explicitly.
+                getStringProperty(config, "jmqx.admin.panel.host", "127.0.0.1"),
                 getIntProperty(config, "jmqx.admin.panel.port", 18081),
                 getStringProperty(config, "jmqx.admin.panel.basePath", "/admin"),
                 getStringProperty(config, "jmqx.admin.panel.backendUrl", "http://127.0.0.1:18080"),
                 getBooleanProperty(config, "jmqx.admin.panel.persistence.enabled", true),
-                getStringProperty(config, "jmqx.admin.panel.persistence.rocksdb.path", "data/admin-state-rocksdb")
+                getStringProperty(config, "jmqx.admin.panel.persistence.rocksdb.path", "data/admin-state-rocksdb"),
+                getStringProperty(config, "jmqx.admin.panel.internalToken", ""),
+                getIntProperty(config, "jmqx.admin.panel.maxRequestBodyBytes", AdminPanelServer.DEFAULT_MAX_REQUEST_BODY_BYTES)
         );
     }
 
@@ -1435,6 +1439,8 @@ public class JmqxApplication {
                 builtInDatabaseUserService
         );
         server.setEndpointsReady(false);
+        server.setInternalToken(settings.internalToken());
+        server.setMaxRequestBodyBytes(settings.maxRequestBodyBytes());
         if (settings.enabled()) {
             server.start();
         }
@@ -2150,7 +2156,9 @@ public class JmqxApplication {
             String basePath,
             String backendUrl,
             boolean persistenceEnabled,
-            String persistenceRocksdbPath
+            String persistenceRocksdbPath,
+            String internalToken,
+            int maxRequestBodyBytes
     ) {
     }
 

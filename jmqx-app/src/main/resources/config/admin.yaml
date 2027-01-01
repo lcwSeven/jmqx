@@ -25,10 +25,19 @@ jmqx:
     # Embedded panel server (in jmqx-app process).
     panel:
       enabled: true
-      host: 0.0.0.0
+      # Loopback by default: the console ships with default credentials and no TLS.
+      # The Docker image and Kubernetes manifests set 0.0.0.0 explicitly; do the same only when
+      # the port is reachable from networks you trust.
+      host: 127.0.0.1
       port: 18081
       basePath: /admin
       backendUrl: http://127.0.0.1:18080
+      # Shared secret that lets node-to-node reporters call /api/v1/internal/* without admin
+      # credentials (header X-Jmqx-Internal-Token). Blank disables token access; admin
+      # credentials are always accepted.
+      internalToken: ""
+      # Largest accepted request body. Larger requests are rejected with HTTP 413.
+      maxRequestBodyBytes: 1048576
       persistence:
         enabled: true
         rocksdb:

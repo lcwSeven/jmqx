@@ -1,5 +1,8 @@
 package com.jmqx.admin.embedded;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
 /**
  * Runtime configuration for admin accounts.
  *
@@ -28,7 +31,17 @@ public final class AdminAuthRuntime {
 
     public boolean matches(String username, String password) {
         Config config = current;
-        return config.username().equals(username) && config.password().equals(password == null ? "" : password);
+        // Constant-time comparison: a plain String.equals short-circuits on the first differing byte.
+        return constantTimeEquals(config.username(), username)
+            && constantTimeEquals(config.password(), password);
+    }
+
+    private static boolean constantTimeEquals(String expected, String provided) {
+        String actual = provided == null ? "" : provided;
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                actual.getBytes(StandardCharsets.UTF_8)
+        );
     }
 
     public record Config(

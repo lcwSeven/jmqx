@@ -25,7 +25,10 @@ COPY --from=build /workspace/jmqx-app/target/jmqx-app.jar /opt/jmqx/jmqx-app.jar
 
 RUN mkdir -p /opt/jmqx/data
 
-ENV JMQX_JAVA_OPTS="-XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED"
+# The admin console defaults to the loopback interface; inside a container it must bind all
+# interfaces for published ports to work, so that is set explicitly here. Change the default
+# password before publishing port 18081.
+ENV JMQX_JAVA_OPTS="-XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED -Djmqx.admin.panel.host=0.0.0.0"
 
 EXPOSE 1883 8883 8083 8084 7800 7900 17800 18081
 

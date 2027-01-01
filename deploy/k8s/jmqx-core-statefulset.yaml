@@ -89,6 +89,7 @@ spec:
                 --add-opens=java.base/java.util=ALL-UNNAMED
                 --add-opens=java.base/java.lang=ALL-UNNAMED
                 -Djmqx.broker.host=0.0.0.0
+                -Djmqx.admin.panel.host=0.0.0.0
                 -Djmqx.cluster.role=core
                 -Djmqx.cluster.coreEndpoints=dns://jmqx-core-headless:7800
                 -Djmqx.cluster.raft.routeShards=4

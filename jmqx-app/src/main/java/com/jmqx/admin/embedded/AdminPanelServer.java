@@ -25,6 +25,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -53,6 +54,9 @@ public class AdminPanelServer {
 
     private static final Logger LOG = Logger.getLogger(AdminPanelServer.class.getName());
     private static final MediaType OCTET_STREAM_MEDIA_TYPE = MediaType.get("application/octet-stream");
+    /** Header carrying the shared secret that lets node-to-node callers use the internal reporting API. */
+    public static final String INTERNAL_TOKEN_HEADER = "X-Jmqx-Internal-Token";
+    public static final int DEFAULT_MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 
     private final String host;
     private final int port;
@@ -60,6 +64,10 @@ public class AdminPanelServer {
     private final String backendBaseUrl;
     private final AdminAuthRuntime adminAuthRuntime;
     private final String defaultClusterId;
+    // Shared secret for /api/v1/internal/* callers that do not hold admin credentials; blank disables it.
+    private volatile String internalToken = "";
+    // Upper bound for request bodies; the JDK HttpServer itself imposes no limit.
+    private volatile int maxRequestBodyBytes = DEFAULT_MAX_REQUEST_BODY_BYTES;
     private final String nodeId;
     private final String nodeIp;
     private final String nodeRole;
@@ -107,6 +115,21 @@ public class AdminPanelServer {
         return boundPort;
     }
 
+    /**
+     * Sets the shared secret accepted on {@link #INTERNAL_TOKEN_HEADER} for the internal reporting API.
+     * Blank (the default) disables token access; admin credentials always work.
+     */
+    public void setInternalToken(String internalToken) {
+        this.internalToken = internalToken == null ? "" : internalToken.trim();
+    }
+
+    /**
+     * Sets the maximum accepted request body size in bytes; larger bodies are rejected with 413.
+     */
+    public void setMaxRequestBodyBytes(int maxRequestBodyBytes) {
+        this.maxRequestBodyBytes = Math.max(1024, maxRequestBodyBytes);
+    }
+
     public AdminPanelServer(String host,
                             int port,
                             String basePath,
@@ -131,7 +154,7 @@ public class AdminPanelServer {
                             BlacklistUpdater blacklistUpdater,
                             BuiltInDatabaseUsersUpdater builtInDatabaseUsersUpdater,
                             BuiltInDatabaseUserService builtInDatabaseUserService) {
-        this.host = (host == null || host.isBlank()) ? "0.0.0.0" : host.trim();
+        this.host = (host == null || host.isBlank()) ? "127.0.0.1" : host.trim();
         this.port = port < 0 ? 18081 : port;
         this.basePath = normalizeBasePath(basePath);
         this.backendBaseUrl = stripTrailingSlash(backendBaseUrl == null || backendBaseUrl.isBlank()
@@ -273,11 +296,35 @@ public class AdminPanelServer {
                     return;
                 }
                 write(exchange, 404, "text/plain; charset=UTF-8", "Not Found".getBytes(StandardCharsets.UTF_8));
+            } catch (RequestBodyTooLargeException exception) {
+                // The body was not consumed, so the connection cannot be reused safely.
+                exchange.getResponseHeaders().set("Connection", "close");
+                writeJson(exchange, 413, "{\"error\":\"request body too large\"}");
             } catch (Exception exception) {
                 byte[] body = ("Admin panel error: " + exception.getMessage()).getBytes(StandardCharsets.UTF_8);
                 write(exchange, 500, "text/plain; charset=UTF-8", body);
             }
         }
+    }
+
+    /**
+     * Authenticates a node-to-node caller of the internal reporting API by the shared token header.
+     * The comparison is constant-time; a blank configured token disables this path entirely.
+     */
+    private AdminPrincipal resolveInternalTokenPrincipal(HttpExchange exchange) {
+        String expected = internalToken;
+        if (expected.isBlank()) {
+            return null;
+        }
+        String provided = exchange.getRequestHeaders().getFirst(INTERNAL_TOKEN_HEADER);
+        if (provided == null || provided.isBlank()) {
+            return null;
+        }
+        boolean matches = MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                provided.getBytes(StandardCharsets.UTF_8)
+        );
+        return matches ? new AdminPrincipal("internal", "super_admin") : null;
     }
 
     private void serveStatic(HttpExchange exchange, String rawPath) throws IOException {
@@ -298,8 +345,13 @@ public class AdminPanelServer {
     private void handleApi(HttpExchange exchange) throws IOException {
         String path = normalizeApiPath(exchange.getRequestURI().getPath());
         boolean internalApi = path.startsWith("/api/v1/internal/");
-        AdminPrincipal adminPrincipal = internalApi ? new AdminPrincipal("internal", "super_admin") : resolveAuthorizedPrincipal(exchange);
-        if (!internalApi && isAuthRequired() && adminPrincipal == null) {
+        // Every API requires a principal. Internal reporting endpoints accept the shared token as an
+        // alternative to admin credentials, but they are never anonymous.
+        AdminPrincipal adminPrincipal = resolveAuthorizedPrincipal(exchange);
+        if (adminPrincipal == null && internalApi) {
+            adminPrincipal = resolveInternalTokenPrincipal(exchange);
+        }
+        if (isAuthRequired() && adminPrincipal == null) {
             exchange.getResponseHeaders().set("WWW-Authenticate", "Basic realm=\"JMQX Admin\"");
             writeJson(exchange, 401, "{\"error\":\"unauthorized\"}");
             return;
@@ -307,7 +359,7 @@ public class AdminPanelServer {
         String method = exchange.getRequestMethod().toUpperCase();
         Map<String, String> query = parseQuery(exchange.getRequestURI().getRawQuery());
         String clusterId = normalize(query.get("clusterId"), defaultClusterId);
-        byte[] requestBody = readAll(exchange.getRequestBody());
+        byte[] requestBody = readRequestBody(exchange);
         String body = new String(requestBody, StandardCharsets.UTF_8);
 
         if (path.startsWith("/api/v2/")) {
@@ -642,7 +694,7 @@ public class AdminPanelServer {
         if (uri.getQuery() != null && !uri.getQuery().isBlank()) {
             target += "?" + uri.getQuery();
         }
-        byte[] requestBody = readAll(exchange.getRequestBody());
+        byte[] requestBody = readRequestBody(exchange);
         Request.Builder builder = new Request.Builder()
                 .url(URI.create(target).toString());
 
@@ -1852,16 +1904,52 @@ public class AdminPanelServer {
         write(exchange, code, "application/json; charset=UTF-8", json.getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Reads a request body, refusing anything above {@link #maxRequestBodyBytes}. The JDK HttpServer
+     * imposes no limit of its own, so without this an unauthenticated caller could buffer gigabytes.
+     */
+    private byte[] readRequestBody(HttpExchange exchange) throws IOException {
+        int limit = maxRequestBodyBytes;
+        String declared = exchange.getRequestHeaders().getFirst("Content-Length");
+        if (declared != null) {
+            try {
+                if (Long.parseLong(declared.trim()) > limit) {
+                    throw new RequestBodyTooLargeException("Content-Length " + declared + " exceeds " + limit);
+                }
+            } catch (NumberFormatException ignored) {
+                // Malformed header: the bounded read below still enforces the limit.
+            }
+        }
+        return readAll(exchange.getRequestBody(), limit);
+    }
+
+    /** Reads a classpath resource fully; resources are bounded by the artifact itself. */
     private static byte[] readAll(InputStream inputStream) throws IOException {
+        return readAll(inputStream, Integer.MAX_VALUE);
+    }
+
+    private static byte[] readAll(InputStream inputStream, int maxBytes) throws IOException {
         try (InputStream in = inputStream; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[4096];
             int read;
             while ((read = in.read(buffer)) >= 0) {
                 if (read > 0) {
+                    if (out.size() + read > maxBytes) {
+                        throw new RequestBodyTooLargeException("request body exceeds " + maxBytes + " bytes");
+                    }
                     out.write(buffer, 0, read);
                 }
             }
             return out.toByteArray();
+        }
+    }
+
+    /** Signals a request body above the configured limit; mapped to HTTP 413 by the root handler. */
+    static final class RequestBodyTooLargeException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        RequestBodyTooLargeException(String message) {
+            super(message);
         }
     }
 
