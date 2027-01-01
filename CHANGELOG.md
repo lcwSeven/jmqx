@@ -4,6 +4,29 @@
 
 ## [Unreleased]
 
+### 安全
+
+- 管理面：
+  - `/api/v1/internal/*` 不再跳过鉴权：需管理员凭据，或通过新增的 `jmqx.admin.panel.internalToken`（请求头 `X-Jmqx-Internal-Token`）访问。
+  - 请求体新增大小上限 `jmqx.admin.panel.maxRequestBodyBytes`（默认 1 MiB），超出返回 HTTP 413。
+  - 控制台默认监听地址由 `0.0.0.0` 改为 `127.0.0.1`；Docker 镜像与 Kubernetes 清单显式设为 `0.0.0.0`，Replicant 的 LoadBalancer Service 不再暴露 18081。
+  - 管理员口令比较改为常量时间（`MessageDigest.isEqual`）。
+- 认证缓存键由仅 `clientId` 改为 `clientId + username + password`（口令以 SHA-256 摘要参与），修复知道 clientId 即可用任意密码登录、以及一次错误密码可锁定真实客户端的问题。
+- `jmqx.auth.chain` / `jmqx.acl.chain` 中出现未知类型时启动失败，不再静默跳过（此前未知类型全部跳过后会退化为 allow_all）。
+- 遗嘱主题在 CONNECT 时按 PUBLISH 权限做 ACL 校验，不允许时拒绝连接（MQTT 5 返回 0x87，3.1.1 返回 5）。
+- 客户端不得向 `$SYS/`、`$share/` 前缀主题发布（包括 superuser），防止伪造控制台 `$SYS/dashboard` 数据。
+
+### 修复
+
+- 优雅关机不再崩溃：此前 shutdown hook 先释放 RocksDB 再停止网络端点，带流量 SIGTERM 时协议线程会在已释放的原生句柄上调用 RocksDB，导致 JVM SIGSEGV。现在先停止端点并等待 EventLoop 终止，再依次关闭 handler、集群组件、存储，RocksDB 引擎最后释放；每一步独立隔离，任一步失败不影响后续清理。
+- 异步存储执行器关闭后不再回退为同步写（这是上述崩溃的直接触发路径）。
+- `exceptionCaught` 不再单独触发断连清理，并对每个连接的断连清理做幂等保护，修复遗嘱消息重复发布。
+- MQTT 5 CONNECT 中 Session Expiry Interval `0xFFFFFFFF`（永不过期）被解析为 0、导致断连后会话被立即清除的问题。
+
+### 文档
+
+- 配置参考：移除从未生效的 `jmqx.auth.type`、`jmqx.auth.db.*`，改为实际读取的 `jmqx.auth.mysql.*` / `jmqx.auth.postgresql.*`；新增管理控制台配置章节。
+
 ### 新增
 
 - 文档体系升级为中文分册：

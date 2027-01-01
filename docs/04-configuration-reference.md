@@ -131,9 +131,8 @@ Raft：
 
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
-| `jmqx.auth.type` | `allow_all` | 插件类型 |
-| `jmqx.auth.chain` | 空 | 链式执行顺序（逗号分隔） |
-| `jmqx.auth.cacheMillis` | `60000` | 缓存时间（毫秒） |
+| `jmqx.auth.chain` | 空 | 认证链，逗号分隔，可用类型：`built_in_database` / `http` / `redis` / `mysql` / `postgresql` / `allow_all`。**留空表示不认证、全部放行**（启动日志会有一条 WARNING）。链中出现无法识别的类型时**启动失败**，不会被静默跳过 |
+| `jmqx.auth.cacheMillis` | `60000` | 认证结果缓存时间（毫秒）。缓存键为 `clientId + username + password`，更换密码后立即生效 |
 
 HTTP：
 
@@ -153,15 +152,17 @@ Redis：
 | `jmqx.auth.redis.keyPrefix` | `jmqx:auth` | 键前缀 |
 | `jmqx.auth.redis.timeoutMs` | `2000` | 超时（毫秒） |
 
-DB：
+MySQL（`jmqx.auth.chain` 包含 `mysql` 时生效）：
 
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
-| `jmqx.auth.db.driver` | 空 | JDBC 驱动类 |
-| `jmqx.auth.db.url` | `jdbc:mysql://127.0.0.1:3306/jmqx` | JDBC 地址 |
-| `jmqx.auth.db.user` | `root` | 数据库用户名 |
-| `jmqx.auth.db.password` | 空 | 数据库密码 |
-| `jmqx.auth.db.query` | `SELECT password FROM mqtt_user WHERE username = ?` | 查询 SQL |
+| `jmqx.auth.mysql.url` | `jdbc:mysql://127.0.0.1:3306/jmqx` | JDBC 地址 |
+| `jmqx.auth.mysql.user` | `root` | 数据库用户名 |
+| `jmqx.auth.mysql.password` | 空 | 数据库密码 |
+| `jmqx.auth.mysql.query` | `SELECT password FROM mqtt_user WHERE username = ?` | 查询 SQL，第一列为期望的密码 |
+| `jmqx.auth.mysql.pool.minIdle` / `maxSize` | 连接池 | HikariCP 连接池参数（另有 `connectionTimeoutMs` / `idleTimeoutMs` / `maxLifetimeMs`） |
+
+PostgreSQL（`jmqx.auth.chain` 包含 `postgresql` 时生效）：键与 MySQL 相同，前缀为 `jmqx.auth.postgresql.*`。
 
 ## 7. 鉴权（ACL）
 
@@ -169,8 +170,8 @@ DB：
 
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
-| `jmqx.acl.chain` | `""` | ACL 链配置，多个数据源用逗号分隔，留空表示允许全部 |
-| `jmqx.acl.defaultAllow` | `false` | 未命中默认放行 |
+| `jmqx.acl.chain` | `""` | ACL 链，多个数据源用逗号分隔，可用类型：`file` / `http` / `redis` / `allow_all`。留空表示不鉴权、允许全部；链中出现无法识别的类型时**启动失败** |
+| `jmqx.acl.defaultAllow` | `false` | 所有 ACL 数据源都未命中时是否放行（默认拒绝） |
 | `jmqx.acl.cacheMillis` | `60000` | 缓存时间（毫秒） |
 
 HTTP：
@@ -240,7 +241,22 @@ MySQL：
 | `jmqx.bridge.mysql.table` | `jmqx_bridge_message` | 表名 |
 | `jmqx.bridge.mysql.autoCreateTable` | `true` | 启动自动建表 |
 
-## 9. 推荐做法
+## 9. 管理控制台（Admin Panel）
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `jmqx.admin.panel.enabled` | `true` | 是否启动内嵌控制台与 REST API |
+| `jmqx.admin.panel.host` | `127.0.0.1` | 监听地址。**默认只绑回环**：控制台默认口令为 `admin/public` 且无 TLS。Docker 镜像与 Kubernetes 清单显式设为 `0.0.0.0`，自行暴露到其他网卡前请先改口令 |
+| `jmqx.admin.panel.port` | `18081` | 监听端口 |
+| `jmqx.admin.panel.basePath` | `/admin` | 页面路径前缀 |
+| `jmqx.admin.panel.internalToken` | 空 | 节点间上报接口 `/api/v1/internal/*` 的共享密钥（请求头 `X-Jmqx-Internal-Token`）。留空表示不接受 token，只能用管理员凭据访问 |
+| `jmqx.admin.panel.maxRequestBodyBytes` | `1048576` | 请求体大小上限，超出返回 HTTP 413 |
+| `jmqx.admin.panel.persistence.enabled` | `true` | 是否把控制台配置/审计持久化到 RocksDB |
+| `jmqx.admin.panel.persistence.rocksdb.path` | `data/admin-state-rocksdb` | 持久化目录 |
+
+> 管理员口令通过 `jmqx.admin.auth.username` / `jmqx.admin.auth.password` 配置，首次启动后会被固化到上述 RocksDB 中，之后**以持久化值为准**，再改 YAML 不会生效（需在控制台"修改密码"中修改）。
+
+## 10. 推荐做法
 
 1. 配置管理统一使用环境隔离文件，不要直接改默认模板。
 2. 生产环境固定 Core 配置，变更采用灰度。

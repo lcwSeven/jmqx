@@ -12,16 +12,21 @@ JMQX 管理页面是 `jmqx-app` 的内嵌控制台，目标是提供：
 
 ## 2. 启动与访问
 
-默认配置（`jmqx.yaml`）：
+默认配置（`config/admin.yaml`）：
 
 - `jmqx.admin.panel.enabled=true`
-- `jmqx.admin.panel.host=0.0.0.0`
+- `jmqx.admin.panel.host=127.0.0.1`（只监听本机回环）
 - `jmqx.admin.panel.port=18081`
 - `jmqx.admin.panel.basePath=/admin`
 
 访问地址：
 
-- `http://<host>:18081/admin/`
+- `http://127.0.0.1:18081/admin/`
+
+> 控制台默认口令为 `admin / public`，且管理端口不提供 TLS。需要从其他机器访问时，显式设置
+> `jmqx.admin.panel.host=0.0.0.0`（Docker 镜像与 Kubernetes 清单已这样设置），并在暴露端口前**先修改默认口令**、
+> 用网络策略或反向代理把 18081 限制在可信网络内。Kubernetes 清单默认只通过 LoadBalancer 暴露 MQTT 端口，
+> 控制台请用 `kubectl port-forward` 访问。
 
 ## 3. 架构说明
 
