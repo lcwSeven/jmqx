@@ -633,9 +633,119 @@ details.sidebar-group > summary.sidebar-group-title:hover {
   color: var(--muted);
 }
 
+/* Cluster & Architecture Diagrams */
+.doc-diagram {
+  margin: 1.25rem 0 1.65rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: #0b1220;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.doc-diagram-scroll {
+  overflow-x: auto;
+  padding: 1rem 1rem 0.75rem;
+}
+
+.doc-diagram svg {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 36rem;
+  block-size: auto;
+  margin-inline: auto;
+}
+
+.doc-diagram figcaption {
+  padding: 0.65rem 1rem;
+  border-block-start: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.75);
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: #cbd5e1;
+  text-align: center;
+}
+
+/* Core vs Replicant Role Comparison Cards */
+.role-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+  margin: 1rem 0 1.5rem;
+}
+
+.role-card {
+  padding: 1.15rem 1.25rem;
+  border: 1px solid var(--border);
+  border-block-start-width: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.role-card.is-core {
+  border-block-start-color: #00b173;
+}
+
+.role-card.is-replicant {
+  border-block-start-color: #0284c7;
+}
+
+.role-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-end: 0.65rem;
+}
+
+.role-card h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--ink-strong);
+}
+
+.role-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.role-card.is-core .role-badge {
+  color: light-dark(#047857, #34d399);
+  background: light-dark(rgba(4, 120, 87, 0.12), rgba(52, 211, 153, 0.16));
+}
+
+.role-card.is-replicant .role-badge {
+  color: light-dark(#0369a1, #38bdf8);
+  background: light-dark(rgba(3, 105, 161, 0.12), rgba(56, 189, 248, 0.16));
+}
+
+.role-card p {
+  margin: 0 0 0.6rem;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.role-card ul {
+  margin: 0;
+  padding-inline-start: 1.2rem;
+  display: grid;
+  gap: 0.32rem;
+}
+
+.role-card li {
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
 @media (forced-colors: active) {
   .sidebar-list a[aria-current="page"],
-  .callout {
+  .callout,
+  .doc-diagram,
+  .role-card {
     border-color: Highlight;
   }
 }

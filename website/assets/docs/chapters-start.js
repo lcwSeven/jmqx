@@ -294,6 +294,114 @@ client.on("message", (topic, payload, packet) => {
 </div>
 
 <h2 id="arch-roles">节点角色：Core 与 Replicant</h2>
+<figure class="doc-diagram">
+  <div class="doc-diagram-scroll">
+    <svg viewBox="0 0 880 540" role="img" aria-labelledby="jmqx-arch-zh-title">
+      <title id="jmqx-arch-zh-title">JMQX Core 与 Replicant 集群架构图</title>
+      <defs>
+        <marker id="arch-zh-arrow-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#7dd3fc"/>
+        </marker>
+        <marker id="arch-zh-arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#38bdf8"/>
+        </marker>
+        <marker id="arch-zh-arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#34d399"/>
+        </marker>
+      </defs>
+      <g>
+        <rect x="60" y="18" width="175" height="48" rx="10" fill="#111c31" stroke="rgba(125,211,252,0.45)"/>
+        <text x="147.5" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">网联汽车</text>
+        <text x="147.5" y="56" text-anchor="middle" fill="#94a3b8" font-size="10.5">MQTT / MQTTS</text>
+        <rect x="255" y="18" width="175" height="48" rx="10" fill="#111c31" stroke="rgba(125,211,252,0.45)"/>
+        <text x="342.5" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">工厂设备与传感器</text>
+        <text x="342.5" y="56" text-anchor="middle" fill="#94a3b8" font-size="10.5">MQTT / MQTTS</text>
+        <rect x="450" y="18" width="175" height="48" rx="10" fill="#111c31" stroke="rgba(125,211,252,0.45)"/>
+        <text x="537.5" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">智能家居 &amp; 能源</text>
+        <text x="537.5" y="56" text-anchor="middle" fill="#94a3b8" font-size="10.5">MQTT / MQTTS</text>
+        <rect x="645" y="18" width="175" height="48" rx="10" fill="#111c31" stroke="rgba(125,211,252,0.45)"/>
+        <text x="732.5" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">手机 App &amp; Web</text>
+        <text x="732.5" y="56" text-anchor="middle" fill="#94a3b8" font-size="10.5">WS / WSS (/mqtt)</text>
+      </g>
+      <g stroke="#7dd3fc" stroke-width="1.8" fill="none" marker-end="url(#arch-zh-arrow-sky)">
+        <path d="M147.5 66 L245 108"/>
+        <path d="M342.5 66 L375 108"/>
+        <path d="M537.5 66 L505 108"/>
+        <path d="M732.5 66 L635 108"/>
+      </g>
+      <rect x="130" y="110" width="620" height="48" rx="12" fill="#13223b" stroke="#7dd3fc" stroke-width="1.6"/>
+      <text x="440" y="131" text-anchor="middle" fill="#f8fafc" font-size="13.5" font-weight="700">四层负载均衡器（HAProxy / Nginx / 云 NLB / K8s Service）</text>
+      <text x="440" y="148" text-anchor="middle" fill="#7dd3fc" font-size="11">统一入口：MQTT 1883 · MQTTS 8883 · WS 8083 · WSS 8084</text>
+      <g stroke="#7dd3fc" stroke-width="1.9" fill="none" marker-end="url(#arch-zh-arrow-sky)">
+        <path d="M270 158 L170 218"/>
+        <path d="M440 158 L440 218"/>
+        <path d="M610 158 L710 218"/>
+      </g>
+      <rect x="36" y="184" width="808" height="132" rx="16" fill="rgba(56,189,248,0.06)" stroke="rgba(56,189,248,0.55)" stroke-dasharray="6 4"/>
+      <text x="56" y="206" fill="#38bdf8" font-size="12" font-weight="700">Replicant 节点层（弹性接入工作节点 · 可按流量水平扩缩容）</text>
+      <g>
+        <rect x="72" y="220" width="196" height="68" rx="12" fill="#0d1b30" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="170" y="246" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Replicant-1</text>
+        <text x="170" y="264" text-anchor="middle" fill="#7dd3fc" font-size="11">承接设备连接 · 本地路由副本</text>
+        <text x="170" y="279" text-anchor="middle" fill="#94a3b8" font-size="10">1883 / 8883 / 8083 / 8084</text>
+        <rect x="342" y="220" width="196" height="68" rx="12" fill="#0d1b30" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="440" y="246" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Replicant-2</text>
+        <text x="440" y="264" text-anchor="middle" fill="#7dd3fc" font-size="11">承接设备连接 · 本地路由副本</text>
+        <text x="440" y="279" text-anchor="middle" fill="#94a3b8" font-size="10">1883 / 8883 / 8083 / 8084</text>
+        <rect x="612" y="220" width="196" height="68" rx="12" fill="#0d1b30" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="710" y="246" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Replicant-N</text>
+        <text x="710" y="264" text-anchor="middle" fill="#7dd3fc" font-size="11">承接设备连接 · 本地路由副本</text>
+        <text x="710" y="279" text-anchor="middle" fill="#94a3b8" font-size="10">随时横向新增 / 优雅排水缩容</text>
+      </g>
+      <g stroke="#38bdf8" stroke-width="2.2" fill="none" marker-start="url(#arch-zh-arrow-cyan)" marker-end="url(#arch-zh-arrow-cyan)">
+        <line x1="274" y1="254" x2="336" y2="254"/>
+        <line x1="544" y1="254" x2="606" y2="254"/>
+      </g>
+      <text x="305" y="244" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="700">7900</text>
+      <text x="575" y="244" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="700">7900</text>
+      <text x="440" y="306" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="600">7900 端口 · 跨节点消息直连转发（不经过 Core，避免中心瓶颈）</text>
+      <g stroke="#34d399" stroke-width="1.9" stroke-dasharray="5 4" fill="none" marker-start="url(#arch-zh-arrow-emerald)" marker-end="url(#arch-zh-arrow-emerald)">
+        <line x1="170" y1="322" x2="170" y2="360"/>
+        <line x1="440" y1="322" x2="440" y2="360"/>
+        <line x1="710" y1="322" x2="710" y2="360"/>
+      </g>
+      <rect x="275" y="328" width="330" height="24" rx="12" fill="#0b1220" stroke="rgba(52,211,153,0.6)"/>
+      <text x="440" y="344" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700">7800 端口 · 同步路由表、SQL 规则与会话归属</text>
+      <rect x="36" y="366" width="808" height="132" rx="16" fill="rgba(0,214,143,0.06)" stroke="rgba(0,214,143,0.55)" stroke-dasharray="6 4"/>
+      <text x="56" y="388" fill="#34d399" font-size="12" font-weight="700">Core 节点层（集群大脑 · 推荐 3 或 5 个节点组成高可用多数派）</text>
+      <g>
+        <rect x="72" y="402" width="196" height="68" rx="12" fill="#0a1f1c" stroke="#00d68f" stroke-width="2"/>
+        <text x="170" y="427" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Core-1 (Leader)</text>
+        <text x="170" y="445" text-anchor="middle" fill="#6ee7b7" font-size="11">全局配置 · 规则 · 黑名单</text>
+        <text x="170" y="460" text-anchor="middle" fill="#94a3b8" font-size="10">7800 / 17800（集群内网）</text>
+        <rect x="342" y="402" width="196" height="68" rx="12" fill="#0a1f1c" stroke="rgba(0,214,143,0.75)" stroke-width="1.6"/>
+        <text x="440" y="427" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Core-2 (Follower)</text>
+        <text x="440" y="445" text-anchor="middle" fill="#6ee7b7" font-size="11">状态副本 · 参与投票容错</text>
+        <text x="440" y="460" text-anchor="middle" fill="#94a3b8" font-size="10">7800 / 17800（集群内网）</text>
+        <rect x="612" y="402" width="196" height="68" rx="12" fill="#0a1f1c" stroke="rgba(0,214,143,0.75)" stroke-width="1.6"/>
+        <text x="710" y="427" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Core-3 (Follower)</text>
+        <text x="710" y="445" text-anchor="middle" fill="#6ee7b7" font-size="11">状态副本 · 参与投票容错</text>
+        <text x="710" y="460" text-anchor="middle" fill="#94a3b8" font-size="10">7800 / 17800（集群内网）</text>
+      </g>
+      <g stroke="#34d399" stroke-width="2" fill="none" marker-start="url(#arch-zh-arrow-emerald)" marker-end="url(#arch-zh-arrow-emerald)">
+        <line x1="274" y1="436" x2="336" y2="436"/>
+        <line x1="544" y1="436" x2="606" y2="436"/>
+      </g>
+      <text x="305" y="426" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="700">17800</text>
+      <text x="575" y="426" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="700">17800</text>
+      <text x="440" y="488" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="600">17800 端口 · 集群状态共识与自动选主（3 节点可容忍 1 台宕机）</text>
+      <g font-size="11" fill="#cbd5e1">
+        <line x1="120" y1="521" x2="152" y2="521" stroke="#7dd3fc" stroke-width="2.2"/>
+        <text x="160" y="525">客户端接入流量 (1883/8883/8083/8084)</text>
+        <line x1="408" y1="521" x2="440" y2="521" stroke="#38bdf8" stroke-width="2.2"/>
+        <text x="448" y="525">节点间消息直连 (7900)</text>
+        <line x1="615" y1="521" x2="647" y2="521" stroke="#34d399" stroke-width="2.2" stroke-dasharray="5 4"/>
+        <text x="655" y="525">状态同步与共识 (7800/17800)</text>
+      </g>
+    </svg>
+  </div>
+  <figcaption>JMQX Core + Replicant 分离架构：具体跨节点消息流转步骤与启动命令见 <a href="#deployment" style="color:#6ee7b7">多节点集群部署与 TLS 配置 →</a></figcaption>
+</figure>
 <h3>Core 节点（集群状态与协调）</h3>
 <ul>
   <li>负责维护集群全局一致的状态，包括配置、规则、黑名单、节点成员、全局订阅关系、保留消息以及会话唯一性（同一 Client ID 在集群内自动踢出旧连接）。</li>

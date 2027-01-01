@@ -294,6 +294,114 @@ client.on("message", (topic, payload, packet) => {
 </div>
 
 <h2 id="arch-roles">Node Roles: Core vs. Replicant</h2>
+<figure class="doc-diagram">
+  <div class="doc-diagram-scroll">
+    <svg viewBox="0 0 880 540" role="img" aria-labelledby="jmqx-arch-en-title">
+      <title id="jmqx-arch-en-title">JMQX Core and Replicant Cluster Architecture Diagram</title>
+      <defs>
+        <marker id="arch-en-arrow-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#7dd3fc"/>
+        </marker>
+        <marker id="arch-en-arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#38bdf8"/>
+        </marker>
+        <marker id="arch-en-arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#34d399"/>
+        </marker>
+      </defs>
+      <g>
+        <rect x="60" y="18" width="175" height="48" rx="10" fill="#111c31" stroke="rgba(125,211,252,0.45)"/>
+        <text x="147.5" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Connected Cars</text>
+        <text x="147.5" y="56" text-anchor="middle" fill="#94a3b8" font-size="10.5">MQTT / MQTTS</text>
+        <rect x="255" y="18" width="175" height="48" rx="10" fill="#111c31" stroke="rgba(125,211,252,0.45)"/>
+        <text x="342.5" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Factory &amp; Sensors</text>
+        <text x="342.5" y="56" text-anchor="middle" fill="#94a3b8" font-size="10.5">MQTT / MQTTS</text>
+        <rect x="450" y="18" width="175" height="48" rx="10" fill="#111c31" stroke="rgba(125,211,252,0.45)"/>
+        <text x="537.5" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Smart Home &amp; Energy</text>
+        <text x="537.5" y="56" text-anchor="middle" fill="#94a3b8" font-size="10.5">MQTT / MQTTS</text>
+        <rect x="645" y="18" width="175" height="48" rx="10" fill="#111c31" stroke="rgba(125,211,252,0.45)"/>
+        <text x="732.5" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Mobile &amp; Web Apps</text>
+        <text x="732.5" y="56" text-anchor="middle" fill="#94a3b8" font-size="10.5">WS / WSS (/mqtt)</text>
+      </g>
+      <g stroke="#7dd3fc" stroke-width="1.8" fill="none" marker-end="url(#arch-en-arrow-sky)">
+        <path d="M147.5 66 L245 108"/>
+        <path d="M342.5 66 L375 108"/>
+        <path d="M537.5 66 L505 108"/>
+        <path d="M732.5 66 L635 108"/>
+      </g>
+      <rect x="130" y="110" width="620" height="48" rx="12" fill="#13223b" stroke="#7dd3fc" stroke-width="1.6"/>
+      <text x="440" y="131" text-anchor="middle" fill="#f8fafc" font-size="13.5" font-weight="700">L4 Load Balancer (HAProxy / Nginx / Cloud NLB / K8s Service)</text>
+      <text x="440" y="148" text-anchor="middle" fill="#7dd3fc" font-size="11">Entry Ports: MQTT 1883 · MQTTS 8883 · WS 8083 · WSS 8084</text>
+      <g stroke="#7dd3fc" stroke-width="1.9" fill="none" marker-end="url(#arch-en-arrow-sky)">
+        <path d="M270 158 L170 218"/>
+        <path d="M440 158 L440 218"/>
+        <path d="M610 158 L710 218"/>
+      </g>
+      <rect x="36" y="184" width="808" height="132" rx="16" fill="rgba(56,189,248,0.06)" stroke="rgba(56,189,248,0.55)" stroke-dasharray="6 4"/>
+      <text x="56" y="206" fill="#38bdf8" font-size="12" font-weight="700">Replicant Layer (Elastic Connection Workers · Scale Out / In on Demand)</text>
+      <g>
+        <rect x="72" y="220" width="196" height="68" rx="12" fill="#0d1b30" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="170" y="246" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Replicant-1</text>
+        <text x="170" y="264" text-anchor="middle" fill="#7dd3fc" font-size="11">Client Connections · Local Route Copy</text>
+        <text x="170" y="279" text-anchor="middle" fill="#94a3b8" font-size="10">1883 / 8883 / 8083 / 8084</text>
+        <rect x="342" y="220" width="196" height="68" rx="12" fill="#0d1b30" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="440" y="246" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Replicant-2</text>
+        <text x="440" y="264" text-anchor="middle" fill="#7dd3fc" font-size="11">Client Connections · Local Route Copy</text>
+        <text x="440" y="279" text-anchor="middle" fill="#94a3b8" font-size="10">1883 / 8883 / 8083 / 8084</text>
+        <rect x="612" y="220" width="196" height="68" rx="12" fill="#0d1b30" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="710" y="246" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Replicant-N</text>
+        <text x="710" y="264" text-anchor="middle" fill="#7dd3fc" font-size="11">Client Connections · Local Route Copy</text>
+        <text x="710" y="279" text-anchor="middle" fill="#94a3b8" font-size="10">Add / Drain &amp; Remove Anytime</text>
+      </g>
+      <g stroke="#38bdf8" stroke-width="2.2" fill="none" marker-start="url(#arch-en-arrow-cyan)" marker-end="url(#arch-en-arrow-cyan)">
+        <line x1="274" y1="254" x2="336" y2="254"/>
+        <line x1="544" y1="254" x2="606" y2="254"/>
+      </g>
+      <text x="305" y="244" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="700">7900</text>
+      <text x="575" y="244" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="700">7900</text>
+      <text x="440" y="306" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="600">Port 7900 · Direct message forwarding (bypasses Core)</text>
+      <g stroke="#34d399" stroke-width="1.9" stroke-dasharray="5 4" fill="none" marker-start="url(#arch-en-arrow-emerald)" marker-end="url(#arch-en-arrow-emerald)">
+        <line x1="170" y1="322" x2="170" y2="360"/>
+        <line x1="440" y1="322" x2="440" y2="360"/>
+        <line x1="710" y1="322" x2="710" y2="360"/>
+      </g>
+      <rect x="260" y="328" width="360" height="24" rx="12" fill="#0b1220" stroke="rgba(52,211,153,0.6)"/>
+      <text x="440" y="344" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700">Port 7800 · Sync routes, SQL rules &amp; session ownership</text>
+      <rect x="36" y="366" width="808" height="132" rx="16" fill="rgba(0,214,143,0.06)" stroke="rgba(0,214,143,0.55)" stroke-dasharray="6 4"/>
+      <text x="56" y="388" fill="#34d399" font-size="12" font-weight="700">Core Layer (Cluster Brain · 3 or 5 Node HA Quorum)</text>
+      <g>
+        <rect x="72" y="402" width="196" height="68" rx="12" fill="#0a1f1c" stroke="#00d68f" stroke-width="2"/>
+        <text x="170" y="427" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Core-1 (Leader)</text>
+        <text x="170" y="445" text-anchor="middle" fill="#6ee7b7" font-size="11">Config · Rules · Blacklist</text>
+        <text x="170" y="460" text-anchor="middle" fill="#94a3b8" font-size="10">7800 / 17800 (Internal Only)</text>
+        <rect x="342" y="402" width="196" height="68" rx="12" fill="#0a1f1c" stroke="rgba(0,214,143,0.75)" stroke-width="1.6"/>
+        <text x="440" y="427" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Core-2 (Follower)</text>
+        <text x="440" y="445" text-anchor="middle" fill="#6ee7b7" font-size="11">State Replica · Quorum Voting</text>
+        <text x="440" y="460" text-anchor="middle" fill="#94a3b8" font-size="10">7800 / 17800 (Internal Only)</text>
+        <rect x="612" y="402" width="196" height="68" rx="12" fill="#0a1f1c" stroke="rgba(0,214,143,0.75)" stroke-width="1.6"/>
+        <text x="710" y="427" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Core-3 (Follower)</text>
+        <text x="710" y="445" text-anchor="middle" fill="#6ee7b7" font-size="11">State Replica · Quorum Voting</text>
+        <text x="710" y="460" text-anchor="middle" fill="#94a3b8" font-size="10">7800 / 17800 (Internal Only)</text>
+      </g>
+      <g stroke="#34d399" stroke-width="2" fill="none" marker-start="url(#arch-en-arrow-emerald)" marker-end="url(#arch-en-arrow-emerald)">
+        <line x1="274" y1="436" x2="336" y2="436"/>
+        <line x1="544" y1="436" x2="606" y2="436"/>
+      </g>
+      <text x="305" y="426" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="700">17800</text>
+      <text x="575" y="426" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="700">17800</text>
+      <text x="440" y="488" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="600">Port 17800 · Consensus &amp; auto-failover (tolerates 1 failure with 3 nodes)</text>
+      <g font-size="11" fill="#cbd5e1">
+        <line x1="90" y1="521" x2="122" y2="521" stroke="#7dd3fc" stroke-width="2.2"/>
+        <text x="130" y="525">Client MQTT traffic (1883/8883/8083/8084)</text>
+        <line x1="398" y1="521" x2="430" y2="521" stroke="#38bdf8" stroke-width="2.2"/>
+        <text x="438" y="525">Direct forwarding (7900)</text>
+        <line x1="600" y1="521" x2="632" y2="521" stroke="#34d399" stroke-width="2.2" stroke-dasharray="5 4"/>
+        <text x="640" y="525">Metadata sync &amp; consensus (7800/17800)</text>
+      </g>
+    </svg>
+  </div>
+  <figcaption>JMQX Core + Replicant separated architecture. See <a href="#deployment" style="color:#6ee7b7">Multi-Node Cluster Deployment &amp; TLS →</a> for step-by-step message flow and launch commands.</figcaption>
+</figure>
 <h3>Core Nodes (Cluster State &amp; Coordination)</h3>
 <ul>
   <li>Maintain authoritative cluster state, including configuration, rules, blacklist, membership, global subscriptions, retained messages, and cluster-wide session uniqueness (connecting with an existing Client ID automatically takes over the previous session).</li>

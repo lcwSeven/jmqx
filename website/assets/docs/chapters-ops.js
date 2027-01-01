@@ -4,9 +4,195 @@ export const OPS_CHAPTERS = [
     group: "部署、集群与运维",
     title: "多节点集群部署与 TLS 配置",
     breadcrumb: "部署、集群与运维 / Cluster Deployment",
-    lead: "生产环境推荐采用 3 Core + N Replicant 拓扑。本节给出完整的端口规划、逐节点启动参数模板、状态分片配置以及 MQTTS/WSS 证书启用方式。",
+    lead: "先通过集群架构图理解 Core 与 Replicant 各自的角色和跨节点消息流转原理，再按 3 Core + N Replicant 拓扑完成端口规划、节点启动与 TLS 配置。",
     source: "jmqx-app/src/main/resources/config/cluster.yaml",
     html: `
+<h2 id="dep-architecture">集群架构与原理（Core + Replicant）</h2>
+<p>JMQX 集群采用<strong>控制与接入分离</strong>的设计：把“管状态的集群大脑（Core）”和“接设备的干活节点（Replicant）”拆开，各自独立扩缩容，既保证高可用又避免中心节点成为流量瓶颈。</p>
+
+<figure class="doc-diagram">
+  <div class="doc-diagram-scroll">
+    <svg viewBox="0 0 880 540" role="img" aria-labelledby="jmqx-ops-zh-arch-title">
+      <title id="jmqx-ops-zh-arch-title">JMQX Core 与 Replicant 集群架构图</title>
+      <defs>
+        <marker id="ops-zh-arrow-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#7dd3fc"/>
+        </marker>
+        <marker id="ops-zh-arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#38bdf8"/>
+        </marker>
+        <marker id="ops-zh-arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#34d399"/>
+        </marker>
+      </defs>
+
+      <!-- Layer 1: Devices & Clients -->
+      <g>
+        <rect x="60" y="18" width="175" height="48" rx="10" fill="#111c31" stroke="rgba(125,211,252,0.45)"/>
+        <text x="147.5" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">网联汽车</text>
+        <text x="147.5" y="56" text-anchor="middle" fill="#94a3b8" font-size="10.5">MQTT / MQTTS</text>
+
+        <rect x="255" y="18" width="175" height="48" rx="10" fill="#111c31" stroke="rgba(125,211,252,0.45)"/>
+        <text x="342.5" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">工厂设备与传感器</text>
+        <text x="342.5" y="56" text-anchor="middle" fill="#94a3b8" font-size="10.5">MQTT / MQTTS</text>
+
+        <rect x="450" y="18" width="175" height="48" rx="10" fill="#111c31" stroke="rgba(125,211,252,0.45)"/>
+        <text x="537.5" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">智能家居 &amp; 能源</text>
+        <text x="537.5" y="56" text-anchor="middle" fill="#94a3b8" font-size="10.5">MQTT / MQTTS</text>
+
+        <rect x="645" y="18" width="175" height="48" rx="10" fill="#111c31" stroke="rgba(125,211,252,0.45)"/>
+        <text x="732.5" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">手机 App &amp; Web</text>
+        <text x="732.5" y="56" text-anchor="middle" fill="#94a3b8" font-size="10.5">WS / WSS (/mqtt)</text>
+      </g>
+
+      <!-- Devices -> Load Balancer -->
+      <g stroke="#7dd3fc" stroke-width="1.8" fill="none" marker-end="url(#ops-zh-arrow-sky)">
+        <path d="M147.5 66 L245 108"/>
+        <path d="M342.5 66 L375 108"/>
+        <path d="M537.5 66 L505 108"/>
+        <path d="M732.5 66 L635 108"/>
+      </g>
+
+      <!-- Layer 2: L4 Load Balancer -->
+      <rect x="130" y="110" width="620" height="48" rx="12" fill="#13223b" stroke="#7dd3fc" stroke-width="1.6"/>
+      <text x="440" y="131" text-anchor="middle" fill="#f8fafc" font-size="13.5" font-weight="700">四层负载均衡器（HAProxy / Nginx / 云 NLB / K8s Service）</text>
+      <text x="440" y="148" text-anchor="middle" fill="#7dd3fc" font-size="11">统一入口：MQTT 1883 · MQTTS 8883 · WS 8083 · WSS 8084</text>
+
+      <!-- Load Balancer -> Replicant Nodes -->
+      <g stroke="#7dd3fc" stroke-width="1.9" fill="none" marker-end="url(#ops-zh-arrow-sky)">
+        <path d="M270 158 L170 218"/>
+        <path d="M440 158 L440 218"/>
+        <path d="M610 158 L710 218"/>
+      </g>
+
+      <!-- Layer 3: Replicant Layer -->
+      <rect x="36" y="184" width="808" height="132" rx="16" fill="rgba(56,189,248,0.06)" stroke="rgba(56,189,248,0.55)" stroke-dasharray="6 4"/>
+      <text x="56" y="206" fill="#38bdf8" font-size="12" font-weight="700">Replicant 节点层（弹性接入工作节点 · 可按流量水平扩缩容）</text>
+
+      <g>
+        <rect x="72" y="220" width="196" height="68" rx="12" fill="#0d1b30" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="170" y="246" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Replicant-1</text>
+        <text x="170" y="264" text-anchor="middle" fill="#7dd3fc" font-size="11">承接设备连接 · 本地路由副本</text>
+        <text x="170" y="279" text-anchor="middle" fill="#94a3b8" font-size="10">1883 / 8883 / 8083 / 8084</text>
+
+        <rect x="342" y="220" width="196" height="68" rx="12" fill="#0d1b30" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="440" y="246" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Replicant-2</text>
+        <text x="440" y="264" text-anchor="middle" fill="#7dd3fc" font-size="11">承接设备连接 · 本地路由副本</text>
+        <text x="440" y="279" text-anchor="middle" fill="#94a3b8" font-size="10">1883 / 8883 / 8083 / 8084</text>
+
+        <rect x="612" y="220" width="196" height="68" rx="12" fill="#0d1b30" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="710" y="246" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Replicant-N</text>
+        <text x="710" y="264" text-anchor="middle" fill="#7dd3fc" font-size="11">承接设备连接 · 本地路由副本</text>
+        <text x="710" y="279" text-anchor="middle" fill="#94a3b8" font-size="10">随时横向新增 / 优雅排水缩容</text>
+      </g>
+
+      <!-- Direct message forwarding between Replicants (7900) -->
+      <g stroke="#38bdf8" stroke-width="2.2" fill="none" marker-start="url(#ops-zh-arrow-cyan)" marker-end="url(#ops-zh-arrow-cyan)">
+        <line x1="274" y1="254" x2="336" y2="254"/>
+        <line x1="544" y1="254" x2="606" y2="254"/>
+      </g>
+      <text x="305" y="244" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="700">7900</text>
+      <text x="575" y="244" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="700">7900</text>
+      <text x="440" y="306" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="600">7900 端口 · 跨节点消息直连转发（不经过 Core，避免中心瓶颈）</text>
+
+      <!-- Sync arrows between Replicant Layer and Core Layer (7800) -->
+      <g stroke="#34d399" stroke-width="1.9" stroke-dasharray="5 4" fill="none" marker-start="url(#ops-zh-arrow-emerald)" marker-end="url(#ops-zh-arrow-emerald)">
+        <line x1="170" y1="322" x2="170" y2="360"/>
+        <line x1="440" y1="322" x2="440" y2="360"/>
+        <line x1="710" y1="322" x2="710" y2="360"/>
+      </g>
+      <rect x="275" y="328" width="330" height="24" rx="12" fill="#0b1220" stroke="rgba(52,211,153,0.6)"/>
+      <text x="440" y="344" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700">7800 端口 · 同步路由表、SQL 规则与会话归属</text>
+
+      <!-- Layer 4: Core Layer -->
+      <rect x="36" y="366" width="808" height="132" rx="16" fill="rgba(0,214,143,0.06)" stroke="rgba(0,214,143,0.55)" stroke-dasharray="6 4"/>
+      <text x="56" y="388" fill="#34d399" font-size="12" font-weight="700">Core 节点层（集群大脑 · 推荐 3 或 5 个节点组成高可用多数派）</text>
+
+      <g>
+        <rect x="72" y="402" width="196" height="68" rx="12" fill="#0a1f1c" stroke="#00d68f" stroke-width="2"/>
+        <text x="170" y="427" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Core-1 (Leader)</text>
+        <text x="170" y="445" text-anchor="middle" fill="#6ee7b7" font-size="11">全局配置 · 规则 · 黑名单</text>
+        <text x="170" y="460" text-anchor="middle" fill="#94a3b8" font-size="10">7800 / 17800（集群内网）</text>
+
+        <rect x="342" y="402" width="196" height="68" rx="12" fill="#0a1f1c" stroke="rgba(0,214,143,0.75)" stroke-width="1.6"/>
+        <text x="440" y="427" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Core-2 (Follower)</text>
+        <text x="440" y="445" text-anchor="middle" fill="#6ee7b7" font-size="11">状态副本 · 参与投票容错</text>
+        <text x="440" y="460" text-anchor="middle" fill="#94a3b8" font-size="10">7800 / 17800（集群内网）</text>
+
+        <rect x="612" y="402" width="196" height="68" rx="12" fill="#0a1f1c" stroke="rgba(0,214,143,0.75)" stroke-width="1.6"/>
+        <text x="710" y="427" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">Core-3 (Follower)</text>
+        <text x="710" y="445" text-anchor="middle" fill="#6ee7b7" font-size="11">状态副本 · 参与投票容错</text>
+        <text x="710" y="460" text-anchor="middle" fill="#94a3b8" font-size="10">7800 / 17800（集群内网）</text>
+      </g>
+
+      <!-- Core consensus arrows (17800) -->
+      <g stroke="#34d399" stroke-width="2" fill="none" marker-start="url(#ops-zh-arrow-emerald)" marker-end="url(#ops-zh-arrow-emerald)">
+        <line x1="274" y1="436" x2="336" y2="436"/>
+        <line x1="544" y1="436" x2="606" y2="436"/>
+      </g>
+      <text x="305" y="426" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="700">17800</text>
+      <text x="575" y="426" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="700">17800</text>
+      <text x="440" y="488" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="600">17800 端口 · 集群状态共识与自动选主（3 节点可容忍 1 台宕机）</text>
+
+      <!-- Legend -->
+      <g font-size="11" fill="#cbd5e1">
+        <line x1="120" y1="521" x2="152" y2="521" stroke="#7dd3fc" stroke-width="2.2"/>
+        <text x="160" y="525">客户端接入流量 (1883/8883/8083/8084)</text>
+
+        <line x1="408" y1="521" x2="440" y2="521" stroke="#38bdf8" stroke-width="2.2"/>
+        <text x="448" y="525">节点间消息直连 (7900)</text>
+
+        <line x1="615" y1="521" x2="647" y2="521" stroke="#34d399" stroke-width="2.2" stroke-dasharray="5 4"/>
+        <text x="655" y="525">状态同步与共识 (7800/17800)</text>
+      </g>
+    </svg>
+  </div>
+  <figcaption>生产环境推荐 3 Core + N Replicant 拓扑：业务消息在 Replicant 之间直连转发，Core 仅负责低频、高可靠的控制状态协调。</figcaption>
+</figure>
+
+<div class="role-compare-grid">
+  <div class="role-card is-core">
+    <div class="role-card-head">
+      <h3>Core 节点</h3>
+      <span class="role-badge">集群大脑 · 状态协调</span>
+    </div>
+    <p>数量固定且少（推荐 <strong>3</strong> 或 <strong>5</strong> 台），负责全集群“账本”的一致性与高可用：</p>
+    <ul>
+      <li>维护全局路由表（哪个主题被哪台节点订阅）。</li>
+      <li>管理会话唯一性（同一 Client ID 在集群内重连时自动踢掉旧连接）。</li>
+      <li>同步 SQL 规则、黑名单、保留消息与集群成员列表。</li>
+      <li>节点宕机时多数派自动选主（3 节点容忍 1 台，5 节点容忍 2 台）。</li>
+    </ul>
+  </div>
+
+  <div class="role-card is-replicant">
+    <div class="role-card-head">
+      <h3>Replicant 节点</h3>
+      <span class="role-badge">弹性接入 · 消息转发</span>
+    </div>
+    <p>数量按设备规模随时增减（<strong>N</strong> 台），专注承接海量连接与实时消息投递：</p>
+    <ul>
+      <li>通过四层负载均衡接收 MQTT / MQTTS / WS / WSS 设备长连接。</li>
+      <li>本地持有一份只读的全局路由表副本，发布消息时本地极速查表。</li>
+      <li>跨节点消息通过 <code>7900</code> 端口<strong>直连目标节点</strong>，不绕行 Core。</li>
+      <li>无投票选主负担，业务高峰可直接加机器或通过 K8s HPA 自动扩容。</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="dep-message-flow">跨节点消息如何流转？</h2>
+<p>假设<strong>设备 A</strong> 连在 <code>Replicant-1</code> 上，向主题 <code>factory/line1/temp</code> 发布温度数据；<strong>设备 B</strong> 连在 <code>Replicant-2</code> 上订阅了该主题。完整过程只需 4 步：</p>
+<ol>
+  <li><strong>订阅登记与全集群同步</strong>：设备 B 在 <code>Replicant-2</code> 发起订阅 → <code>Replicant-2</code> 通过 <code>7800</code> 端口告知 <code>Core</code> → <code>Core</code> 在多数派间完成状态复制（<code>17800</code>），并将最新路由更新推送给 <code>Replicant-1</code> 等所有节点（<code>7800</code>）。</li>
+  <li><strong>设备发布消息</strong>：设备 A 通过 <code>1883 / 8883</code> 把消息发给 <code>Replicant-1</code>。</li>
+  <li><strong>本地查路由（不访问 Core）</strong>：<code>Replicant-1</code> 直接查询本地路由副本，立刻发现 <code>Replicant-2</code> 上有匹配的订阅者。</li>
+  <li><strong>跨节点直连投递</strong>：<code>Replicant-1</code> 通过 <code>7900</code> 端口把消息<strong>直接转发给</strong> <code>Replicant-2</code>，再由 <code>Replicant-2</code> 推送给设备 B。（如果订阅者就在同一台节点上，直接在内存里投递，无需跨网络。）</li>
+</ol>
+<div class="callout note">
+  <strong class="callout-title">为什么这样设计更容易扩容？</strong>
+  <p>哪怕你把 Replicant 从 2 台扩容到 20 台，Core 节点之间的协调规模依然只有 3 台，写压力不会随设备消息吞吐暴涨；而且某台 Replicant 宕机或发版重启时，完全不会影响 Core 的高可用状态，负载均衡器摘流后设备重连到健康节点即可继续工作。</p>
+</div>
+
 <h2 id="dep-ports">完整端口矩阵（8 端口）</h2>
 <div class="doc-table-wrap">
   <table class="doc-table">
