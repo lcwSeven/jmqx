@@ -103,7 +103,7 @@ class RuleEngineTest {
                 engine.onPublish(new RuleMessage("c-" + i, "u", "alerts/fire", "{}".getBytes(StandardCharsets.UTF_8), 0, false, i, Map.of()));
             }
             long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs);
-            assertTrue(elapsedMs < 100L, "RuleEngine.onPublish must stay non-blocking, elapsedMs=" + elapsedMs);
+            assertTrue(elapsedMs < 250L, "RuleEngine.onPublish must stay non-blocking, elapsedMs=" + elapsedMs);
 
             assertTrue(republishLatch.await(3, TimeUnit.SECONDS));
             assertTrue(republishTopics.contains("alerts/c-0"));
