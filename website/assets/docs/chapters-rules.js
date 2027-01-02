@@ -1,9 +1,9 @@
 export const RULES_CHAPTERS = [
   {
     id: "rule-engine",
-    group: "数据集成与规则引擎",
+    group: "数据集成与插件扩展",
     title: "SQL 规则引擎使用指南",
-    breadcrumb: "数据集成与规则引擎 / SQL 规则引擎",
+    breadcrumb: "数据集成与插件扩展 / SQL 规则引擎",
     lead: "使用熟悉的 SQL 语句（SELECT ... FROM ... WHERE ...）实时筛选 MQTT 消息、提取嵌套 JSON 字段并转换数据，再将结果推送到告警主题、Kafka、数据库或 HTTP Webhook。规则修改后无需重启节点即可热生效，并在集群各节点间自动同步。",
     source: "SQL 规则引擎 · /api/v2/rules · config/rules.yaml",
     html: `
@@ -108,7 +108,7 @@ WHERE strlen(payload.sn) &gt;= 8 AND lower(payload.status) = 'error'</code></pre
 <h3>通过 REST API 创建或更新规则</h3>
 <div class="code-block">
   <div class="code-head"><span>Shell</span><button type="button" class="copy-btn" data-copy>复制</button></div>
-  <pre><code>curl -X POST http://127.0.0.1:18080/api/v2/rules \\
+  <pre><code>curl -u admin:"$ADMIN_PASSWORD" -X POST http://127.0.0.1:18081/api/v2/rules \\
   -H "Content-Type: application/json" \\
   -d '{
     "id": "high_temp_alert",
@@ -128,10 +128,10 @@ WHERE strlen(payload.sn) &gt;= 8 AND lower(payload.status) = 'error'</code></pre
 <div class="code-block">
   <div class="code-head"><span>Shell</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code># 查询全部规则及投递指标
-curl http://127.0.0.1:18080/api/v2/rules
+curl -u admin:"$ADMIN_PASSWORD" http://127.0.0.1:18081/api/v2/rules
 
 # 删除指定规则（自动同步至全集群）
-curl -X DELETE http://127.0.0.1:18080/api/v2/rules/high_temp_alert</code></pre>
+curl -u admin:"$ADMIN_PASSWORD" -X DELETE http://127.0.0.1:18081/api/v2/rules/high_temp_alert</code></pre>
 </div>
 
 <h3>通过 <code>config/rules.yaml</code> 声明规则</h3>
@@ -155,9 +155,9 @@ curl -X DELETE http://127.0.0.1:18080/api/v2/rules/high_temp_alert</code></pre>
   },
   {
     id: "data-sinks",
-    group: "数据集成与规则引擎",
+    group: "数据集成与插件扩展",
     title: "数据集成 Sink 与消息桥接",
-    breadcrumb: "数据集成与规则引擎 / 数据集成 Sink 与消息桥接",
+    breadcrumb: "数据集成与插件扩展 / 数据集成 Sink 与消息桥接",
     lead: "规则匹配后的消息会被写入对应 Sink 的独立缓冲区，并由后台按批次异步发送。即使外部数据库、Kafka 或 HTTP Webhook 出现延迟或短暂故障，也不会拖慢或阻塞线上 MQTT 消息的正常收发。",
     source: "数据集成 Sink · /api/v2/rules · config/bridge.yaml",
     html: `
@@ -260,7 +260,7 @@ curl -X DELETE http://127.0.0.1:18080/api/v2/rules/high_temp_alert</code></pre>
 </div>
 
 <h2 id="sink-spi">自定义 SPI 扩展（<code>jmqx-spi</code>）</h2>
-<p>除了内置目标外，你可以通过零运行时依赖的 <code>jmqx-spi</code> 模块（<code>ServiceLoader</code> 自动发现）编写自定义 <code>BrokerLifecycleHook</code>、<code>MessageBridgePlugin</code> 与 <code>RuleSinkPlugin</code>。自定义规则 Sink 会自动接入异步微批队列与重试/死信指标。详见 <a href="https://github.com/lcwSeven/jmqx/blob/master/docs/SPI_GUIDE.md" target="_blank" rel="noreferrer noopener">SPI 扩展指南 ↗</a> 与可运行示例 <a href="https://github.com/lcwSeven/jmqx/tree/master/examples/spi-plugin-demo" target="_blank" rel="noreferrer noopener">examples/spi-plugin-demo ↗</a>。</p>
+<p>除了内置目标外，你可以通过零运行时依赖的 <code>jmqx-spi</code> 模块（<code>ServiceLoader</code> 自动发现）编写自定义 <code>BrokerLifecycleHook</code>、<code>MessageBridgePlugin</code> 与 <code>RuleSinkPlugin</code>。自定义规则 Sink 会自动接入异步微批队列与重试/死信指标。详见 <a href="#spi-plugins">SPI 插件扩展开发指南 →</a>、<a href="https://github.com/lcwSeven/jmqx/blob/master/docs/SPI_GUIDE.md" target="_blank" rel="noreferrer noopener">docs/SPI_GUIDE.md ↗</a> 与可运行示例 <a href="https://github.com/lcwSeven/jmqx/tree/master/examples/spi-plugin-demo" target="_blank" rel="noreferrer noopener">examples/spi-plugin-demo ↗</a>。</p>
 
 <h2 id="sink-vs-bridge">规则引擎 Sink 与传统 Message Bridge 对比</h2>
 <p>新建数据集成任务时，建议优先使用 SQL 规则引擎 Sink：</p>
@@ -270,10 +270,151 @@ curl -X DELETE http://127.0.0.1:18080/api/v2/rules/high_temp_alert</code></pre>
     <tbody>
       <tr><td>过滤与转换</td><td>支持完整 <code>SELECT / WHERE</code> 与 10 个内置 SQL 函数</td><td>仅支持主题过滤（原样透传）</td></tr>
       <tr><td>热更新与集群同步</td><td>Web 控制台 / REST API v2 热发布，自动同步至全集群</td><td>通过管理控制台配置同步</td></tr>
-      <tr><td>支持目标</td><td><code>republish / kafka / jdbc / webhook / log</code></td><td><code>kafka / rocketmq / mysql</code></td></tr>
+      <tr><td>支持目标</td><td><code>republish / kafka / jdbc / webhook / log</code> + 自定义 SPI Sink</td><td><code>kafka / rocketmq / mysql</code> + 自定义 SPI Bridge</td></tr>
       <tr><td>故障隔离与指标</td><td>独立缓冲与批量重试，提供 <code>delivered / dropped / deadLetter</code> 计数</td><td>共享全局异步发送队列</td></tr>
     </tbody>
   </table>
+</div>
+`
+  },
+  {
+    id: "spi-plugins",
+    group: "数据集成与插件扩展",
+    title: "SPI 插件扩展开发（jmqx-spi）",
+    breadcrumb: "数据集成与插件扩展 / SPI 插件扩展",
+    lead: "无需修改 Broker 核心源码即可扩展 JMQX。零运行时依赖的 jmqx-spi 模块提供清晰的 Java 25 契约接口，通过 ServiceLoader 自动发现生命周期钩子、自定义消息桥接与批量 SQL 规则 Sink。",
+    source: "docs/SPI_GUIDE.md",
+    html: `
+<h2 id="spi-overview">设计特性与隔离保证</h2>
+<ul>
+  <li><strong>零运行时依赖</strong>：插件工程仅需以 <code>provided</code> 作用域引入 <code>com.jmqx:jmqx-spi</code>。</li>
+  <li><strong>无钩子零分配</strong>：未注册任何 <code>BrokerLifecycleHook</code> 时，热路径直接跳过事件对象构造与载荷拷贝。</li>
+  <li><strong>EventLoop 故障隔离</strong>：单个钩子抛出的异常会被捕获并记录日志，不会影响 Broker 主链路流量。</li>
+  <li><strong>异步微批执行</strong>：自定义 <code>RuleSinkPlugin</code> 自动包装在 <code>SpiRuleSinkAdapter</code> 中（有界队列、虚拟线程消费、微批写入、重试与死信指标）。</li>
+</ul>
+
+<h2 id="spi-dependency">1. 引入 Maven 依赖</h2>
+<div class="code-block">
+  <div class="code-head"><span>pom.xml</span><button type="button" class="copy-btn" data-copy>复制</button></div>
+  <pre><code>&lt;dependency&gt;
+    &lt;groupId&gt;com.jmqx&lt;/groupId&gt;
+    &lt;artifactId&gt;jmqx-spi&lt;/artifactId&gt;
+    &lt;version&gt;1.2.0&lt;/version&gt;
+    &lt;scope&gt;provided&lt;/scope&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+
+<h2 id="spi-contracts">2. 扩展点与不可变事件 Record</h2>
+<div class="doc-table-wrap">
+  <table class="doc-table">
+    <thead><tr><th>SPI 接口</th><th>ServiceLoader 描述文件</th><th>核心方法</th></tr></thead>
+    <tbody>
+      <tr><td><code>BrokerLifecycleHook</code></td><td><code>META-INF/services/com.jmqx.spi.BrokerLifecycleHook</code></td><td><code>name()</code>、<code>order()</code>、<code>onClientConnected</code>、<code>onClientDisconnected</code>、<code>onMessagePublished</code>、<code>close()</code></td></tr>
+      <tr><td><code>MessageBridgePlugin</code></td><td><code>META-INF/services/com.jmqx.spi.MessageBridgePlugin</code></td><td><code>type()</code>、<code>create(Map&lt;String, String&gt;)</code> → <code>SpiMessageBridge</code>（<code>publish</code>、<code>close</code>）</td></tr>
+      <tr><td><code>RuleSinkPlugin</code></td><td><code>META-INF/services/com.jmqx.spi.RuleSinkPlugin</code></td><td><code>type()</code>、<code>create(String sinkId, Map&lt;String, Object&gt; config)</code> → <code>SpiRuleSink</code>（<code>id</code>、<code>type</code>、<code>writeBatch</code>、<code>close</code>）</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="doc-table-wrap">
+  <table class="doc-table">
+    <thead><tr><th>不可变 Record</th><th>字段清单</th></tr></thead>
+    <tbody>
+      <tr><td><code>ClientConnectedEvent</code></td><td><code>clientId</code>、<code>username</code>、<code>clientIp</code>、<code>connectionType</code>、<code>protocolVersion</code>、<code>cleanStart</code>、<code>keepAliveSeconds</code>、<code>connectedAtMs</code></td></tr>
+      <tr><td><code>ClientDisconnectedEvent</code></td><td><code>clientId</code>、<code>username</code>、<code>clientIp</code>、<code>connectionType</code>、<code>graceful</code>、<code>cleanStart</code>、<code>disconnectedAtMs</code></td></tr>
+      <tr><td><code>MessagePublishedEvent</code></td><td><code>clientId</code>、<code>username</code>、<code>topic</code>、<code>byte[] payload</code>（防御性拷贝）、<code>qos</code>、<code>retain</code>、<code>publishedAtMs</code></td></tr>
+      <tr><td><code>SpiBridgeMessage</code></td><td><code>clientId</code>、<code>topic</code>、<code>byte[] payload</code>（防御性拷贝）、<code>qos</code>、<code>retain</code>、<code>publishedAtMs</code></td></tr>
+      <tr><td><code>SpiRuleActionEvent</code></td><td><code>ruleId</code>、<code>sourceTopic</code>、<code>clientId</code>、<code>Map&lt;String, Object&gt; data</code>、<code>matchedAtMs</code></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="spi-example">3. 编写生命周期钩子与规则 Sink</h2>
+<p>以下代码摘自仓库自带的可运行示例 <a href="https://github.com/lcwSeven/jmqx/tree/master/examples/spi-plugin-demo" target="_blank" rel="noreferrer noopener">examples/spi-plugin-demo ↗</a>：</p>
+<div class="code-block">
+  <div class="code-head"><span>AuditLifecycleHook.java</span><button type="button" class="copy-btn" data-copy>复制</button></div>
+  <pre><code>package com.jmqx.examples.spi;
+
+import com.jmqx.spi.*;
+import java.util.logging.Logger;
+
+public final class AuditLifecycleHook implements BrokerLifecycleHook {
+    private static final Logger LOG = Logger.getLogger(AuditLifecycleHook.class.getName());
+
+    @Override public String name() { return "audit-lifecycle-hook"; }
+    @Override public int order() { return 10; }
+
+    @Override
+    public void onClientConnected(ClientConnectedEvent event) {
+        LOG.info(() -&gt; "[AUDIT] connected clientId=" + event.clientId()
+            + ", protocol=" + event.protocolVersion());
+    }
+}</code></pre>
+</div>
+<div class="code-block">
+  <div class="code-head"><span>ConsoleAlertRuleSinkPlugin.java</span><button type="button" class="copy-btn" data-copy>复制</button></div>
+  <pre><code>package com.jmqx.examples.spi;
+
+import com.jmqx.spi.*;
+import java.util.List;
+import java.util.Map;
+import java.util.logging.Logger;
+
+public final class ConsoleAlertRuleSinkPlugin implements RuleSinkPlugin {
+    private static final Logger LOG = Logger.getLogger(ConsoleAlertRuleSinkPlugin.class.getName());
+
+    @Override public String type() { return "console-alert"; }
+
+    @Override
+    public SpiRuleSink create(String sinkId, Map&lt;String, Object&gt; config) {
+        String prefix = String.valueOf(config.getOrDefault("prefix", "[ALERT]"));
+        return new SpiRuleSink() {
+            @Override public String id() { return sinkId; }
+            @Override public String type() { return "console-alert"; }
+            @Override public void writeBatch(List&lt;SpiRuleActionEvent&gt; batch) {
+                for (SpiRuleActionEvent event : batch) {
+                    LOG.info(() -&gt; prefix + " rule=" + event.ruleId() + " data=" + event.data());
+                }
+            }
+        };
+    }
+}</code></pre>
+</div>
+<p>在 <code>src/main/resources/META-INF/services/</code> 下注册实现类全限定名：</p>
+<div class="code-block">
+  <div class="code-head"><span>META-INF/services/com.jmqx.spi.RuleSinkPlugin</span><button type="button" class="copy-btn" data-copy>复制</button></div>
+  <pre><code>com.jmqx.examples.spi.ConsoleAlertRuleSinkPlugin</code></pre>
+</div>
+
+<h2 id="spi-run">4. 编译挂载与规则注册</h2>
+<div class="code-block">
+  <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
+  <pre><code># 1. 本地安装 jmqx-spi 并打包示例插件
+./mvnw -B -pl jmqx-spi -am -DskipTests install
+./mvnw -B -f examples/spi-plugin-demo/pom.xml package
+
+# 2. 将插件 JAR 放入 classpath 启动 JMQX（Windows 请将 ':' 换为 ';'）
+java -XX:+UseZGC -XX:+UseCompactObjectHeaders \\
+  --add-opens=java.base/java.util=ALL-UNNAMED \\
+  --add-opens=java.base/java.lang=ALL-UNNAMED \\
+  -cp "jmqx-app/target/jmqx-app.jar:examples/spi-plugin-demo/target/jmqx-spi-plugin-demo-1.2.0.jar" \\
+  com.jmqx.JmqxApplication
+
+# 3. 通过 REST API v2 注册使用自定义 Sink 的 SQL 规则
+curl -u admin:"$ADMIN_PASSWORD" -X POST http://127.0.0.1:18081/api/v2/rules \\
+  -H 'Content-Type: application/json' \\
+  -d '{
+    "id": "demo_alert",
+    "sql": "SELECT payload.temp AS temp, clientid FROM \\"sensors/+/data\\" WHERE payload.temp &gt; 30",
+    "enabled": true,
+    "sinks": [
+      { "id": "s1", "type": "console-alert", "prefix": "[HIGH-TEMP]" }
+    ]
+  }'</code></pre>
+</div>
+<div class="callout note">
+  <strong class="callout-title">线程模型提示</strong>
+  <p><code>BrokerLifecycleHook</code> 回调在 Broker 线程上同步执行，请将阻塞型数据库或 HTTP 调用异步投递到自定义线程池；自定义 <code>RuleSinkPlugin</code> 已由 <code>SpiRuleSinkAdapter</code> 自动调度到独立虚拟线程异步批处理。</p>
 </div>
 `
   }

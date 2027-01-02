@@ -1,11 +1,11 @@
-// JMQX Official Documentation Portal — Bilingual Modular 6-Group / 16-Page Engine
+// JMQX Official Documentation Portal — Bilingual Modular 6-Group / 18-Page Engine
 
 const UI_I18N = {
   "en-US": {
     skip: "Skip to main content",
     navHome: "Home",
     navDocs: "Docs",
-    searchPlaceholder: "Search 17 guides & config...",
+    searchPlaceholder: (n) => `Search ${n} guides & config...`,
     searchAria: "Search documentation",
     mobileMenu: "Menu",
     sidebarAria: "Documentation navigation",
@@ -15,6 +15,9 @@ const UI_I18N = {
     resourcesTitle: "Resources & Repo",
     resReleases: "GitHub Releases (download) ↗",
     resRepo: "GitHub Repository ↗",
+    resHelm: "Official Helm Chart ↗",
+    resSpiDemo: "SPI Plugin Demo ↗",
+    resOpenApi: "OpenAPI 3.0.3 Spec ↗",
     resK8s: "Kubernetes Manifests ↗",
     resMonitoring: "Prometheus & Grafana ↗",
     resCi: "GitHub Actions CI ↗",
@@ -22,9 +25,12 @@ const UI_I18N = {
     copy: "Copy",
     copied: "Copied",
     copyAnnounce: "Code copied to clipboard",
+    linkCopied: "Section link copied",
+    copyLinkAria: (heading) => `Copy link to ${heading}`,
     copyFailed: "Copy failed",
     prev: "← Previous",
     next: "Next →",
+    viewSource: "View source on GitHub ↗",
     feedbackLabel: "Questions or feedback on this guide?",
     feedbackLink: "Open an issue on GitHub ↗",
     searchEmpty: (q) => `No docs found matching "${q}"`,
@@ -35,7 +41,7 @@ const UI_I18N = {
     skip: "跳转到文档正文",
     navHome: "首页",
     navDocs: "文档",
-    searchPlaceholder: "搜索 17 篇文档 / 配置...",
+    searchPlaceholder: (n) => `搜索 ${n} 篇文档 / 配置...`,
     searchAria: "搜索文档",
     mobileMenu: "目录",
     sidebarAria: "文档目录",
@@ -45,6 +51,9 @@ const UI_I18N = {
     resourcesTitle: "仓库与资源",
     resReleases: "GitHub Releases（下载）↗",
     resRepo: "GitHub 仓库 ↗",
+    resHelm: "官方 Helm Chart ↗",
+    resSpiDemo: "SPI 插件示例工程 ↗",
+    resOpenApi: "OpenAPI 3.0.3 规范 ↗",
     resK8s: "Kubernetes 清单 ↗",
     resMonitoring: "Prometheus & Grafana ↗",
     resCi: "GitHub Actions CI ↗",
@@ -52,9 +61,12 @@ const UI_I18N = {
     copy: "复制",
     copied: "已复制",
     copyAnnounce: "代码已复制",
+    linkCopied: "章节链接已复制",
+    copyLinkAria: (heading) => `复制「${heading}」链接`,
     copyFailed: "复制失败",
     prev: "← 上一篇",
     next: "下一篇 →",
+    viewSource: "在 GitHub 查看对应文件 ↗",
     feedbackLabel: "对本篇文档有疑问或改进建议？",
     feedbackLink: "在 GitHub 提交反馈 ↗",
     searchEmpty: (q) => `未找到与 “${q}” 匹配的文档`,
@@ -128,6 +140,8 @@ let sectionToChapter = new Map();
 let searchIndex = [];
 let tocObserver = null;
 let renderedChapterId = null;
+let searchHighlightIndex = -1;
+let currentSearchMatches = [];
 
 function t() {
   return UI_I18N[currentLang] || UI_I18N["en-US"];
@@ -141,7 +155,7 @@ function announce(text) {
   });
 }
 
-// 1. Build Search Index & Section Anchor Lookup across ALL 16 chapters
+// 1. Build Search Index & Section Anchor Lookup across ALL chapters
 function rebuildIndex() {
   sectionToChapter = new Map();
   searchIndex = [];
@@ -150,31 +164,35 @@ function rebuildIndex() {
   allChapters.forEach((ch) => {
     sectionToChapter.set(ch.id, ch.id);
     tempDiv.innerHTML = ch.html;
-    const plainFull = `${ch.title} ${ch.lead} ${tempDiv.textContent || ""}`.toLowerCase();
+    const rawFull = `${ch.title} ${ch.lead} ${tempDiv.textContent || ""}`.replace(/\s+/g, " ").trim();
     searchIndex.push({
       chapterId: ch.id,
       chapterTitle: ch.title,
       anchorId: ch.id,
       heading: ch.title,
       group: ch.group,
-      text: plainFull
+      rawText: rawFull,
+      text: rawFull.toLowerCase()
     });
 
     tempDiv.querySelectorAll("h2[id], h3[id]").forEach((h) => {
       sectionToChapter.set(h.id, ch.id);
-      const parts = [h.textContent || ""];
+      const parts = [];
       let sib = h.nextElementSibling;
       while (sib && !["H2", "H3"].includes(sib.tagName)) {
         parts.push(sib.textContent || "");
         sib = sib.nextElementSibling;
       }
+      const rawBody = parts.join(" ").replace(/\s+/g, " ").trim();
+      const rawCombined = `${h.textContent || ""} ${rawBody}`.trim();
       searchIndex.push({
         chapterId: ch.id,
         chapterTitle: ch.title,
         anchorId: h.id,
         heading: (h.textContent || "").trim(),
         group: ch.group,
-        text: parts.join(" ").toLowerCase()
+        rawText: rawBody || rawCombined,
+        text: rawCombined.toLowerCase()
       });
     });
   });
@@ -227,6 +245,9 @@ function buildSidebar() {
     <ul class="sidebar-list">
       <li><a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">${dict.resReleases}</a></li>
       <li><a href="https://github.com/lcwSeven/jmqx" target="_blank" rel="noreferrer noopener">${dict.resRepo}</a></li>
+      <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/helm/jmqx" target="_blank" rel="noreferrer noopener">${dict.resHelm}</a></li>
+      <li><a href="https://github.com/lcwSeven/jmqx/tree/master/examples/spi-plugin-demo" target="_blank" rel="noreferrer noopener">${dict.resSpiDemo}</a></li>
+      <li><a href="https://github.com/lcwSeven/jmqx/blob/master/docs/openapi.yaml" target="_blank" rel="noreferrer noopener">${dict.resOpenApi}</a></li>
       <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener">${dict.resK8s}</a></li>
       <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/monitoring" target="_blank" rel="noreferrer noopener">${dict.resMonitoring}</a></li>
       <li><a href="https://github.com/lcwSeven/jmqx/blob/master/.github/workflows/ci.yml" target="_blank" rel="noreferrer noopener">${dict.resCi}</a></li>
@@ -245,7 +266,8 @@ function applyStaticChrome() {
     if (typeof dict[key] === "string") el.textContent = dict[key];
   });
   if (searchInput) {
-    searchInput.placeholder = dict.searchPlaceholder;
+    const count = allChapters.length || 18;
+    searchInput.placeholder = typeof dict.searchPlaceholder === "function" ? dict.searchPlaceholder(count) : dict.searchPlaceholder;
     searchInput.setAttribute("aria-label", dict.searchAria);
   }
   if (sidebar) sidebar.setAttribute("aria-label", dict.sidebarAria);
@@ -321,6 +343,39 @@ function bindCopyButtons(root) {
   });
 }
 
+function bindHeadingAnchors(root) {
+  const dict = t();
+  root.querySelectorAll("h2[id], h3[id]").forEach((heading) => {
+    if (heading.querySelector(".heading-anchor")) return;
+    const label = (heading.textContent || "").trim();
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "heading-anchor";
+    btn.textContent = "#";
+    btn.setAttribute("aria-label", dict.copyLinkAria(label));
+    btn.addEventListener("click", async () => {
+      const url = `${window.location.origin}${window.location.pathname}#${heading.id}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        btn.classList.add("is-copied");
+        announce(t().linkCopied);
+        setTimeout(() => btn.classList.remove("is-copied"), 1200);
+      } catch {
+        announce(t().copyFailed);
+      }
+    });
+    heading.appendChild(btn);
+  });
+}
+
+function resolveGithubSourceUrl(source) {
+  if (!source || typeof source !== "string") return null;
+  const candidate = source.split("·")[0].trim();
+  if (!/^(docs|deploy|jmqx-|examples)\//.test(candidate) || candidate.includes(" ")) return null;
+  const isDir = candidate.endsWith("/");
+  return `https://github.com/lcwSeven/jmqx/${isDir ? "tree" : "blob"}/master/${candidate}`;
+}
+
 function buildToc() {
   if (!tocList || !articleRoot) return;
   if (tocObserver) {
@@ -336,7 +391,11 @@ function buildToc() {
     const li = document.createElement("li");
     const a = document.createElement("a");
     a.href = `#${h.id}`;
-    a.textContent = h.textContent;
+    a.textContent = Array.from(h.childNodes)
+      .filter((n) => !(n.nodeType === 1 && n.classList.contains("heading-anchor")))
+      .map((n) => n.textContent || "")
+      .join("")
+      .trim();
     if (h.tagName === "H3") a.classList.add("is-sub");
     li.appendChild(a);
     tocList.appendChild(li);
@@ -396,10 +455,15 @@ function activateHash(hash, shouldScroll = true) {
       ${chapter.html}
     `;
     bindCopyButtons(articleRoot);
+    bindHeadingAnchors(articleRoot);
     buildToc();
     buildPager(chapterIdx);
     if (sourceBar) {
-      sourceBar.innerHTML = `<span>${dict.feedbackLabel}</span><a href="https://github.com/lcwSeven/jmqx/issues" target="_blank" rel="noreferrer noopener">${dict.feedbackLink}</a>`;
+      const ghUrl = resolveGithubSourceUrl(chapter.source);
+      const sourceLink = ghUrl
+        ? `<a href="${ghUrl}" target="_blank" rel="noreferrer noopener">${dict.viewSource}</a>`
+        : "";
+      sourceBar.innerHTML = `<span>${dict.feedbackLabel} <a href="https://github.com/lcwSeven/jmqx/issues" target="_blank" rel="noreferrer noopener">${dict.feedbackLink}</a></span>${sourceLink}`;
     }
   }
 
@@ -430,9 +494,39 @@ function activateHash(hash, shouldScroll = true) {
   }
 }
 
-// 7. Full-Text Instant Search across all 16 pages
+// 7. Full-Text Instant Search across all chapters (with snippets & keyboard navigation)
 function hideSearchResults() {
   if (searchResults) searchResults.hidden = true;
+  searchHighlightIndex = -1;
+  currentSearchMatches = [];
+}
+
+function updateSearchHighlight() {
+  if (!searchResults) return;
+  const items = Array.from(searchResults.querySelectorAll(".search-result-item"));
+  items.forEach((item, idx) => {
+    const active = idx === searchHighlightIndex;
+    item.classList.toggle("is-highlighted", active);
+    item.setAttribute("aria-selected", String(active));
+    if (active) item.scrollIntoView({ block: "nearest" });
+  });
+}
+
+function buildSnippet(rawText, query) {
+  if (!rawText) return "";
+  const lower = rawText.toLowerCase();
+  const pos = lower.indexOf(query);
+  if (pos < 0) return rawText.slice(0, 96) + (rawText.length > 96 ? "…" : "");
+  const start = Math.max(0, pos - 28);
+  const end = Math.min(rawText.length, pos + query.length + 68);
+  return `${start > 0 ? "…" : ""}${rawText.slice(start, end)}${end < rawText.length ? "…" : ""}`;
+}
+
+function navigateToSearchMatch(match) {
+  if (!match) return;
+  window.location.hash = `#${match.anchorId}`;
+  hideSearchResults();
+  searchInput?.blur();
 }
 
 function renderSearch(query) {
@@ -447,6 +541,8 @@ function renderSearch(query) {
     .sort((a, b) => Number(b.heading.toLowerCase().includes(q)) - Number(a.heading.toLowerCase().includes(q)))
     .slice(0, 12);
 
+  currentSearchMatches = matches;
+  searchHighlightIndex = matches.length ? 0 : -1;
   searchResults.innerHTML = "";
   if (!matches.length) {
     const empty = document.createElement("div");
@@ -454,7 +550,7 @@ function renderSearch(query) {
     empty.textContent = t().searchEmpty(query);
     searchResults.appendChild(empty);
   } else {
-    matches.forEach((m) => {
+    matches.forEach((m, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "search-result-item";
@@ -464,14 +560,18 @@ function renderSearch(query) {
       const meta = document.createElement("span");
       meta.className = "search-result-meta";
       meta.textContent = `${m.group} · ${m.chapterTitle} #${m.anchorId}`;
-      btn.append(title, meta);
-      btn.addEventListener("click", () => {
-        window.location.hash = `#${m.anchorId}`;
-        hideSearchResults();
-        searchInput?.blur();
+      const snippet = document.createElement("span");
+      snippet.className = "search-result-snippet";
+      snippet.textContent = buildSnippet(m.rawText, q);
+      btn.append(title, meta, snippet);
+      btn.addEventListener("mouseenter", () => {
+        searchHighlightIndex = idx;
+        updateSearchHighlight();
       });
+      btn.addEventListener("click", () => navigateToSearchMatch(m));
       searchResults.appendChild(btn);
     });
+    updateSearchHighlight();
   }
   searchResults.hidden = false;
 }
@@ -483,8 +583,8 @@ async function setLanguage(lang, { persist = true, scrollOnLoad = false } = {}) 
   if (persist) {
     try { localStorage.setItem("jmqx-site-lang", targetLang); } catch {}
   }
-  applyStaticChrome();
   allChapters = await loadChaptersForLang(targetLang);
+  applyStaticChrome();
   rebuildIndex();
   buildSidebar();
   renderedChapterId = null;
@@ -512,10 +612,31 @@ searchInput?.addEventListener("input", () => renderSearch(searchInput.value));
 searchInput?.addEventListener("focus", () => {
   if (searchInput.value.trim()) renderSearch(searchInput.value);
 });
+searchInput?.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" && currentSearchMatches.length) {
+    e.preventDefault();
+    searchHighlightIndex = (searchHighlightIndex + 1) % currentSearchMatches.length;
+    updateSearchHighlight();
+  } else if (e.key === "ArrowUp" && currentSearchMatches.length) {
+    e.preventDefault();
+    searchHighlightIndex = (searchHighlightIndex - 1 + currentSearchMatches.length) % currentSearchMatches.length;
+    updateSearchHighlight();
+  } else if (e.key === "Enter" && currentSearchMatches.length) {
+    e.preventDefault();
+    if (e.isComposing || e.keyCode === 229) return;
+    navigateToSearchMatch(currentSearchMatches[Math.max(0, searchHighlightIndex)]);
+  }
+});
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".doc-search-wrap")) hideSearchResults();
 });
 document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    searchInput?.focus();
+    searchInput?.select();
+    return;
+  }
   if (e.key === "/" && !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) {
     e.preventDefault();
     searchInput?.focus();

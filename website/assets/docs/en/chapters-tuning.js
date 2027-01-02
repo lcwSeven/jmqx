@@ -76,23 +76,29 @@ net.core.wmem_max = 16777216</code></pre>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code># Scenario 1: 10k idle connection ramp-up
-mvn -pl jmqx-bench -am exec:java \\
+./mvnw -pl jmqx-bench -am exec:java \\
   -Dexec.args="--host=127.0.0.1 --port=1883 --clients=10000 --connectRate=2000 --subscribe=false --publishRate=0"
 
 # Scenario 2: QoS 0 high-throughput publish &amp; fan-out
-mvn -pl jmqx-bench -am exec:java \\
+./mvnw -pl jmqx-bench -am exec:java \\
   -Dexec.args="--host=127.0.0.1 --port=1883 --clients=2000 --subscribe=true --publishRate=50000 --payloadBytes=128 --qos=0"
 
 # Scenario 3: QoS 1 persistent throughput
 ./mvnw -pl jmqx-bench -am exec:java \\
   -Dexec.args="--host=127.0.0.1 --port=1883 --clients=2000 --subscribe=true --publishRate=20000 --payloadBytes=256 --qos=1"
 
-# Scenario 4: JMH hot-path microbenchmarks (TopicMatcher / Registry / Rule SQL)
+# Scenario 4: JMH hot-path microbenchmarks (forked JVM, matching CI bench.yml)
 ./mvnw -B -pl jmqx-bench -am -DskipTests install
+./mvnw -B -pl jmqx-bench dependency:build-classpath -Dmdep.outputFile=target/bench.cp
+java -cp "jmqx-bench/target/classes:$(cat jmqx-bench/target/bench.cp)" \\
+  org.openjdk.jmh.Main BrokerHotPathBenchmark
+
+# Optional quick in-process smoke run
 ./mvnw -B -pl jmqx-bench exec:java \\
   -Dexec.mainClass=org.openjdk.jmh.Main \\
-  -Dexec.args="BrokerHotPathBenchmark"</code></pre>
+  -Dexec.args="BrokerHotPathBenchmark -f 0 -wi 1 -i 1 -r 100ms -w 100ms"</code></pre>
 </div>
+<p>Automated JMH regression thresholds run on schedule and manual dispatch via <a href="https://github.com/lcwSeven/jmqx/blob/master/.github/workflows/bench.yml" target="_blank" rel="noreferrer noopener">.github/workflows/bench.yml ↗</a>.</p>
 `
   },
   {

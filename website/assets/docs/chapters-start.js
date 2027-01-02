@@ -11,7 +11,7 @@ export const START_CHAPTERS = [
   <div class="dl-file">
     <span class="dl-version">v1.2.0</span>
     <code>jmqx-v1.2.0.tar.gz</code>
-    <span class="dl-meta">约 87 MB · 2027-01-02 发布 · 直接运行需 JDK 25+，也可用下方 Docker / Helm Chart 方式</span>
+    <span class="dl-meta">约 90 MB · 2027-01-02 发布 · 直接运行需 JDK 25+，也可用下方 Docker / Helm Chart 方式</span>
   </div>
   <div class="dl-actions">
     <a class="btn btn-emerald" href="https://github.com/lcwSeven/jmqx/releases/download/v1.2.0/jmqx-v1.2.0.tar.gz"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 21h16"/></svg>直接下载 jmqx-v1.2.0.tar.gz</a>
@@ -28,7 +28,7 @@ export const START_CHAPTERS = [
     <thead><tr><th>项目</th><th>支持范围</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td>当前版本</td><td><code>1.2.0</code></td><td>SPI 扩展框架、官方 Helm Chart、OpenAPI 3.0.3 与 JMH 微基准版本（Java 25 LTS / Netty 4.2.22）；上一版本 <code>1.1.0</code></td></tr>
-      <tr><td>发行包</td><td><code>jmqx-v1.2.0.tar.gz</code>（约 87 MB）</td><td>含可执行 <code>jmqx-app.jar</code>、默认配置模板、部署清单与 README；附 <code>SHA256SUMS.txt</code></td></tr>
+      <tr><td>发行包</td><td><code>jmqx-v1.2.0.tar.gz</code>（约 90 MB）</td><td>含可执行 <code>jmqx-app.jar</code>、默认配置模板、部署清单与 README；附 <code>SHA256SUMS.txt</code></td></tr>
       <tr><td>操作系统</td><td>Linux (<code>x86_64</code> / <code>arm64</code>)、macOS (<code>arm64</code> / <code>x86_64</code>)、Windows (<code>x86_64</code>)</td><td>Linux 自动启用原生网络加速（<code>io_uring</code> / Epoll），macOS 启用 KQueue。发行包只含 glibc Linux 的原生库，<strong>不支持 Alpine（musl）</strong></td></tr>
       <tr><td>运行时要求</td><td>OpenJDK / Temurin <strong>25 LTS</strong> 或 Docker 24+</td><td>直接运行 JAR 时需预装 Java 25；使用 Docker 则无需本地 JDK</td></tr>
       <tr><td>Kubernetes</td><td>1.24+（含 Helm v3 / HPA / StatefulSet）</td><td>提供官方 Helm Chart（<code>deploy/helm/jmqx</code> 及 GHCR OCI）与原始清单（<code>deploy/k8s/</code>）</td></tr>
@@ -45,7 +45,7 @@ export const START_CHAPTERS = [
     <li><strong>可运行 SPI 示例工程</strong>：新增 <code>examples/spi-plugin-demo</code> 独立示例项目，演示 <code>AuditLifecycleHook</code> 与 <code>ConsoleAlertRuleSinkPlugin</code> 的开发、测试与挂载运行。</li>
     <li><strong>官方 Helm Chart &amp; OCI 发布</strong>：新增 <code>deploy/helm/jmqx</code>（Core StatefulSet、Replicant Deployment、HPA/PDB/ServiceMonitor、非特权用户与优雅排水），发布时自动推送到 <code>oci://ghcr.io/lcwseven/charts/jmqx</code>。</li>
     <li><strong>OpenAPI 3.0.3 与 JMH 微基准</strong>：新增 <code>docs/openapi.yaml</code> 接口契约与 <code>BrokerHotPathBenchmark</code> 关键路径微基准。</li>
-    <li><strong>代码规范与核心重构</strong>：内置 Maven Wrapper（<code>./mvnw</code>）、Spotless、Checkstyle、JaCoCo、CodeQL；拆分核心大类并将全量测试扩充至 209 项（行覆盖率 54.6%）。</li>
+    <li><strong>代码规范与核心重构</strong>：内置 Maven Wrapper（<code>./mvnw</code>）、Spotless、Checkstyle、JaCoCo、CodeQL；拆分核心大类并建立自动化测试基线（发版时 209 项，当前 <code>master</code> 已扩充至 221 项通过、行覆盖率 65.7%）。</li>
   </ul>
   <p><strong>从 1.0.0 升级</strong>：请先阅读<a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.zh-CN.md" target="_blank" rel="noreferrer noopener">更新日志</a>中 <code>1.1.0</code> 节的“升级提示”。</p>
 </div>
@@ -72,13 +72,23 @@ java -Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders \\
 <p>压缩包内包含：<code>jmqx-app.jar</code>（可执行主程序）、<code>config/</code>（全套默认 YAML 配置模板）、<code>deploy/</code>（Kubernetes 与监控大盘清单）、<code>README.md</code> 与 <code>LICENSE</code>。首次启动会在日志中以 WARN 级别打印随机生成的管理员密码（仅一次）。</p>
 
 <h2 id="dl-docker">Docker 与 Docker Compose</h2>
-<p>无需安装 JDK 或 Maven，直接使用仓库 <code>Dockerfile</code> 构建并启动镜像：</p>
+<p>无需安装 JDK 或 Maven，直接拉取 GHCR 预构建的多架构镜像（<code>linux/amd64</code> &amp; <code>linux/arm64</code>）：</p>
 <div class="code-block">
-  <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
+  <div class="code-head"><span>拉取并启动预构建镜像</span><button type="button" class="copy-btn" data-copy>复制</button></div>
+  <pre><code>docker run -d --name jmqx \\
+  -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
+  -v jmqx-data:/opt/jmqx/data \\
+  ghcr.io/lcwseven/jmqx:1.2.0
+docker logs jmqx | grep -i password</code></pre>
+</div>
+<p>也可以直接使用仓库内置的 Docker Compose 编排（含监控大盘与本地集群）：</p>
+<div class="code-block">
+  <div class="code-head"><span>Docker Compose 编排</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git &amp;&amp; cd jmqx
-docker build -t jmqx:1.2.0 .
-docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
-  -v jmqx-data:/opt/jmqx/data jmqx:1.2.0</code></pre>
+# 单机 + Prometheus (:9090) + Grafana (:3000)
+docker compose --profile monitoring up -d --build
+# 或一键启动本地 3 Core + 1 Replicant 集群
+docker compose -f deploy/docker/docker-compose.cluster.yml up -d --build</code></pre>
 </div>
 <div class="callout note">
   <strong class="callout-title">镜像以非特权用户运行</strong>
@@ -138,47 +148,33 @@ ls -lh jmqx-app/target/jmqx-app.jar</code></pre>
 </div>
 
 <h2 id="qs-docker">方式一：Docker 一键体验</h2>
-<p>项目根目录提供多阶段构建的 <code>Dockerfile</code>（基于 Eclipse Temurin 25），默认已配置低停顿垃圾回收与紧凑对象头参数：</p>
+<p>直接拉取 GHCR 预构建多架构镜像（基于 Eclipse Temurin 25，默认已开启低停顿 ZGC 与紧凑对象头参数）：</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
-  <pre><code>git clone https://github.com/lcwSeven/jmqx.git
-cd jmqx
-docker build -t jmqx:1.2.0 .
-
-docker run --rm --name jmqx \\
+  <pre><code>docker run -d --name jmqx \\
   -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
-  -e JMQX_JAVA_OPTS="-Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED -Djmqx.broker.host=0.0.0.0 -Djmqx.admin.panel.host=0.0.0.0" \\
   -v jmqx-data:/opt/jmqx/data \\
-  jmqx:1.2.0</code></pre>
-</div>
-<p>控制台默认只监听回环地址，容器内需像上面一样显式设置 <code>-Djmqx.admin.panel.host=0.0.0.0</code>（镜像的默认 <code>JMQX_JAVA_OPTS</code> 已包含；一旦自行覆盖该变量，请记得带上）。</p>
+  ghcr.io/lcwseven/jmqx:1.2.0
 
-<h2 id="qs-compose">方式二：Docker Compose 单机持久化部署</h2>
-<p>如需挂载外部 <code>rules.yaml</code> 并持久化本地数据，可使用如下 <code>docker-compose.yml</code>（镜像自带 <code>HEALTHCHECK</code>；绑定宿主机目录前先 <code>mkdir -p data &amp;&amp; sudo chown -R 1000:1000 data</code>，镜像以 uid 1000 运行）：</p>
+# 查看首次启动随机生成的管理员密码（仅打印一次）
+docker logs jmqx | grep -i password</code></pre>
+</div>
+<p>控制台默认只监听回环地址，镜像的默认 <code>JMQX_JAVA_OPTS</code> 已包含 <code>-Djmqx.admin.panel.host=0.0.0.0</code>；若自行覆盖该环境变量，请记得保留该参数。</p>
+
+<h2 id="qs-compose">方式二：Docker Compose（监控面板与本地集群）</h2>
+<p>仓库提供单机、Prometheus/Grafana 监控以及 3 Core + 1 Replicant 本地集群编排文件（镜像以 uid 1000 运行，绑定宿主机目录前先执行 <code>mkdir -p data &amp;&amp; sudo chown -R 1000:1000 data</code>）：</p>
 <div class="code-block">
-  <div class="code-head"><span>docker-compose.yml</span><button type="button" class="copy-btn" data-copy>复制</button></div>
-  <pre><code>services:
-  jmqx:
-    image: jmqx:1.2.0
-    container_name: jmqx-node-1
-    restart: unless-stopped
-    ports:
-      - "1883:1883"
-      - "8883:8883"
-      - "8083:8083"
-      - "18081:18081"
-    environment:
-      JMQX_JAVA_OPTS: >-
-        -Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders
-        --add-opens=java.base/java.util=ALL-UNNAMED
-        --add-opens=java.base/java.lang=ALL-UNNAMED
-        -Djmqx.broker.host=0.0.0.0
-        -Djmqx.admin.panel.host=0.0.0.0
-        -Djmqx.storage.durability=balanced
-        -Djmqx.rules.file=/opt/jmqx/rules.yaml
-    volumes:
-      - ./data:/opt/jmqx/data          # 需对 uid 1000 可写
-      - ./rules.yaml:/opt/jmqx/rules.yaml:ro</code></pre>
+  <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
+  <pre><code>git clone https://github.com/lcwSeven/jmqx.git &amp;&amp; cd jmqx
+
+# 单机模式
+docker compose up -d --build
+
+# 单机 + Prometheus (:9090) + 预置 Grafana 大盘 (:3000)
+docker compose --profile monitoring up -d --build
+
+# 本地 3 Core + 1 Replicant 集群
+docker compose -f deploy/docker/docker-compose.cluster.yml up -d --build</code></pre>
 </div>
 
 <h2 id="qs-jar">方式三：JDK 25 编译并运行 Fat JAR</h2>
@@ -186,10 +182,10 @@ docker run --rm --name jmqx \\
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code># 1. 运行全量编译与单元测试
-mvn -B clean test
+./mvnw -B clean test
 
 # 2. 打包可执行 Fat JAR（产物位于 jmqx-app/target/jmqx-app.jar）
-mvn -B -pl jmqx-app -am -DskipTests package
+./mvnw -B -pl jmqx-app -am -DskipTests package
 
 # 3. 使用推荐 JVM 参数启动
 java \\
@@ -207,7 +203,7 @@ java \\
 <p>仓库已在 <code>.mvn/jvm.config</code> 中预设好必要的 JDK 模块参数，本地调试可直接运行：</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
-  <pre><code>mvn -pl jmqx-app -am exec:java</code></pre>
+  <pre><code>./mvnw -pl jmqx-app -am exec:java</code></pre>
 </div>
 
 <h2 id="qs-verify">启动核对清单与健康探针</h2>
@@ -229,7 +225,7 @@ curl -s http://127.0.0.1:18081/metrics | grep -E '^(jmqx_|jvm_gc_pause_seconds_m
 </div>
 <div class="callout tip">
   <strong class="callout-title">管理控制台入口</strong>
-  <p>浏览器打开 <code>http://127.0.0.1:18081/admin/</code>，即可查看集群概览、在线客户端、黑名单、认证与权限、数据桥接、<strong>SQL 规则引擎</strong> 与 <strong>节点运维</strong> 页面。管理员账号为 <code>admin</code>，密码在<strong>首次启动时随机生成</strong>并以 WARN 日志打印一次（启动命令加 <code>-Djmqx.admin.auth.password=...</code> 可自行指定，仅首次启动生效）。登录后浏览器只保存会话 token，不保存密码；生产环境请在控制台“修改密码”中换成自己的口令，并可通过 <code>jmqx.admin.panel.tls.enabled</code> 开启 HTTPS。</p>
+  <p>浏览器打开 <code>http://127.0.0.1:18081/admin/</code>，即可查看集群概览、在线客户端、黑名单、认证与权限、数据桥接、<strong>SQL 规则引擎</strong>、<strong>日志追踪</strong>与<strong>节点运维</strong>页面。管理员账号为 <code>admin</code>，密码在<strong>首次启动时随机生成</strong>并以 WARN 日志打印一次（启动命令加 <code>-Djmqx.admin.auth.password=...</code> 可自行指定，仅首次启动生效）。登录后浏览器只保存会话 token，不保存密码；生产环境请在控制台“修改密码”中换成自己的口令，并可通过 <code>jmqx.admin.panel.tls.enabled</code> 开启 HTTPS。</p>
 </div>
 `
   },

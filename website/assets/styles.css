@@ -444,6 +444,14 @@ a:hover {
   color: var(--brand);
   font-size: 0.82rem;
   font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
+}
+
+a.announcement-pill:hover {
+  text-decoration: none;
+  border-color: var(--brand);
+  transform: translateY(-1px);
 }
 
 .pill-tag {
@@ -1436,6 +1444,89 @@ a:hover {
   justify-content: center;
   gap: 0.65rem;
   margin-block-start: 1.35rem;
+}
+
+/* v1.2.0 Release Highlights Strip */
+.whats-new-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr));
+  gap: 1rem;
+}
+
+.whats-new-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 1.4rem 1.45rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.whats-new-card:hover {
+  text-decoration: none;
+  border-color: var(--brand);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+
+.whats-new-tag {
+  align-self: flex-start;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.18rem 0.52rem;
+  border-radius: 999px;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-border);
+}
+
+.whats-new-card h3 {
+  margin: 0.15rem 0 0;
+  font-size: 1.06rem;
+  color: var(--ink-strong);
+}
+
+.whats-new-card p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.62;
+  color: var(--muted);
+}
+
+.whats-new-link {
+  margin-block-start: auto;
+  padding-block-start: 0.35rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--brand);
+}
+
+/* Quickstart Accessible Tabs */
+.quickstart-tabs {
+  max-inline-size: 56rem;
+  margin-inline: auto;
+}
+
+.tab-caption {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.quickstart-tabs .tabpanel-body {
+  gap: 0.75rem;
+}
+
+.quickstart-tabs [role="tabpanel"][hidden="until-found"] {
+  content-visibility: hidden;
 }
 
 /* Progressive scroll-driven entry reveal (strictly opted in & reduced-motion safe) */

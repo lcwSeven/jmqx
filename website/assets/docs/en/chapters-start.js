@@ -11,7 +11,7 @@ export const START_CHAPTERS = [
   <div class="dl-file">
     <span class="dl-version">v1.2.0</span>
     <code>jmqx-v1.2.0.tar.gz</code>
-    <span class="dl-meta">about 87 MB · released 2027-01-02 · needs JDK 25+ to run the JAR, or use Docker / Helm Chart below</span>
+    <span class="dl-meta">about 90 MB · released 2027-01-02 · needs JDK 25+ to run the JAR, or use Docker / Helm Chart below</span>
   </div>
   <div class="dl-actions">
     <a class="btn btn-emerald" href="https://github.com/lcwSeven/jmqx/releases/download/v1.2.0/jmqx-v1.2.0.tar.gz"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 21h16"/></svg>Download jmqx-v1.2.0.tar.gz</a>
@@ -28,7 +28,7 @@ export const START_CHAPTERS = [
     <thead><tr><th>Item</th><th>Supported</th><th>Notes</th></tr></thead>
     <tbody>
       <tr><td>Current Version</td><td><code>1.2.0</code></td><td>SPI extensibility, official Helm chart, OpenAPI 3.0.3, and JMH benchmarks (Java 25 LTS / Netty 4.2.22); previous release <code>1.1.0</code></td></tr>
-      <tr><td>Release Archive</td><td><code>jmqx-v1.2.0.tar.gz</code> (about 87 MB)</td><td>Executable <code>jmqx-app.jar</code>, default configuration templates, deployment manifests and README; ships with <code>SHA256SUMS.txt</code></td></tr>
+      <tr><td>Release Archive</td><td><code>jmqx-v1.2.0.tar.gz</code> (about 90 MB)</td><td>Executable <code>jmqx-app.jar</code>, default configuration templates, deployment manifests and README; ships with <code>SHA256SUMS.txt</code></td></tr>
       <tr><td>Operating Systems</td><td>Linux (<code>x86_64</code> / <code>arm64</code>), macOS (<code>arm64</code> / <code>x86_64</code>), Windows (<code>x86_64</code>)</td><td>Native networking enabled automatically (<code>io_uring</code> / Epoll on Linux, KQueue on macOS). The archive carries native libraries for glibc Linux only: <strong>Alpine (musl) is not supported</strong></td></tr>
       <tr><td>Runtime Requirement</td><td>OpenJDK / Temurin <strong>25 LTS</strong> or Docker 24+</td><td>Install Java 25 to run the JAR directly; no local JDK needed with Docker</td></tr>
       <tr><td>Kubernetes</td><td>1.24+ (Helm v3 / StatefulSet / HPA)</td><td>Official Helm chart (<code>deploy/helm/jmqx</code> &amp; GHCR OCI) plus raw manifests under <code>deploy/k8s/</code></td></tr>
@@ -45,7 +45,7 @@ export const START_CHAPTERS = [
     <li><strong>Runnable SPI Example</strong>: standalone <code>examples/spi-plugin-demo</code> project implementing <code>AuditLifecycleHook</code> and <code>ConsoleAlertRuleSinkPlugin</code> with unit tests and CI checks.</li>
     <li><strong>Official Helm Chart &amp; OCI</strong>: production-ready chart in <code>deploy/helm/jmqx</code> (Core StatefulSet, Replicant Deployment, HPA/PDB/ServiceMonitor, non-root user, graceful drain), published to <code>oci://ghcr.io/lcwseven/charts/jmqx</code>.</li>
     <li><strong>OpenAPI 3.0.3 &amp; JMH Benchmarks</strong>: full REST contract in <code>docs/openapi.yaml</code> and hot-path microbenchmarks in <code>BrokerHotPathBenchmark</code>.</li>
-    <li><strong>Code Quality &amp; Refactoring</strong>: Maven Wrapper (<code>./mvnw</code>), Spotless, Checkstyle, JaCoCo, CodeQL, modularized core classes, and 209 passing tests (54.6% line coverage).</li>
+    <li><strong>Code Quality &amp; Refactoring</strong>: Maven Wrapper (<code>./mvnw</code>), Spotless, Checkstyle, JaCoCo, CodeQL, modularized core classes, and automated tests (209 in the tagged release; expanded to 221 passing tests &amp; 65.7% line coverage on <code>master</code>).</li>
   </ul>
   <p><strong>Upgrading from 1.0.0</strong>: review the upgrade notes in the <code>1.1.0</code> section of the <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.md" target="_blank" rel="noreferrer noopener">Changelog</a> first.</p>
 </div>
@@ -72,13 +72,23 @@ java -Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders \\
 <p>Each archive includes <code>jmqx-app.jar</code> (executable server), <code>config/</code> (default YAML configuration templates), <code>deploy/</code> (Kubernetes and monitoring manifests), <code>README.md</code>, and <code>LICENSE</code>. On first start a random admin password is generated and printed once in the log at WARN level.</p>
 
 <h2 id="dl-docker">Docker &amp; Docker Compose</h2>
-<p>Skip local JDK/Maven setup by building and running directly from the repository <code>Dockerfile</code>:</p>
+<p>Skip local JDK/Maven setup by pulling the pre-built multi-architecture image (<code>linux/amd64</code> &amp; <code>linux/arm64</code>) directly from GHCR:</p>
 <div class="code-block">
-  <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
+  <div class="code-head"><span>Pull &amp; run pre-built GHCR image</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
+  <pre><code>docker run -d --name jmqx \\
+  -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
+  -v jmqx-data:/opt/jmqx/data \\
+  ghcr.io/lcwseven/jmqx:1.2.0
+docker logs jmqx | grep -i password</code></pre>
+</div>
+<p>Or launch the full Compose stacks (standalone, monitoring, or 3 Core + 1 Replicant cluster) from the repository:</p>
+<div class="code-block">
+  <div class="code-head"><span>Docker Compose stacks</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git &amp;&amp; cd jmqx
-docker build -t jmqx:1.2.0 .
-docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
-  -v jmqx-data:/opt/jmqx/data jmqx:1.2.0</code></pre>
+# Standalone + Prometheus (:9090) + Grafana (:3000)
+docker compose --profile monitoring up -d --build
+# Or local 3 Core + 1 Replicant cluster
+docker compose -f deploy/docker/docker-compose.cluster.yml up -d --build</code></pre>
 </div>
 <div class="callout note">
   <strong class="callout-title">The image runs as an unprivileged user</strong>
@@ -138,47 +148,33 @@ ls -lh jmqx-app/target/jmqx-app.jar</code></pre>
 </div>
 
 <h2 id="qs-docker">Option 1: One-Command Docker Launch</h2>
-<p>The root <code>Dockerfile</code> uses a multi-stage build (based on Eclipse Temurin 25) with low-pause garbage collection and compact object headers configured by default:</p>
+<p>Pull the pre-built multi-architecture image from GHCR (based on Eclipse Temurin 25, with low-pause ZGC and compact object headers configured by default):</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
-  <pre><code>git clone https://github.com/lcwSeven/jmqx.git
-cd jmqx
-docker build -t jmqx:1.2.0 .
-
-docker run --rm --name jmqx \\
+  <pre><code>docker run -d --name jmqx \\
   -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
-  -e JMQX_JAVA_OPTS="-Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED -Djmqx.broker.host=0.0.0.0 -Djmqx.admin.panel.host=0.0.0.0" \\
   -v jmqx-data:/opt/jmqx/data \\
-  jmqx:1.2.0</code></pre>
-</div>
-<p>The console binds the loopback address by default, so inside a container set <code>-Djmqx.admin.panel.host=0.0.0.0</code> explicitly as above (the image's default <code>JMQX_JAVA_OPTS</code> already includes it; keep it when you override the variable).</p>
+  ghcr.io/lcwseven/jmqx:1.2.0
 
-<h2 id="qs-compose">Option 2: Standalone Persistent Docker Compose Deployment</h2>
-<p>To mount an external <code>rules.yaml</code> and persist local data, use the following <code>docker-compose.yml</code> (the image ships its own <code>HEALTHCHECK</code>; it runs as uid 1000, so run <code>mkdir -p data &amp;&amp; sudo chown -R 1000:1000 data</code> before bind-mounting a host directory):</p>
+# Inspect the generated admin password (printed once on first start)
+docker logs jmqx | grep -i password</code></pre>
+</div>
+<p>The console binds the loopback address by default; the container image sets <code>-Djmqx.admin.panel.host=0.0.0.0</code> inside its default <code>JMQX_JAVA_OPTS</code>. Keep that flag whenever you override <code>JMQX_JAVA_OPTS</code>.</p>
+
+<h2 id="qs-compose">Option 2: Docker Compose (Monitoring &amp; Local Cluster)</h2>
+<p>The repository ships ready-to-run Compose files for standalone + Prometheus/Grafana monitoring and a 3 Core + 1 Replicant cluster (the image runs as uid 1000, so run <code>mkdir -p data &amp;&amp; sudo chown -R 1000:1000 data</code> before bind-mounting a host directory):</p>
 <div class="code-block">
-  <div class="code-head"><span>docker-compose.yml</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
-  <pre><code>services:
-  jmqx:
-    image: jmqx:1.2.0
-    container_name: jmqx-node-1
-    restart: unless-stopped
-    ports:
-      - "1883:1883"
-      - "8883:8883"
-      - "8083:8083"
-      - "18081:18081"
-    environment:
-      JMQX_JAVA_OPTS: >-
-        -Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders
-        --add-opens=java.base/java.util=ALL-UNNAMED
-        --add-opens=java.base/java.lang=ALL-UNNAMED
-        -Djmqx.broker.host=0.0.0.0
-        -Djmqx.admin.panel.host=0.0.0.0
-        -Djmqx.storage.durability=balanced
-        -Djmqx.rules.file=/opt/jmqx/rules.yaml
-    volumes:
-      - ./data:/opt/jmqx/data          # must be writable by uid 1000
-      - ./rules.yaml:/opt/jmqx/rules.yaml:ro</code></pre>
+  <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
+  <pre><code>git clone https://github.com/lcwSeven/jmqx.git &amp;&amp; cd jmqx
+
+# Standalone broker
+docker compose up -d --build
+
+# Standalone + Prometheus (:9090) + pre-built Grafana dashboard (:3000)
+docker compose --profile monitoring up -d --build
+
+# Local 3 Core + 1 Replicant cluster
+docker compose -f deploy/docker/docker-compose.cluster.yml up -d --build</code></pre>
 </div>
 
 <h2 id="qs-jar">Option 3: Build &amp; Run the Fat JAR with JDK 25</h2>
@@ -186,10 +182,10 @@ docker run --rm --name jmqx \\
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code># 1. Compile and run unit tests
-mvn -B clean test
+./mvnw -B clean test
 
 # 2. Package the executable Fat JAR (written to jmqx-app/target/jmqx-app.jar)
-mvn -B -pl jmqx-app -am -DskipTests package
+./mvnw -B -pl jmqx-app -am -DskipTests package
 
 # 3. Start with recommended JVM flags
 java \\
@@ -207,7 +203,7 @@ java \\
 <p>The repository already sets the required JDK module flags in <code>.mvn/jvm.config</code>. For local debugging, run:</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
-  <pre><code>mvn -pl jmqx-app -am exec:java</code></pre>
+  <pre><code>./mvnw -pl jmqx-app -am exec:java</code></pre>
 </div>
 
 <h2 id="qs-verify">Startup Checklist &amp; Health Probes</h2>
@@ -229,7 +225,7 @@ curl -s http://127.0.0.1:18081/metrics | grep -E '^(jmqx_|jvm_gc_pause_seconds_m
 </div>
 <div class="callout tip">
   <strong class="callout-title">Admin Console Entry Point</strong>
-  <p>Open <code>http://127.0.0.1:18081/admin/</code> in your browser to inspect the cluster overview, connected clients, blacklist, Auth/ACL, bridges, <strong>SQL Rule Engine</strong>, and <strong>Node Operations</strong> pages. The admin account is <code>admin</code>; its password is <strong>generated on first start</strong> and printed once in the log at WARN level (add <code>-Djmqx.admin.auth.password=...</code> to the start command to choose your own; it only applies on first start). After login the browser keeps a session token, never the password. In production change the password in the console and consider enabling HTTPS via <code>jmqx.admin.panel.tls.enabled</code>.</p>
+  <p>Open <code>http://127.0.0.1:18081/admin/</code> in your browser to inspect the cluster overview, connected clients, blacklist, Auth/ACL, bridges, <strong>SQL Rule Engine</strong>, <strong>Log Tracing</strong>, and <strong>Node Operations</strong> pages. The admin account is <code>admin</code>; its password is <strong>generated on first start</strong> and printed once in the log at WARN level (add <code>-Djmqx.admin.auth.password=...</code> to the start command to choose your own; it only applies on first start). After login the browser keeps a session token, never the password. In production change the password in the console and consider enabling HTTPS via <code>jmqx.admin.panel.tls.enabled</code>.</p>
 </div>
 `
   },

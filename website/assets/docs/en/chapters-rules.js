@@ -1,9 +1,9 @@
 export const RULES_CHAPTERS = [
   {
     id: "rule-engine",
-    group: "Data Integration & Rule Engine",
+    group: "Data Integration & Extensions",
     title: "SQL Rule Engine Guide",
-    breadcrumb: "Data Integration & Rule Engine / SQL Rule Engine",
+    breadcrumb: "Data Integration & Extensions / SQL Rule Engine",
     lead: "Use familiar SQL statements (SELECT ... FROM ... WHERE ...) to filter MQTT messages in real time, extract nested JSON fields, transform values, and route alerts or telemetry to downstream systems. Rules hot-reload without restarting nodes and automatically sync across every node in a cluster.",
     source: "SQL Rule Engine · /api/v2/rules · config/rules.yaml",
     html: `
@@ -108,7 +108,7 @@ WHERE strlen(payload.sn) &gt;= 8 AND lower(payload.status) = 'error'</code></pre
 <h3>Create or Update Rules via REST API</h3>
 <div class="code-block">
   <div class="code-head"><span>Shell</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
-  <pre><code>curl -X POST http://127.0.0.1:18080/api/v2/rules \\
+  <pre><code>curl -u admin:"$ADMIN_PASSWORD" -X POST http://127.0.0.1:18081/api/v2/rules \\
   -H "Content-Type: application/json" \\
   -d '{
     "id": "high_temp_alert",
@@ -128,10 +128,10 @@ WHERE strlen(payload.sn) &gt;= 8 AND lower(payload.status) = 'error'</code></pre
 <div class="code-block">
   <div class="code-head"><span>Shell</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code># List all rules and delivery metrics
-curl http://127.0.0.1:18080/api/v2/rules
+curl -u admin:"$ADMIN_PASSWORD" http://127.0.0.1:18081/api/v2/rules
 
 # Delete a rule (automatically synced across the cluster)
-curl -X DELETE http://127.0.0.1:18080/api/v2/rules/high_temp_alert</code></pre>
+curl -u admin:"$ADMIN_PASSWORD" -X DELETE http://127.0.0.1:18081/api/v2/rules/high_temp_alert</code></pre>
 </div>
 
 <h3>Declare Rules in <code>config/rules.yaml</code></h3>
@@ -155,9 +155,9 @@ curl -X DELETE http://127.0.0.1:18080/api/v2/rules/high_temp_alert</code></pre>
   },
   {
     id: "data-sinks",
-    group: "Data Integration & Rule Engine",
+    group: "Data Integration & Extensions",
     title: "Data Integration Sinks & Message Bridging",
-    breadcrumb: "Data Integration & Rule Engine / Data Integration Sinks & Message Bridging",
+    breadcrumb: "Data Integration & Extensions / Data Integration Sinks & Message Bridging",
     lead: "Matched rule outputs are placed in an isolated buffer per sink and sent asynchronously in batches. Even if an external database, Kafka cluster, or HTTP webhook slows down or experiences a brief outage, live MQTT messaging continues unaffected.",
     source: "Data Integration Sinks · /api/v2/rules · config/bridge.yaml",
     html: `
@@ -260,7 +260,7 @@ curl -X DELETE http://127.0.0.1:18080/api/v2/rules/high_temp_alert</code></pre>
 </div>
 
 <h2 id="sink-spi">Custom SPI Extensions (<code>jmqx-spi</code>)</h2>
-<p>Beyond the built-in targets, you can plug in custom <code>BrokerLifecycleHook</code>, <code>MessageBridgePlugin</code>, and <code>RuleSinkPlugin</code> implementations via the zero-dependency <code>jmqx-spi</code> module and <code>ServiceLoader</code>. Custom rule sinks are automatically wrapped in the async micro-batch adapter with retry and dead-letter metrics. See the <a href="https://github.com/lcwSeven/jmqx/blob/master/docs/SPI_GUIDE.md" target="_blank" rel="noreferrer noopener">SPI Extension Guide ↗</a> and the runnable example in <a href="https://github.com/lcwSeven/jmqx/tree/master/examples/spi-plugin-demo" target="_blank" rel="noreferrer noopener">examples/spi-plugin-demo ↗</a>.</p>
+<p>Beyond the built-in targets, you can plug in custom <code>BrokerLifecycleHook</code>, <code>MessageBridgePlugin</code>, and <code>RuleSinkPlugin</code> implementations via the zero-dependency <code>jmqx-spi</code> module and <code>ServiceLoader</code>. Custom rule sinks are automatically wrapped in the async micro-batch adapter with retry and dead-letter metrics. Read the full <a href="#spi-plugins">SPI Plugin Development guide →</a>, <a href="https://github.com/lcwSeven/jmqx/blob/master/docs/SPI_GUIDE.md" target="_blank" rel="noreferrer noopener">docs/SPI_GUIDE.md ↗</a>, or the runnable example in <a href="https://github.com/lcwSeven/jmqx/tree/master/examples/spi-plugin-demo" target="_blank" rel="noreferrer noopener">examples/spi-plugin-demo ↗</a>.</p>
 
 <h2 id="sink-vs-bridge">Rule Engine Sinks vs. Legacy Message Bridge</h2>
 <p>For new integrations, use SQL Rule Engine sinks:</p>
@@ -270,10 +270,151 @@ curl -X DELETE http://127.0.0.1:18080/api/v2/rules/high_temp_alert</code></pre>
     <tbody>
       <tr><td>Filtering &amp; Transform</td><td>Full <code>SELECT / WHERE</code> + 10 built-in SQL functions</td><td>Topic filter only (raw passthrough)</td></tr>
       <tr><td>Hot Reload &amp; Cluster Sync</td><td>Web Console / REST API v2 hot reload with automatic cluster sync</td><td>Admin console config sync</td></tr>
-      <tr><td>Supported Targets</td><td><code>republish / kafka / jdbc / webhook / log</code></td><td><code>kafka / rocketmq / mysql</code></td></tr>
+      <tr><td>Supported Targets</td><td><code>republish / kafka / jdbc / webhook / log</code> + custom SPI sinks</td><td><code>kafka / rocketmq / mysql</code> + custom SPI bridges</td></tr>
       <tr><td>Isolation &amp; Metrics</td><td>Isolated buffers &amp; batch retries with <code>delivered / dropped / deadLetter</code></td><td>Shared global async delivery queue</td></tr>
     </tbody>
   </table>
+</div>
+`
+  },
+  {
+    id: "spi-plugins",
+    group: "Data Integration & Extensions",
+    title: "SPI Plugin Development (jmqx-spi)",
+    breadcrumb: "Data Integration & Extensions / SPI Plugins",
+    lead: "Extend JMQX without modifying broker core modules. The zero-runtime-dependency jmqx-spi module exposes clean Java 25 contracts discovered automatically via ServiceLoader for lifecycle hooks, outbound bridges, and batched SQL rule sinks.",
+    source: "docs/SPI_GUIDE.md",
+    html: `
+<h2 id="spi-overview">Design &amp; Guarantees</h2>
+<ul>
+  <li><strong>Zero runtime dependencies</strong>: plugin projects depend only on <code>com.jmqx:jmqx-spi</code> (<code>provided</code> scope).</li>
+  <li><strong>Zero-allocation fast path</strong>: when no <code>BrokerLifecycleHook</code> is registered, event objects and payload copies are skipped entirely.</li>
+  <li><strong>EventLoop isolation</strong>: hook exceptions are caught and logged per hook so one faulty plugin cannot disrupt broker traffic.</li>
+  <li><strong>Async micro-batching for rule sinks</strong>: custom <code>RuleSinkPlugin</code> implementations are automatically wrapped in <code>SpiRuleSinkAdapter</code> (bounded queue, virtual-thread consumer, batching, retry, and dead-letter metrics).</li>
+</ul>
+
+<h2 id="spi-dependency">1. Add the Maven Dependency</h2>
+<div class="code-block">
+  <div class="code-head"><span>pom.xml</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
+  <pre><code>&lt;dependency&gt;
+    &lt;groupId&gt;com.jmqx&lt;/groupId&gt;
+    &lt;artifactId&gt;jmqx-spi&lt;/artifactId&gt;
+    &lt;version&gt;1.2.0&lt;/version&gt;
+    &lt;scope&gt;provided&lt;/scope&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+
+<h2 id="spi-contracts">2. Extension Points &amp; Record Payloads</h2>
+<div class="doc-table-wrap">
+  <table class="doc-table">
+    <thead><tr><th>SPI Interface</th><th>ServiceLoader Descriptor</th><th>Key Methods</th></tr></thead>
+    <tbody>
+      <tr><td><code>BrokerLifecycleHook</code></td><td><code>META-INF/services/com.jmqx.spi.BrokerLifecycleHook</code></td><td><code>name()</code>, <code>order()</code>, <code>onClientConnected</code>, <code>onClientDisconnected</code>, <code>onMessagePublished</code>, <code>close()</code></td></tr>
+      <tr><td><code>MessageBridgePlugin</code></td><td><code>META-INF/services/com.jmqx.spi.MessageBridgePlugin</code></td><td><code>type()</code>, <code>create(Map&lt;String, String&gt;)</code> → <code>SpiMessageBridge</code> (<code>publish</code>, <code>close</code>)</td></tr>
+      <tr><td><code>RuleSinkPlugin</code></td><td><code>META-INF/services/com.jmqx.spi.RuleSinkPlugin</code></td><td><code>type()</code>, <code>create(String sinkId, Map&lt;String, Object&gt; config)</code> → <code>SpiRuleSink</code> (<code>id</code>, <code>type</code>, <code>writeBatch</code>, <code>close</code>)</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="doc-table-wrap">
+  <table class="doc-table">
+    <thead><tr><th>Immutable Record</th><th>Fields</th></tr></thead>
+    <tbody>
+      <tr><td><code>ClientConnectedEvent</code></td><td><code>clientId</code>, <code>username</code>, <code>clientIp</code>, <code>connectionType</code>, <code>protocolVersion</code>, <code>cleanStart</code>, <code>keepAliveSeconds</code>, <code>connectedAtMs</code></td></tr>
+      <tr><td><code>ClientDisconnectedEvent</code></td><td><code>clientId</code>, <code>username</code>, <code>clientIp</code>, <code>connectionType</code>, <code>graceful</code>, <code>cleanStart</code>, <code>disconnectedAtMs</code></td></tr>
+      <tr><td><code>MessagePublishedEvent</code></td><td><code>clientId</code>, <code>username</code>, <code>topic</code>, <code>byte[] payload</code> (defensive copy), <code>qos</code>, <code>retain</code>, <code>publishedAtMs</code></td></tr>
+      <tr><td><code>SpiBridgeMessage</code></td><td><code>clientId</code>, <code>topic</code>, <code>byte[] payload</code> (defensive copy), <code>qos</code>, <code>retain</code>, <code>publishedAtMs</code></td></tr>
+      <tr><td><code>SpiRuleActionEvent</code></td><td><code>ruleId</code>, <code>sourceTopic</code>, <code>clientId</code>, <code>Map&lt;String, Object&gt; data</code>, <code>matchedAtMs</code></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="spi-example">3. Implement a Lifecycle Hook &amp; Rule Sink</h2>
+<p>Excerpted from the runnable <a href="https://github.com/lcwSeven/jmqx/tree/master/examples/spi-plugin-demo" target="_blank" rel="noreferrer noopener">examples/spi-plugin-demo ↗</a> project:</p>
+<div class="code-block">
+  <div class="code-head"><span>AuditLifecycleHook.java</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
+  <pre><code>package com.jmqx.examples.spi;
+
+import com.jmqx.spi.*;
+import java.util.logging.Logger;
+
+public final class AuditLifecycleHook implements BrokerLifecycleHook {
+    private static final Logger LOG = Logger.getLogger(AuditLifecycleHook.class.getName());
+
+    @Override public String name() { return "audit-lifecycle-hook"; }
+    @Override public int order() { return 10; }
+
+    @Override
+    public void onClientConnected(ClientConnectedEvent event) {
+        LOG.info(() -&gt; "[AUDIT] connected clientId=" + event.clientId()
+            + ", protocol=" + event.protocolVersion());
+    }
+}</code></pre>
+</div>
+<div class="code-block">
+  <div class="code-head"><span>ConsoleAlertRuleSinkPlugin.java</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
+  <pre><code>package com.jmqx.examples.spi;
+
+import com.jmqx.spi.*;
+import java.util.List;
+import java.util.Map;
+import java.util.logging.Logger;
+
+public final class ConsoleAlertRuleSinkPlugin implements RuleSinkPlugin {
+    private static final Logger LOG = Logger.getLogger(ConsoleAlertRuleSinkPlugin.class.getName());
+
+    @Override public String type() { return "console-alert"; }
+
+    @Override
+    public SpiRuleSink create(String sinkId, Map&lt;String, Object&gt; config) {
+        String prefix = String.valueOf(config.getOrDefault("prefix", "[ALERT]"));
+        return new SpiRuleSink() {
+            @Override public String id() { return sinkId; }
+            @Override public String type() { return "console-alert"; }
+            @Override public void writeBatch(List&lt;SpiRuleActionEvent&gt; batch) {
+                for (SpiRuleActionEvent event : batch) {
+                    LOG.info(() -&gt; prefix + " rule=" + event.ruleId() + " data=" + event.data());
+                }
+            }
+        };
+    }
+}</code></pre>
+</div>
+<p>Register both implementations under <code>src/main/resources/META-INF/services/</code>:</p>
+<div class="code-block">
+  <div class="code-head"><span>META-INF/services/com.jmqx.spi.RuleSinkPlugin</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
+  <pre><code>com.jmqx.examples.spi.ConsoleAlertRuleSinkPlugin</code></pre>
+</div>
+
+<h2 id="spi-run">4. Build, Launch &amp; Register a Rule</h2>
+<div class="code-block">
+  <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
+  <pre><code># 1. Install jmqx-spi and build the demo plugin
+./mvnw -B -pl jmqx-spi -am -DskipTests install
+./mvnw -B -f examples/spi-plugin-demo/pom.xml package
+
+# 2. Launch JMQX with the plugin JAR on the classpath (use ';' on Windows)
+java -XX:+UseZGC -XX:+UseCompactObjectHeaders \\
+  --add-opens=java.base/java.util=ALL-UNNAMED \\
+  --add-opens=java.base/java.lang=ALL-UNNAMED \\
+  -cp "jmqx-app/target/jmqx-app.jar:examples/spi-plugin-demo/target/jmqx-spi-plugin-demo-1.2.0.jar" \\
+  com.jmqx.JmqxApplication
+
+# 3. Create a SQL rule targeting the custom sink
+curl -u admin:"$ADMIN_PASSWORD" -X POST http://127.0.0.1:18081/api/v2/rules \\
+  -H 'Content-Type: application/json' \\
+  -d '{
+    "id": "demo_alert",
+    "sql": "SELECT payload.temp AS temp, clientid FROM \\"sensors/+/data\\" WHERE payload.temp &gt; 30",
+    "enabled": true,
+    "sinks": [
+      { "id": "s1", "type": "console-alert", "prefix": "[HIGH-TEMP]" }
+    ]
+  }'</code></pre>
+</div>
+<div class="callout note">
+  <strong class="callout-title">Threading Tip</strong>
+  <p><code>BrokerLifecycleHook</code> callbacks execute synchronously on the broker thread — offload blocking database or HTTP calls to your own executor. Custom <code>RuleSinkPlugin</code> sinks already run asynchronously on a virtual thread inside <code>SpiRuleSinkAdapter</code>.</p>
 </div>
 `
   }

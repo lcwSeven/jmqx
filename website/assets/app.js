@@ -18,8 +18,9 @@ const I18N = {
     "nav.cta": "立即开始",
     "theme.toDark": "切换到深色主题",
     "theme.toLight": "切换到浅色主题",
-    "hero.tag": "开源",
-    "hero.pill": "纯 Java 打造 · 支持主流 MQTT 3.1.1 & 5.0 协议",
+    "hero.tag": "v1.2.0",
+    "hero.pill": "Java SPI 插件扩展、官方 Helm Chart 与 OpenAPI 3.0.3 →",
+    "ribbon.label": "无缝配合主流技术栈",
     "hero.title1": "面向海量物联网设备的",
     "hero.title2": "实时消息与数据枢纽",
     "hero.lead": "JMQX 是一款开源的 Java 分布式物联网消息服务器（MQTT Broker）。帮你把汽车、工厂设备、传感器与手机 App 稳定接入云端，实时收发消息，并把数据轻松流转到数据库和业务系统。",
@@ -66,8 +67,8 @@ const I18N = {
     "why.kicker": "为什么选择 JMQX",
     "why.title": "6 个理由，让你的团队更省心",
     "why.subtitle": "既有媲美商业级产品的性能与功能，又保留 Java 生态最亲切的上手与维护体验。",
-    "w1.t": "Java 团队零门槛，好懂好改",
-    "w1.d": "完整使用 Java 编写，结构清晰。不用为了部署一个消息中间件再去学习一门小众语言，遇到定制需求自己就能改。",
+    "w1.t": "Java 团队零门槛与 SPI 插件扩展",
+    "w1.d": "纯 Java 编写，内置零依赖 SPI 扩展接口，无需学习小众语言就能快速运行、排查问题并按需定制功能。",
     "w2.t": "高吞吐、低延迟架构",
     "w2.d": "基于新一代 Java 平台全面重构，吞吐高、延迟低、内存省，用更少的服务器支撑更多设备在线。",
     "w3.t": "写句 SQL，轻松过滤转发数据",
@@ -76,8 +77,8 @@ const I18N = {
     "w4.d": "业务涨了直接多起几台节点就能分担连接；发版维护时会自动把在线设备平稳迁到其他机器，尽量不影响用户体验。",
     "w5.t": "安全管控开箱即用",
     "w5.d": "支持内置账号管理、数据库、Redis、HTTP 接口鉴权和黑名单，精准控制每台设备能连谁、能发哪些消息。",
-    "w6.t": "自带网页控制台与监控",
-    "w6.d": "不用额外搭一堆管理组件，启动后打开浏览器就能查看在线设备、配置安全规则、查看节点状态并对接监控大盘。",
+    "w6.t": "自带网页控制台、日志追踪与监控",
+    "w6.d": "启动后打开浏览器即可查看在线设备、实时追踪设备消息、配置安全规则、查看节点状态并对接监控大盘。",
     "cases.kicker": "应用场景",
     "cases.title": "哪些业务适合使用 JMQX？",
     "cases.subtitle": "凡是需要“海量设备稳定联网 + 消息实时送达”的场景，JMQX 都能派上用场。",
@@ -112,20 +113,46 @@ const I18N = {
     "cmp.r4.a": "开源自带分布式集群、网页后台与平滑升级",
     "cmp.r4.b": "集群与运维体系成熟完善",
     "cmp.r4.c": "大多单机为主，集群和监控需要自己拼装",
+    "new.kicker": "版本亮点 · V1.2.0",
+    "new.title": "为真实生产团队准备就绪",
+    "new.subtitle": "v1.2.0 的每一项新增能力，都让 JMQX 更好扩展、更好部署、更好排查、更放心上线。",
+    "new.c1.t": "Java SPI 插件扩展",
+    "new.c1.d": "通过标准 Java 接口快速挂载自定义事件钩子、消息桥接与规则目标，仓库自带可运行示例工程。",
+    "new.c2.t": "官方 Helm Chart 与多架构镜像",
+    "new.c2.d": "一条命令部署到 Kubernetes，内置弹性扩缩容、非特权容器安全基线与开箱即用的多架构镜像。",
+    "new.c3.t": "日志追踪与 OpenAPI 3.0.3",
+    "new.c3.d": "在网页后台按设备或主题实时追踪消息流转，并通过标准化 REST API 轻松对接自动化运维。",
+    "new.c4.t": "可靠性验证与持续基准测试",
+    "new.c4.d": "覆盖重启无损恢复、3 节点故障切换与 221 项自动化测试，并持续追踪关键路径性能基线。",
+    "new.readMore": "查看指南 →",
     "start.kicker": "快速上手",
     "start.title": "3 步把 JMQX 跑起来",
     "start.subtitle": "不用折腾复杂的依赖环境，一分钟就能体验完整的消息服务器与网页后台。",
     "st1.t": "启动服务",
-    "st1.d": "复制下面一条 Docker 命令即可在本地或服务器上运行 JMQX。",
+    "st1.d": "在下方选择你习惯的方式——Docker、Compose、Helm 或发行包 JAR，一条命令即可启动。",
     "st2.t": "打开网页后台",
     "st2.d": "浏览器访问 http://127.0.0.1:18081/admin/ 管理设备与规则（管理员密码在首次启动时随机生成并打印在日志中）。",
     "st3.t": "查阅完整文档",
-    "st3.d": "去官方文档站获取 Java / Python / JS 接入示例、集群部署、监控告警与性能调优手册。",
-    "start.codeTitle": "Docker 一键启动",
+    "st3.d": "去官方文档站获取 Java / Python / JS 接入示例、SPI 插件、集群部署、监控告警与性能调优手册。",
+    "start.tabsAria": "选择安装方式",
+    "start.tab.docker": "Docker",
+    "start.tab.compose": "Docker Compose",
+    "start.tab.helm": "Helm (K8s)",
+    "start.tab.jar": "发行包 JAR",
+    "start.cap.docker": "直接拉取并运行预构建多架构镜像（同时支持 amd64 与 arm64）。",
+    "start.codeTitle.docker": "Docker 一键启动",
+    "start.cap.compose": "一键拉起 JMQX + Prometheus（:9090）+ 预置 Grafana 监控大盘（:3000）。",
+    "start.codeTitle.compose": "Docker Compose + 监控面板",
+    "start.cap.helm": "使用官方 OCI Helm Chart 在 Kubernetes 上快速部署生产集群。",
+    "start.codeTitle.helm": "Helm Chart (OCI)",
+    "start.cap.jar": "下载预编译发行包并使用 Java 25 LTS 直接运行。",
+    "start.codeTitle.jar": "GitHub Release 发行包",
     "link.release": "下载 v1.2.0（GitHub Release）",
     "link.dl": "下载与获取",
     "link.qs": "查看完整快速开始",
     "link.sdk": "Java / Python / JS 接入示例",
+    "link.spi": "SPI 插件扩展",
+    "link.helm": "Helm & Kubernetes",
     "link.dep": "集群部署与运维",
     "link.bp": "性能调优与最佳实践",
     "cta.title": "用最熟悉的 Java，轻松驾驭海量物联网连接",
@@ -144,11 +171,14 @@ const I18N = {
     "doc.quickstart": "安装与快速启动",
     "doc.sdk": "客户端接入示例",
     "doc.features": "功能特性手册",
+    "doc.spi": "SPI 插件扩展",
+    "doc.helm": "Helm & Kubernetes",
     "doc.deployment": "部署与运维",
     "doc.bestPractices": "最佳实践",
     "doc.config": "配置参考",
+    "doc.openapi": "OpenAPI 3.0 规范",
     "doc.arch": "架构设计白皮书",
-    "doc.k8s": "Kubernetes 部署包",
+    "doc.helmChart": "Helm Chart 源码",
     "btn.copy": "复制",
     "btn.copied": "已复制",
     "label.langNext": "EN",
@@ -168,8 +198,9 @@ const I18N = {
     "nav.cta": "Get Started",
     "theme.toDark": "Switch to dark theme",
     "theme.toLight": "Switch to light theme",
-    "hero.tag": "Open Source",
-    "hero.pill": "Pure Java · Standard MQTT 3.1.1 & 5.0",
+    "hero.tag": "v1.2.0",
+    "hero.pill": "Java SPI Plugins, Official Helm Chart & OpenAPI 3.0.3 →",
+    "ribbon.label": "Works seamlessly with",
     "hero.title1": "Real-Time Messaging & Data Hub",
     "hero.title2": "for Massive IoT Fleets",
     "hero.lead": "JMQX is an open-source distributed MQTT broker written in Java. Connect cars, factory machines, sensors, and mobile apps to the cloud, deliver messages in real time, and route data cleanly to your databases and backend services.",
@@ -216,8 +247,8 @@ const I18N = {
     "why.kicker": "WHY CHOOSE JMQX",
     "why.title": "6 Reasons Your Team Will Love It",
     "why.subtitle": "Enterprise-grade performance and reliability with the familiarity and productivity of the Java ecosystem.",
-    "w1.t": "Zero Learning Curve for Java Teams",
-    "w1.d": "Written cleanly in Java. No need to pick up a niche language just to run, debug, or customize your MQTT broker.",
+    "w1.t": "Zero Learning Curve & Java SPI Plugins",
+    "w1.d": "Written cleanly in Java with zero-dependency SPI extension points, so your team can run, debug, and extend it without learning a niche language.",
     "w2.t": "Built for Massive Throughput",
     "w2.d": "Re-architected on the latest Java platform for high throughput, low latency, and efficient memory usage.",
     "w3.t": "Route Data with Simple SQL",
@@ -226,8 +257,8 @@ const I18N = {
     "w4.d": "Add nodes as your fleet grows. Rolling upgrades smoothly migrate live connections instead of knocking devices offline.",
     "w5.t": "Security Built In",
     "w5.d": "Authenticate and authorize devices with built-in users, databases, Redis, HTTP APIs, and instant blacklists.",
-    "w6.t": "Visual Console & Monitoring Included",
-    "w6.d": "Inspect online clients, manage rules, monitor node health, and export metrics right out of the box.",
+    "w6.t": "Visual Console, Log Tracing & Monitoring",
+    "w6.d": "Inspect online clients, trace live device traffic, manage rules, monitor node health, and export metrics right out of the box.",
     "cases.kicker": "USE CASES",
     "cases.title": "Where JMQX Fits Best",
     "cases.subtitle": "Any product that needs reliable, real-time communication with lots of connected devices.",
@@ -262,20 +293,46 @@ const I18N = {
     "cmp.r4.a": "Built-in clustering, console, and smooth upgrades",
     "cmp.r4.b": "Mature clustering and operational tooling",
     "cmp.r4.c": "Often single-node; DIY clustering & monitoring",
+    "new.kicker": "RELEASE HIGHLIGHTS · V1.2.0",
+    "new.title": "Built Ready for Real Production Teams",
+    "new.subtitle": "Everything new in v1.2.0 makes JMQX easier to extend, deploy, inspect, and trust in production.",
+    "new.c1.t": "Java SPI Extensions",
+    "new.c1.d": "Plug in custom lifecycle hooks, bridges, and rule destinations with a lightweight example project included.",
+    "new.c2.t": "Official Helm Chart & GHCR",
+    "new.c2.d": "One-command Kubernetes install with autoscaling, safe non-root containers, and multi-arch images ready to pull.",
+    "new.c3.t": "Log Tracing & OpenAPI 3.0.3",
+    "new.c3.d": "Trace messages by device or topic directly from the console and automate ops with documented REST endpoints.",
+    "new.c4.t": "Verified Reliability & Benchmarks",
+    "new.c4.d": "Automated restart recovery, 3-node failover tests, 221 passing checks, and continuous benchmark tracking.",
+    "new.readMore": "Explore guide →",
     "start.kicker": "GET STARTED",
     "start.title": "Up and Running in 3 Steps",
     "start.subtitle": "No complicated setup — try the full broker and web console in under a minute.",
     "st1.t": "Start the Server",
-    "st1.d": "Run JMQX locally or on any server with a single Docker command below.",
+    "st1.d": "Pick your preferred install option below — Docker, Compose, Helm, or the pre-built JAR.",
     "st2.t": "Open the Console",
     "st2.d": "Visit http://127.0.0.1:18081/admin/ to manage devices and rules (the admin password is generated on first start and printed in the log).",
     "st3.t": "Explore the Docs",
-    "st3.d": "Follow our step-by-step guides for Java/Python/JS SDKs, clustering, monitoring, and tuning.",
-    "start.codeTitle": "Docker Quick Start",
+    "st3.d": "Follow our step-by-step guides for Java/Python/JS SDKs, SPI plugins, clustering, monitoring, and tuning.",
+    "start.tabsAria": "Installation methods",
+    "start.tab.docker": "Docker",
+    "start.tab.compose": "Docker Compose",
+    "start.tab.helm": "Helm (K8s)",
+    "start.tab.jar": "Release JAR",
+    "start.cap.docker": "Pull and start the pre-built multi-architecture image directly (amd64 & arm64).",
+    "start.codeTitle.docker": "Docker Quick Start",
+    "start.cap.compose": "Launch JMQX together with Prometheus (:9090) and pre-built Grafana dashboards (:3000).",
+    "start.codeTitle.compose": "Docker Compose + Monitoring",
+    "start.cap.helm": "Deploy a production cluster to Kubernetes using the official OCI Helm chart.",
+    "start.codeTitle.helm": "Helm Chart (OCI)",
+    "start.cap.jar": "Download the release archive and run directly with Java 25 LTS.",
+    "start.codeTitle.jar": "GitHub Release JAR",
     "link.release": "Download v1.2.0 (GitHub Release)",
     "link.dl": "Download & Install",
     "link.qs": "Full Quick Start Guide",
     "link.sdk": "Java / Python / JS Examples",
+    "link.spi": "SPI Plugins",
+    "link.helm": "Helm & Kubernetes",
     "link.dep": "Deployment & Ops",
     "link.bp": "Best Practices",
     "cta.title": "Master Millions of IoT Connections with Java",
@@ -294,11 +351,14 @@ const I18N = {
     "doc.quickstart": "Quick Start",
     "doc.sdk": "Client SDK Examples",
     "doc.features": "Features Guide",
+    "doc.spi": "SPI Plugins",
+    "doc.helm": "Helm & Kubernetes",
     "doc.deployment": "Deployment & Ops",
     "doc.bestPractices": "Best Practices",
     "doc.config": "Configuration Ref",
+    "doc.openapi": "OpenAPI 3.0 Spec",
     "doc.arch": "Architecture Blueprint",
-    "doc.k8s": "Kubernetes Pack",
+    "doc.helmChart": "Helm Chart Source",
     "btn.copy": "Copy",
     "btn.copied": "Copied",
     "label.langNext": "中文",
@@ -359,6 +419,10 @@ function applyLang(lang) {
   document.querySelectorAll("[data-i18n-href]").forEach((el) => {
     const key = el.getAttribute("data-i18n-href");
     if (dict[key]) el.setAttribute("href", dict[key]);
+  });
+  document.querySelectorAll("[data-i18n-aria]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-aria");
+    if (dict[key]) el.setAttribute("aria-label", dict[key]);
   });
   document.querySelectorAll("[data-svg-i18n]").forEach((el) => {
     const key = el.getAttribute("data-svg-i18n");
@@ -489,7 +553,51 @@ if (trackedSections.length && "IntersectionObserver" in window) {
   trackedSections.forEach((s) => io.observe(s));
 }
 
-// 4. Copy button
+// 4. Accessible Quick-Start Tabs (with arrow-key fallback & beforematch sync)
+document.querySelectorAll("[data-tabs]").forEach((root) => {
+  const tabs = Array.from(root.querySelectorAll('[role="tab"]'));
+  const panels = tabs
+    .map((tab) => root.querySelector(`[role="tabpanel"][aria-labelledby="${tab.id}"]`))
+    .filter(Boolean);
+  if (!tabs.length || tabs.length !== panels.length) return;
+
+  function selectTab(targetTab, { moveFocus = false } = {}) {
+    tabs.forEach((tab, idx) => {
+      const active = tab === targetTab;
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+      tab.toggleAttribute("focusgroupstart", active);
+      const panel = panels[idx];
+      if (active) {
+        panel.hidden = false;
+        panel.tabIndex = 0;
+      } else {
+        panel.hidden = "until-found";
+        panel.removeAttribute("tabindex");
+      }
+    });
+    targetTab.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (moveFocus) targetTab.focus();
+  }
+
+  tabs.forEach((tab, idx) => {
+    tab.addEventListener("click", () => selectTab(tab));
+    tab.addEventListener("keydown", (event) => {
+      let nextIdx = -1;
+      if (event.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+      else if (event.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+      else if (event.key === "Home") nextIdx = 0;
+      else if (event.key === "End") nextIdx = tabs.length - 1;
+      if (nextIdx >= 0) {
+        event.preventDefault();
+        selectTab(tabs[nextIdx], { moveFocus: true });
+      }
+    });
+    panels[idx].addEventListener("beforematch", () => selectTab(tab));
+  });
+});
+
+// 5. Copy button
 document.querySelectorAll("[data-copy]").forEach((btn) => {
   btn.addEventListener("click", async () => {
     const code = btn.closest(".code-block")?.querySelector("code");

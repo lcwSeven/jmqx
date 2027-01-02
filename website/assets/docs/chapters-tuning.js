@@ -76,23 +76,29 @@ net.core.wmem_max = 16777216</code></pre>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code># 场景 1：10k 纯长连接爬坡
-mvn -pl jmqx-bench -am exec:java \\
+./mvnw -pl jmqx-bench -am exec:java \\
   -Dexec.args="--host=127.0.0.1 --port=1883 --clients=10000 --connectRate=2000 --subscribe=false --publishRate=0"
 
 # 场景 2：QoS 0 高吞吐发布与扇出
-mvn -pl jmqx-bench -am exec:java \\
+./mvnw -pl jmqx-bench -am exec:java \\
   -Dexec.args="--host=127.0.0.1 --port=1883 --clients=2000 --subscribe=true --publishRate=50000 --payloadBytes=128 --qos=0"
 
 # 场景 3：QoS 1 持久化吞吐
 ./mvnw -pl jmqx-bench -am exec:java \\
   -Dexec.args="--host=127.0.0.1 --port=1883 --clients=2000 --subscribe=true --publishRate=20000 --payloadBytes=256 --qos=1"
 
-# 场景 4：JMH 关键路径微基准（主题匹配 / 订阅查找 / SQL 规则）
+# 场景 4：JMH 关键路径微基准（独立 Fork JVM，与 CI bench.yml 一致）
 ./mvnw -B -pl jmqx-bench -am -DskipTests install
+./mvnw -B -pl jmqx-bench dependency:build-classpath -Dmdep.outputFile=target/bench.cp
+java -cp "jmqx-bench/target/classes:$(cat jmqx-bench/target/bench.cp)" \\
+  org.openjdk.jmh.Main BrokerHotPathBenchmark
+
+# 可选：单进程快速冒烟测试
 ./mvnw -B -pl jmqx-bench exec:java \\
   -Dexec.mainClass=org.openjdk.jmh.Main \\
-  -Dexec.args="BrokerHotPathBenchmark"</code></pre>
+  -Dexec.args="BrokerHotPathBenchmark -f 0 -wi 1 -i 1 -r 100ms -w 100ms"</code></pre>
 </div>
+<p>CI 已通过 <a href="https://github.com/lcwSeven/jmqx/blob/master/.github/workflows/bench.yml" target="_blank" rel="noreferrer noopener">.github/workflows/bench.yml ↗</a> 定时与手动执行 JMH 性能回归门禁。</p>
 `
   },
   {

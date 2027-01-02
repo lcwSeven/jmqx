@@ -274,13 +274,41 @@ export const OPS_CHAPTERS = [
     source: "deploy/k8s/jmqx-core-statefulset.yaml",
     html: `
 <h2 id="k8s-helm">Helm Chart 安装（推荐）</h2>
+<p>官方 Chart 位于 <a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/helm/jmqx" target="_blank" rel="noreferrer noopener">deploy/helm/jmqx ↗</a>，每次发版自动推送 OCI 制品至 GHCR。默认部署 Core StatefulSet、Replicant Deployment、Headless/MQTT/Admin Service、非特权安全基线（<code>fsGroup: 1000</code>、<code>RuntimeDefault</code> seccomp），并可选开启 Secret、HPA、PDB 与 Prometheus <code>ServiceMonitor</code>。</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
-  <pre><code>helm install jmqx oci://ghcr.io/lcwseven/charts/jmqx --version 1.2.0 \\
+  <pre><code># 从 GHCR OCI 直接安装
+helm install jmqx oci://ghcr.io/lcwseven/charts/jmqx --version 1.2.0 \\
   -n jmqx --create-namespace \\
   --set pdb.enabled=true \\
   --set serviceMonitor.enabled=true \\
-  --set replicant.autoscaling.enabled=true</code></pre>
+  --set replicant.autoscaling.enabled=true
+
+# 安全访问管理控制台（默认 ClusterIP 不暴露公网）
+kubectl -n jmqx port-forward svc/jmqx-admin 18081:18081
+
+# 升级与回滚
+helm upgrade jmqx oci://ghcr.io/lcwseven/charts/jmqx --version 1.2.0 -n jmqx -f my-values.yaml
+helm rollback jmqx 1 -n jmqx</code></pre>
+</div>
+
+<h3>常用 <code>values.yaml</code> 参数参考</h3>
+<div class="doc-table-wrap">
+  <table class="doc-table">
+    <thead><tr><th>参数</th><th>默认值</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>image.repository</code> / <code>tag</code></td><td><code>ghcr.io/lcwseven/jmqx</code> / Chart 版本</td><td>容器镜像仓库与版本覆盖</td></tr>
+      <tr><td><code>jvm.heap</code> / <code>extraOpts</code></td><td><code>2g</code> / 空</td><td>JVM 堆内存（默认启用 ZGC 与紧凑对象头）</td></tr>
+      <tr><td><code>admin.username</code> / <code>password</code> / <code>existingSecret</code></td><td><code>admin</code> / 空 / 空</td><td>控制台凭据（未设置时首次启动自动生成随机密码）</td></tr>
+      <tr><td><code>core.replicas</code> / <code>routeShards</code> / <code>sessionShards</code></td><td><code>3</code> / <code>4</code> / <code>4</code></td><td>Core 副本数与 Multi-Raft 状态分片数</td></tr>
+      <tr><td><code>core.durability</code> / <code>persistence.size</code></td><td><code>balanced</code> / <code>50Gi</code></td><td>Core 本地持久化策略与 PVC 容量</td></tr>
+      <tr><td><code>replicant.enabled</code> / <code>replicas</code> / <code>durability</code></td><td><code>true</code> / <code>2</code> / <code>memory_first</code></td><td>接入层副本数与落盘策略</td></tr>
+      <tr><td><code>replicant.autoscaling.*</code></td><td><code>enabled: false</code>（<code>2~20</code>，CPU <code>70%</code>）</td><td>Replicant HPA 自动扩缩容配置</td></tr>
+      <tr><td><code>mqttService.type</code></td><td><code>LoadBalancer</code></td><td>暴露 MQTT/MQTTS/WS/WSS（<code>1883/8883/8083/8084</code>）的 Service 类型</td></tr>
+      <tr><td><code>pdb.enabled</code></td><td><code>false</code></td><td>启用 PodDisruptionBudget（<code>coreMinAvailable: 2</code>，<code>replicantMinAvailable: 1</code>）</td></tr>
+      <tr><td><code>serviceMonitor.enabled</code></td><td><code>false</code></td><td>创建 Prometheus Operator <code>ServiceMonitor</code>（采集周期 <code>15s</code>）</td></tr>
+    </tbody>
+  </table>
 </div>
 
 <h2 id="k8s-apply">一键部署清单</h2>
@@ -396,6 +424,13 @@ curl -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v2/node/drain
       <tr><td><span class="method-badge delete">DELETE</span></td><td><code>/api/v2/rules/{id}</code></td><td>删除规则并释放其 Sink 资源（全集群同步）</td></tr>
       <tr><td><span class="method-badge get">GET</span></td><td><code>/api/v2/node/drain</code></td><td>查询排水进度与剩余会话数</td></tr>
       <tr><td><span class="method-badge post">POST</span></td><td><code>/api/v2/node/drain</code></td><td>按指定速率启动优雅排水</td></tr>
+      <tr><td><span class="method-badge get">GET</span></td><td><code>/api/v2/traces</code></td><td>查询全部活跃与已结束的日志追踪规则</td></tr>
+      <tr><td><span class="method-badge post">POST</span></td><td><code>/api/v2/traces</code></td><td>创建追踪规则（<code>type</code>：<code>clientid</code> / <code>topic</code> / <code>ip</code>，<code>durationMinutes</code>，<code>payloadFormat</code>）</td></tr>
+      <tr><td><span class="method-badge get">GET</span></td><td><code>/api/v2/traces/{name}</code></td><td>查询指定追踪规则摘要</td></tr>
+      <tr><td><span class="method-badge get">GET</span></td><td><code>/api/v2/traces/{name}/logs</code></td><td>检索捕获的追踪事件（支持 <code>search</code>、<code>event</code>、<code>limit</code>）</td></tr>
+      <tr><td><span class="method-badge post">POST</span></td><td><code>/api/v2/traces/{name}/stop</code></td><td>停止指定追踪规则</td></tr>
+      <tr><td><span class="method-badge post">POST</span></td><td><code>/api/v2/traces/{name}/clear</code></td><td>清空指定追踪规则缓存日志</td></tr>
+      <tr><td><span class="method-badge delete">DELETE</span></td><td><code>/api/v2/traces/{name}</code></td><td>删除追踪规则及其缓存事件</td></tr>
     </tbody>
   </table>
 </div>
@@ -411,15 +446,34 @@ curl -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v2/node/drain
   "draining": false,
   "heapUsedBytes": 512000000,
   "heapMaxBytes": 2147483648,
-  "ruleCount": 3
+  "ruleCount": 3,
+  "activeTraces": 1
 }</code></pre>
+</div>
+
+<h2 id="obs-trace">实时日志追踪（<code>/api/v2/traces</code>）</h2>
+<p>无需调低全局日志级别即可精准定位异常设备或路由问题。追踪规则支持按 <code>clientid</code>、<code>topic</code> 或 <code>ip</code> 过滤，带时长上限（默认 30 分钟，最长 7 天），并支持 <code>text</code> / <code>hex</code> 载荷格式：</p>
+<div class="code-block">
+  <div class="code-head"><span>创建并检索追踪规则</span><button type="button" class="copy-btn" data-copy>复制</button></div>
+  <pre><code># 1. 对指定客户端开启 15 分钟日志追踪
+curl -u admin:"$ADMIN_PASSWORD" -X POST http://127.0.0.1:18081/api/v2/traces \\
+  -H 'Content-Type: application/json' \\
+  -d '{"name":"debug-dev-01","type":"clientid","filter":"dev-01","durationMinutes":15,"payloadFormat":"text"}'
+
+# 2. 获取最近匹配的追踪事件
+curl -u admin:"$ADMIN_PASSWORD" "http://127.0.0.1:18081/api/v2/traces/debug-dev-01/logs?limit=100"
+
+# 3. 排查完毕后停止并删除规则
+curl -u admin:"$ADMIN_PASSWORD" -X POST http://127.0.0.1:18081/api/v2/traces/debug-dev-01/stop
+curl -u admin:"$ADMIN_PASSWORD" -X DELETE http://127.0.0.1:18081/api/v2/traces/debug-dev-01</code></pre>
 </div>
 
 <h2 id="obs-console">内嵌 Web 管理控制台（<code>/admin/</code>）</h2>
 <p>REST API v2 完整契约见 <a href="https://github.com/lcwSeven/jmqx/blob/master/docs/openapi.yaml" target="_blank" rel="noreferrer noopener">docs/openapi.yaml（OpenAPI 3.0.3）↗</a>。</p>
-<p>访问 <code>http://&lt;node&gt;:18081/admin/</code>，除集群概览、客户端、黑名单、Auth/ACL、内置用户与桥接管理外，控制台还提供两个专用运维页面：</p>
+<p>访问 <code>http://&lt;node&gt;:18081/admin/</code>，除集群概览、客户端、黑名单、Auth/ACL、内置用户与桥接管理外，控制台还提供三个专用运维页面：</p>
 <ul>
-  <li><strong>SQL 规则引擎</strong>：可视化管理全部规则、实时查看 <code>eval / match / fail</code> 与各 Sink 的 <code>delivered / dropped / dlq</code> 指标，提供 <code>republish / webhook / kafka / jdbc / log</code> 动态表单。</li>
+  <li><strong>SQL 规则引擎</strong>：可视化管理全部规则、实时查看 <code>eval / match / fail</code> 与各 Sink 的 <code>delivered / dropped / dlq</code> 指标，提供 <code>republish / webhook / kafka / jdbc / log</code>（及自定义 SPI）动态表单。</li>
+  <li><strong>日志追踪</strong>：按 Client ID、Topic 或 IP 创建临时追踪规则，实时检索筛选 MQTT 事件并支持清空与删除。</li>
   <li><strong>节点运维</strong>：实时展示节点状态卡片、活跃集群成员租约表，以及带二次确认弹窗的优雅排水控制台。</li>
 </ul>
 `

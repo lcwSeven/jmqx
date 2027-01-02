@@ -274,13 +274,41 @@ export const OPS_CHAPTERS = [
     source: "deploy/k8s/jmqx-core-statefulset.yaml",
     html: `
 <h2 id="k8s-helm">Helm Chart Install (Recommended)</h2>
+<p>The official chart in <a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/helm/jmqx" target="_blank" rel="noreferrer noopener">deploy/helm/jmqx ↗</a> is published as an OCI artifact to GHCR on every release. It deploys the Core StatefulSet, Replicant Deployment, Headless/MQTT/Admin Services, non-root security context (<code>fsGroup: 1000</code>, <code>RuntimeDefault</code> seccomp), and optional Secret, HPA, PDB, and Prometheus <code>ServiceMonitor</code>.</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
-  <pre><code>helm install jmqx oci://ghcr.io/lcwseven/charts/jmqx --version 1.2.0 \\
+  <pre><code># Install from GHCR OCI
+helm install jmqx oci://ghcr.io/lcwseven/charts/jmqx --version 1.2.0 \\
   -n jmqx --create-namespace \\
   --set pdb.enabled=true \\
   --set serviceMonitor.enabled=true \\
-  --set replicant.autoscaling.enabled=true</code></pre>
+  --set replicant.autoscaling.enabled=true
+
+# Access the admin console safely (ClusterIP by default)
+kubectl -n jmqx port-forward svc/jmqx-admin 18081:18081
+
+# Upgrade or roll back
+helm upgrade jmqx oci://ghcr.io/lcwseven/charts/jmqx --version 1.2.0 -n jmqx -f my-values.yaml
+helm rollback jmqx 1 -n jmqx</code></pre>
+</div>
+
+<h3>Key <code>values.yaml</code> Parameters</h3>
+<div class="doc-table-wrap">
+  <table class="doc-table">
+    <thead><tr><th>Parameter</th><th>Default</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>image.repository</code> / <code>tag</code></td><td><code>ghcr.io/lcwseven/jmqx</code> / chart version</td><td>Container image repository and tag override</td></tr>
+      <tr><td><code>jvm.heap</code> / <code>extraOpts</code></td><td><code>2g</code> / empty</td><td>JVM heap size (ZGC + Compact Object Headers enabled by default)</td></tr>
+      <tr><td><code>admin.username</code> / <code>password</code> / <code>existingSecret</code></td><td><code>admin</code> / empty / empty</td><td>Console credentials (generates random password on first start if unset)</td></tr>
+      <tr><td><code>core.replicas</code> / <code>routeShards</code> / <code>sessionShards</code></td><td><code>3</code> / <code>4</code> / <code>4</code></td><td>Core StatefulSet replicas and Multi-Raft partition counts</td></tr>
+      <tr><td><code>core.durability</code> / <code>persistence.size</code></td><td><code>balanced</code> / <code>50Gi</code></td><td>Core local storage durability policy and PVC size</td></tr>
+      <tr><td><code>replicant.enabled</code> / <code>replicas</code> / <code>durability</code></td><td><code>true</code> / <code>2</code> / <code>memory_first</code></td><td>Stateless access layer replicas and durability mode</td></tr>
+      <tr><td><code>replicant.autoscaling.*</code></td><td><code>enabled: false</code> (<code>2–20</code>, CPU <code>70%</code>)</td><td>HorizontalPodAutoscaler configuration for Replicant nodes</td></tr>
+      <tr><td><code>mqttService.type</code></td><td><code>LoadBalancer</code></td><td>Service type exposing MQTT/MQTTS/WS/WSS ports (<code>1883/8883/8083/8084</code>)</td></tr>
+      <tr><td><code>pdb.enabled</code></td><td><code>false</code></td><td>Enable PodDisruptionBudget (<code>coreMinAvailable: 2</code>, <code>replicantMinAvailable: 1</code>)</td></tr>
+      <tr><td><code>serviceMonitor.enabled</code></td><td><code>false</code></td><td>Create Prometheus Operator <code>ServiceMonitor</code> (interval <code>15s</code>)</td></tr>
+    </tbody>
+  </table>
 </div>
 
 <h2 id="k8s-apply">One-Command Deployment Manifests</h2>
@@ -396,6 +424,13 @@ curl -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v2/node/drain
       <tr><td><span class="method-badge delete">DELETE</span></td><td><code>/api/v2/rules/{id}</code></td><td>Delete rule and release its sink resources (cluster-wide sync)</td></tr>
       <tr><td><span class="method-badge get">GET</span></td><td><code>/api/v2/node/drain</code></td><td>Query drain progress and remaining session count</td></tr>
       <tr><td><span class="method-badge post">POST</span></td><td><code>/api/v2/node/drain</code></td><td>Start graceful draining at the specified rate</td></tr>
+      <tr><td><span class="method-badge get">GET</span></td><td><code>/api/v2/traces</code></td><td>List all active and completed log trace rules</td></tr>
+      <tr><td><span class="method-badge post">POST</span></td><td><code>/api/v2/traces</code></td><td>Create a trace rule (<code>type</code>: <code>clientid</code> / <code>topic</code> / <code>ip</code>, <code>durationMinutes</code>, <code>payloadFormat</code>)</td></tr>
+      <tr><td><span class="method-badge get">GET</span></td><td><code>/api/v2/traces/{name}</code></td><td>Get summary status for a trace rule</td></tr>
+      <tr><td><span class="method-badge get">GET</span></td><td><code>/api/v2/traces/{name}/logs</code></td><td>Query captured trace events (supports <code>search</code>, <code>event</code>, <code>limit</code>)</td></tr>
+      <tr><td><span class="method-badge post">POST</span></td><td><code>/api/v2/traces/{name}/stop</code></td><td>Stop an active trace rule</td></tr>
+      <tr><td><span class="method-badge post">POST</span></td><td><code>/api/v2/traces/{name}/clear</code></td><td>Clear buffered logs for a trace rule</td></tr>
+      <tr><td><span class="method-badge delete">DELETE</span></td><td><code>/api/v2/traces/{name}</code></td><td>Delete a trace rule and its buffered events</td></tr>
     </tbody>
   </table>
 </div>
@@ -411,15 +446,34 @@ curl -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v2/node/drain
   "draining": false,
   "heapUsedBytes": 512000000,
   "heapMaxBytes": 2147483648,
-  "ruleCount": 3
+  "ruleCount": 3,
+  "activeTraces": 1
 }</code></pre>
+</div>
+
+<h2 id="obs-trace">Real-Time Log Tracing (<code>/api/v2/traces</code>)</h2>
+<p>Debug misbehaving devices or topic routing without raising global log levels. Trace rules match by <code>clientid</code>, <code>topic</code>, or <code>ip</code> for a bounded duration (default 30 minutes, max 7 days) and capture payloads as <code>text</code> or <code>hex</code>:</p>
+<div class="code-block">
+  <div class="code-head"><span>Create &amp; query a trace rule</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
+  <pre><code># 1. Start tracing a specific client for 15 minutes
+curl -u admin:"$ADMIN_PASSWORD" -X POST http://127.0.0.1:18081/api/v2/traces \\
+  -H 'Content-Type: application/json' \\
+  -d '{"name":"debug-dev-01","type":"clientid","filter":"dev-01","durationMinutes":15,"payloadFormat":"text"}'
+
+# 2. Fetch recent matching events
+curl -u admin:"$ADMIN_PASSWORD" "http://127.0.0.1:18081/api/v2/traces/debug-dev-01/logs?limit=100"
+
+# 3. Stop and remove when done
+curl -u admin:"$ADMIN_PASSWORD" -X POST http://127.0.0.1:18081/api/v2/traces/debug-dev-01/stop
+curl -u admin:"$ADMIN_PASSWORD" -X DELETE http://127.0.0.1:18081/api/v2/traces/debug-dev-01</code></pre>
 </div>
 
 <h2 id="obs-console">Embedded Web Admin Console (<code>/admin/</code>)</h2>
 <p>The full REST API v2 contract is published in <a href="https://github.com/lcwSeven/jmqx/blob/master/docs/openapi.yaml" target="_blank" rel="noreferrer noopener">docs/openapi.yaml (OpenAPI 3.0.3) ↗</a>.</p>
-<p>Open <code>http://&lt;node&gt;:18081/admin/</code>. Beyond cluster overview, clients, blacklist, Auth/ACL, built-in users, and bridges, the console provides two dedicated operations pages:</p>
+<p>Open <code>http://&lt;node&gt;:18081/admin/</code>. Beyond cluster overview, clients, blacklist, Auth/ACL, built-in users, and bridges, the console provides three dedicated operations pages:</p>
 <ul>
-  <li><strong>SQL Rule Engine</strong>: Visually manage all rules, monitor live <code>eval / match / fail</code> and per-sink <code>delivered / dropped / dlq</code> metrics, and configure <code>republish / webhook / kafka / jdbc / log</code> sinks via dynamic forms.</li>
+  <li><strong>SQL Rule Engine</strong>: Visually manage all rules, monitor live <code>eval / match / fail</code> and per-sink <code>delivered / dropped / dlq</code> metrics, and configure <code>republish / webhook / kafka / jdbc / log</code> (and custom SPI) sinks via dynamic forms.</li>
+  <li><strong>Log Tracing</strong>: Create temporary traces by Client ID, Topic, or IP, filter captured MQTT events in real time, and clear or delete trace rules.</li>
   <li><strong>Node Ops</strong>: Displays live node status cards, the active cluster member lease table, and a graceful drain control panel with a confirmation modal.</li>
 </ul>
 `
