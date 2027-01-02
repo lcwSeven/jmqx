@@ -12,3 +12,4 @@
 - [JMQX 架构设计方案](10-architecture-design.md)
 - [JMQX 企业级建设路线图](11-enterprise-roadmap.md)
 - [里程碑：单节点 30 万连接](milestone-300k-single-node.md)
+- [更新日志（中文）](../CHANGELOG.zh-CN.md) / [Changelog (English)](../CHANGELOG.md)

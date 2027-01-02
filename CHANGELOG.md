@@ -1,146 +1,139 @@
 # Changelog
 
-本文档记录 JMQX 的重要功能变更与架构调整。
+All notable changes to JMQX are documented in this file. The English version is the primary one; the Chinese translation is in [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md).
+
+Each release section lists the upgrade notes first, followed by Security, Added, Changed, Fixed, Documentation and Removed.
 
 ## [Unreleased]
 
 ## [1.1.0] - 2027-01-02
 
-本版本聚焦协议一致性、可靠性与管理面安全：修复了带流量关机时的 JVM 崩溃、会话接管导致的状态互删、MQTT 5 的多处不一致，并重做了控制台登录。
+This release focuses on protocol conformance, reliability and admin-plane security: it fixes a JVM crash on shutdown under traffic, sessions deleting each other's state during takeover and several MQTT 5 conformance gaps, and rebuilds console login around session tokens.
 
-### 升级提示（从 1.0.0 升级前请阅读）
+### Upgrade notes — read before upgrading from 1.0.0
 
-- **控制台口令**：首次启动若未配置口令（或仍为出厂值 `public`），会生成随机口令并以 WARN 日志打印一次，之后固化到管理状态库；需要固定口令请用 `-Djmqx.admin.auth.password`（**仅首次启动生效**，已有数据目录请在控制台修改）。
-- **控制台默认只监听 `127.0.0.1`**（原为 `0.0.0.0`）。Docker 镜像与 Kubernetes 清单已显式设为 `0.0.0.0`；自行暴露到其他网卡前请先改口令并开启 `jmqx.admin.panel.tls.enabled`。
-- **控制台登录改为会话 token**：页面登录后浏览器只保存 token（不再保存口令），修改口令会使所有会话失效；脚本与节点上报仍可用 HTTP Basic。
-- **跨站请求**：非 GET 的管理 API 请求必须同源且为 JSON 请求体，表单类型的跨站提交返回 403。
-- **内部上报接口** `/api/v1/internal/*` 不再匿名可用**：需要管理员凭据或共享密钥 `jmqx.admin.panel.internalToken`（请求头 `X-Jmqx-Internal-Token`）。节点上报默认用本节点配置的管理员账号（HTTP Basic）调用；若管理端口令已在控制台修改，请同步各节点配置或改用 `internalToken`，否则上报会持续收到 401，并且失败会计入登录锁定（按来源地址）。
-- **`publish.noLocalEnabled` 默认改为 `false`**：客户端会收到自己发布的消息（MQTT 标准行为）；MQTT 5 的 No Local 订阅选项不受影响。若依赖旧的全局抑制行为请显式设为 `true`。
-- **MQTT 3.1.1 `cleanSession=0` 会话默认 7 天后过期**（`jmqx.broker.session.persistentExpirySeconds`，`0` 表示永不过期）。
-- **`$SYS/...` 不再被 `#`、`+` 匹配**；订阅 `$SYS/#` 等显式过滤器不受影响。
-- **Docker 镜像以非特权用户（uid 1000）运行**：绑定挂载的数据目录需对其可写（`chown -R 1000:1000`），Kubernetes 卷需 `fsGroup: 1000`（随附清单已设置）。
-- **Fat jar 不再包含 musl（Alpine）、ppc64le/s390x/riscv64 与 32 位平台的 RocksDB 原生库**，体积由 146 MB 降至 87 MB。
-- **根目录示例文件**：删除了 `auth-users.txt`；`acl-rules.txt` 改为无激活规则的模板（原文件末尾的 `allow * * #` 会在启用文件 ACL 时放行全部）。
-- **外部认证表中的密码**：JDBC / Redis 认证支持 `pbkdf2-sha256$迭代$盐$hex`、加盐 sha256/sha512/sha1 与 bcrypt 格式，明文仍兼容（改为常量时间比较）。
-- **集群**：Raft 快照默认关闭且被引擎拒绝（状态由日志回放重建，此前的空快照会截断日志造成元数据丢失）；`jmqx.cluster.raft.snapshotIntervalSecs` 默认 `0`。
+- **Console password**: on first start, if no password is configured (or it is still the factory value `public`), a random password is generated, printed once in a WARN log entry and then persisted in the admin state store. To set a fixed password use `-Djmqx.admin.auth.password` (**only effective on first start**; for an existing data directory, change it in the console).
+- **The console now binds to `127.0.0.1` by default** (previously `0.0.0.0`). The Docker image and the Kubernetes manifests set `0.0.0.0` explicitly; before exposing the console on other interfaces, change the password and enable `jmqx.admin.panel.tls.enabled`.
+- **Console login now uses session tokens**: after logging in through the page the browser stores only a token (no longer the password), and changing the password invalidates every session. Scripts and node reporting can still use HTTP Basic.
+- **Cross-site requests**: non-GET admin API requests must be same-origin and carry a JSON body; cross-site form submissions get 403.
+- **The internal reporting API `/api/v1/internal/*` is no longer open to anonymous callers**: it requires admin credentials or the shared secret `jmqx.admin.panel.internalToken` (header `X-Jmqx-Internal-Token`). Node reporting calls it by default with the admin account configured on the node itself (HTTP Basic). If the admin password has been changed in the console, update the configuration on every node or switch to `internalToken`; otherwise reporting keeps receiving 401 and the failures count towards the login lockout (per source address).
+- **`publish.noLocalEnabled` now defaults to `false`**: clients receive their own publications (standard MQTT behavior); the MQTT 5 No Local subscription option is unaffected. Set it to `true` explicitly if you rely on the old global suppression.
+- **MQTT 3.1.1 `cleanSession=0` sessions expire after 7 days by default** (`jmqx.broker.session.persistentExpirySeconds`; `0` means never expire).
+- **`$SYS/...` is no longer matched by `#` or `+`**; explicit filters such as `$SYS/#` are unaffected.
+- **The Docker image runs as an unprivileged user (uid 1000)**: bind-mounted data directories must be writable by it (`chown -R 1000:1000`), and Kubernetes volumes need `fsGroup: 1000` (the bundled manifests set it).
+- **The fat jar no longer ships RocksDB native libraries for musl (Alpine), ppc64le / s390x / riscv64 or 32-bit platforms**; its size drops from 146 MB to 87 MB.
+- **Sample files in the repository root**: `auth-users.txt` was deleted; `acl-rules.txt` is now a template without active rules (the `allow * * #` line at the end of the old file allowed everything once the file ACL was enabled).
+- **Passwords in external auth tables**: JDBC / Redis authentication accepts `pbkdf2-sha256$<iterations>$<salt>$<hex>`, salted sha256 / sha512 / sha1 and bcrypt formats; plaintext is still supported (now compared in constant time).
+- **Cluster**: Raft snapshots are disabled by default and refused by the engine (state is rebuilt by replaying the log; the previous empty snapshots truncated the log and lost metadata); `jmqx.cluster.raft.snapshotIntervalSecs` defaults to `0`.
 
-### 安全
+### Security
 
-- 控制台登录改为会话 token：`POST /api/v1/admin/login` 用用户名/口令换取随机 token（浏览器只在 sessionStorage 保存 token，不再保存口令），之后以 `Authorization: Bearer` 访问；`POST /api/v1/admin/logout` 注销；空闲超过 `jmqx.admin.panel.session.idleTimeoutSeconds`（默认 30 分钟）或自登录起超过 `absoluteTimeoutSeconds`（默认 12 小时）后失效，修改口令会使**全部** token 失效；HTTP Basic 仍可用于脚本与节点上报。
-- 登录防爆破：同一来源地址在 `login.windowSeconds` 内登录失败达 `login.maxFailures` 次后锁定，返回 HTTP 429 并带 `Retry-After`（`baseLockSeconds` 起，每再失败一次翻倍，上限 `maxLockSeconds`）；通过 HTTP Basic 猜口令同样计入。锁定按来源地址而非账号，避免第三方用错误口令把真正的管理员锁死。
-- 控制台 CSRF 防护：非 GET 的 API 请求必须同源（校验 `Sec-Fetch-Site` / `Origin` / `Host`）且不能是表单类型（`application/x-www-form-urlencoded`、`multipart/form-data`、`text/plain`），否则返回 403。
-- 控制台静态资源路径加固：解析并拒绝 `..` 与控制字符，`/admin/%2e%2e/config/admin.yaml` 之类的路径穿越返回 404（此前可能读到 classpath 上的其他资源）。
-- 控制台端口支持 TLS：`jmqx.admin.panel.tls.enabled` + `tls.certChainFile` / `tls.privateKeyFile`（PEM，私钥 PKCS#8，可用 `tls.privateKeyPassword` 解锁）。
-- 控制台 v1 API 的 JSON 解析由正则改为 Jackson：修复 `\uXXXX`、转义反斜杠、数组元素含逗号等被错误解析的问题。
-- JDBC / Redis 认证中保存的密码支持自描述哈希格式：`pbkdf2-sha256$<迭代>$<盐>$<hex>`（推荐）、`sha256$<盐>$<hex>`、`sha512` / `sha1`、bcrypt（`$2a$`/`$2b$`/`$2y$`），逐行迁移即可；明文比较也改为常量时间。内置数据库用户的口令校验全部改为常量时间比较。
-- 规则引擎：`regex_match` / `LIKE` 的正则改为缓存（不再每条消息 `Pattern.compile`），畸形正则视为不匹配而不是让整条规则失败；规则 SQL 解析增加 256 层嵌套上限，过深的表达式被拒绝而不是抛 `StackOverflowError`；`replaceRules` 先编译全部规则再替换，单条非法 SQL 不再把规则集清空。
-- 根目录示例文件清理：删除没有任何提供方引用的 `auth-users.txt`（含弱口令）；`acl-rules.txt` 改为无激活规则的模板，去掉末尾的 `allow * * #`。
-- Docker 镜像以非特权用户 `jmqx`（uid 1000）运行并带 `/healthz` 的 `HEALTHCHECK`；Kubernetes 清单设置 `runAsNonRoot` 与 `fsGroup: 1000`。
+- Console login is now session-based: `POST /api/v1/admin/login` exchanges a username and password for a random token (the browser keeps only the token in sessionStorage, never the password), which is then sent as `Authorization: Bearer`; `POST /api/v1/admin/logout` revokes it. A token expires after `jmqx.admin.panel.session.idleTimeoutSeconds` idle (default 30 minutes) or `absoluteTimeoutSeconds` after login (default 12 hours), and changing the password invalidates **every** token. HTTP Basic remains available for scripts and node reporting.
+- Brute-force protection: after `login.maxFailures` failed logins from the same source address within `login.windowSeconds`, the client is locked out and receives HTTP 429 with `Retry-After` (starting at `baseLockSeconds`, doubling on each further failure, capped at `maxLockSeconds`). Password guesses through HTTP Basic count as well. The lockout is per source address rather than per account, so a third party cannot lock the real admin out with wrong passwords.
+- CSRF protection for the console: non-GET API requests must be same-origin (checking `Sec-Fetch-Site` / `Origin` / `Host`) and must not use form content types (`application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain`); anything else gets 403.
+- Static resource paths of the console are hardened: `..` and control characters are resolved and rejected, so path traversals such as `/admin/%2e%2e/config/admin.yaml` return 404 (previously they could read other resources on the classpath).
+- The console port supports TLS: `jmqx.admin.panel.tls.enabled` plus `tls.certChainFile` / `tls.privateKeyFile` (PEM, PKCS#8 private key, optionally unlocked with `tls.privateKeyPassword`).
+- The console's v1 API parses JSON with Jackson instead of regular expressions, fixing mis-parsing of `\uXXXX` escapes, escaped backslashes and array elements containing commas.
+- Passwords stored for JDBC / Redis authentication accept self-describing hash formats — `pbkdf2-sha256$<iterations>$<salt>$<hex>` (recommended), `sha256$<salt>$<hex>`, `sha512` / `sha1` and bcrypt (`$2a$` / `$2b$` / `$2y$`) — so rows can be migrated one at a time; plaintext comparison is constant-time as well. Password checks for built-in database users are all constant-time now.
+- Rule engine: the regular expressions behind `regex_match` / `LIKE` are cached (no more `Pattern.compile` per message), and a malformed pattern counts as a non-match instead of failing the whole rule. Rule SQL parsing has a 256-level nesting limit, so overly deep expressions are rejected instead of throwing `StackOverflowError`. `replaceRules` compiles every rule before swapping, so a single invalid SQL statement no longer empties the rule set.
+- Sample files in the repository root were cleaned up: `auth-users.txt` (which contained weak passwords and was referenced by no provider) was deleted, and `acl-rules.txt` is now a template without active rules — the trailing `allow * * #` is gone.
+- The Docker image runs as the unprivileged user `jmqx` (uid 1000) with a `HEALTHCHECK` on `/healthz`; the Kubernetes manifests set `runAsNonRoot` and `fsGroup: 1000`.
+- Admin plane:
+  - `/api/v1/internal/*` no longer skips authentication: it requires admin credentials or the new `jmqx.admin.panel.internalToken` (header `X-Jmqx-Internal-Token`).
+  - Request bodies are capped by `jmqx.admin.panel.maxRequestBodyBytes` (default 1 MiB); larger bodies get HTTP 413.
+  - The console's default bind address changed from `0.0.0.0` to `127.0.0.1`; the Docker image and the Kubernetes manifests set `0.0.0.0` explicitly, and the Replicant LoadBalancer Service no longer exposes port 18081.
+  - The admin password is compared in constant time (`MessageDigest.isEqual`).
+- The authentication cache key changed from `clientId` alone to `clientId + username + password` (the password takes part as a SHA-256 digest), fixing both login with any password given a known clientId and the lockout of a real client by a single wrong password.
+- An unknown type in `jmqx.auth.chain` / `jmqx.acl.chain` now fails startup instead of being skipped silently (previously, once every type was unknown, the chain degraded to allow_all).
+- The will topic is ACL-checked against PUBLISH permission on CONNECT; when it is not allowed, the connection is refused (0x87 for MQTT 5, 5 for 3.1.1).
+- Clients — superusers included — can no longer publish to topics prefixed with `$SYS/` or `$share/`, which prevents forging the console's `$SYS/dashboard` data.
+- The console's live-data connection uses a `dashboardToken` generated randomly on every start (handed out by `/api/v1/admin/session`), and the admin password is no longer accepted on the MQTT listeners. Sessions with the `admin-` prefix can only subscribe to `$SYS/dashboard/#`; they can neither subscribe to other topics nor publish.
+- On first start, if no password is configured explicitly (or the configured one is still the factory value `public`), a random admin password is generated and printed once in a WARN log entry; the Kubernetes manifests can inject a fixed password through the optional `JMQX_ADMIN_PASS`.
+- Topics starting with `$` (such as `$SYS/...`) are no longer matched by a first-level `#` or `+` wildcard (MQTT-4.7.2-1), so broker-internal events are no longer leaked to `#` subscribers. The matchers for local subscriptions, global routing, the retained index, the rule engine, bridges and the file ACL behave consistently; explicit filters such as `$SYS/#` are unaffected.
 
-- 管理面：
-  - `/api/v1/internal/*` 不再跳过鉴权：需管理员凭据，或通过新增的 `jmqx.admin.panel.internalToken`（请求头 `X-Jmqx-Internal-Token`）访问。
-  - 请求体新增大小上限 `jmqx.admin.panel.maxRequestBodyBytes`（默认 1 MiB），超出返回 HTTP 413。
-  - 控制台默认监听地址由 `0.0.0.0` 改为 `127.0.0.1`；Docker 镜像与 Kubernetes 清单显式设为 `0.0.0.0`，Replicant 的 LoadBalancer Service 不再暴露 18081。
-  - 管理员口令比较改为常量时间（`MessageDigest.isEqual`）。
-- 认证缓存键由仅 `clientId` 改为 `clientId + username + password`（口令以 SHA-256 摘要参与），修复知道 clientId 即可用任意密码登录、以及一次错误密码可锁定真实客户端的问题。
-- `jmqx.auth.chain` / `jmqx.acl.chain` 中出现未知类型时启动失败，不再静默跳过（此前未知类型全部跳过后会退化为 allow_all）。
-- 遗嘱主题在 CONNECT 时按 PUBLISH 权限做 ACL 校验，不允许时拒绝连接（MQTT 5 返回 0x87，3.1.1 返回 5）。
-- 客户端不得向 `$SYS/`、`$share/` 前缀主题发布（包括 superuser），防止伪造控制台 `$SYS/dashboard` 数据。
-- 控制台实时数据连接改用每次启动随机生成的 `dashboardToken`（由 `/api/v1/admin/session` 下发），管理口令在 MQTT 监听端口上不再被接受；`admin-` 前缀的会话只能订阅 `$SYS/dashboard/#`，不能订阅其他主题，也不能发布。
-- 首次启动若未显式配置口令（或配置的仍是出厂值 `public`），生成随机管理员口令并以 WARN 日志打印一次；Kubernetes 清单支持通过可选的 `JMQX_ADMIN_PASS` 注入固定口令。
-- `$` 前缀主题（如 `$SYS/...`）不再被首层通配符 `#`、`+` 匹配（MQTT-4.7.2-1），对 `#` 订阅者不再泄露 broker 内部事件。本地订阅、全局路由、Retained 索引以及规则引擎、桥接、文件 ACL 的匹配器保持一致；`$SYS/#` 等显式过滤不受影响。
+### Added
 
-### 修复
+- Internal: `AdminConsoleAuth` (the console's authentication layer: session tokens / Basic / internal token / login lockout / CSRF) and `ShutdownCoordinator` (shutdown ordering) were extracted from `AdminPanelServer` and `JmqxApplication` respectively; `MqttPropertiesCodec` persists MQTT 5 message properties; `TopicFilterValidator` unifies topic filter validation.
+- Tests: regression tests for console login tokens / lockout / CSRF / path traversal / TLS, cluster slow-peer backpressure and resumption, persisted retained limits, 3.1.1 session expiry, rule engine depth limits and atomic replacement, password hash formats and more (183 in total).
+- Tests: a process-level "SIGTERM under traffic" test (real JVM, exit code 143, no crash log), wire-level MQTT 5 conformance tests, and regression tests for session takeover, async storage ordering, WebSocket handshake / fragmentation, slow-consumer backpressure and more.
+- `.mvn/jvm.config` with the built-in `--add-opens` compatibility flags (required since JDK 17).
 
-- MQTT 5 协议正确性：
-  - 同一 clientId 被新连接接管时，旧的 MQTT 5 连接先收到 DISCONNECT `0x8E`（Session taken over），其遗嘱消息、断连事件与缓存清理按“非正常断开”处理且只执行一次。
-  - 会话恢复时出站 inflight 消息遵守客户端的 Receive Maximum，超出部分等窗口释放后再发；入站 QoS 2 状态的恢复同样受限。
-  - UNSUBACK 返回每个主题的 reason code（成功为 0），此前 payload 为空。
-  - Retained 消息回放时保留 RETAIN 标志（MQTT-3.3.1-9），此前 QoS 也会在回放时丢失。
-  - SUBSCRIBE 的主题过滤器按 MQTT-4.7.3 / 4.8.2 校验，非法过滤器返回 `0x8F`（`$share` 的组名或过滤器非法返回 `0x9E`/`0x8F`）；PUBLISH 的空主题名返回 DISCONNECT `0x82` 并断开。
-  - 入站 QoS 2 状态与离线队列消息携带 MQTT 5 属性（payload 格式、消息过期、content type、response topic、correlation data、用户属性）并按消息过期丢弃；跨节点复制的 Retained 命令携带过期时间。
-  - 全局订阅表中共享组的 key 加入组名长度前缀，修复 `a`+`bc` 与 `ab`+`c` 两组哈希到同一条目。
-  - QoS 1/2 重试耗尽后放弃的消息计数（`jmqx_broker_inflight_abandoned_after_retries`）并打 WARNING 日志，不再静默丢弃。
-- 集群转发背压：对端停止读取时，帧按条带排队（每条带最多 10000 帧）并在通道可写后续发，超限才丢弃并计数（`jmqx_cluster_frames_dropped_slow_peer`）；此前写缓冲无界增长。
-- 集群转发的连接竞态：连接完成回调与发送线程争用条带锁时，可能为同一条带建立第二条连接，同一主题的帧被分流到两条 TCP 连接而乱序；现在只有不存在进行中的连接时才发起新连接。
-- MQTT 3.1.1 的持久会话（`cleanSession=0`）此前永不过期，现在默认 7 天后过期（`jmqx.broker.session.persistentExpirySeconds`，`0` 表示永不过期）；MQTT 5 会话仍以其 Session Expiry Interval 为准。
-- Retained 的落盘上限：`jmqx.retained.maxPersistedEntries` / `maxPersistedBytes` 此前只约束热缓存，磁盘上的 retained 集合可以无限增长；现在同样受限，`evict_lru` 会把最久未使用的消息从磁盘上删除（不会淘汰正在写入的主题）。
-- RocksDB 写失败不再只有日志：累计到指标 `jmqx_storage_rocksdb_write_failures`（首次及之后每 100 次打 SEVERE 日志）；新增 `jmqx_retained_rejected_capacity` / `jmqx_retained_rejected_too_large` / `jmqx_broker_publish_dropped_not_writable` 指标。
-- 空闲实例关机耗时：集群传输、元数据网关、Replicant 同步客户端与端点服务器关闭 EventLoop 时不再等待 2 秒静默期，SIGTERM 到退出约 0.5 秒。
-- `ChainedAclAuthorizer.close()` 现在关闭链上的每个 ACL 提供方（此前 Redis 连接池、HTTP 客户端在关闭时泄漏），单个提供方关闭失败不影响其余。
+### Changed
 
-- 优雅关机不再崩溃：此前 shutdown hook 先释放 RocksDB 再停止网络端点，带流量 SIGTERM 时协议线程会在已释放的原生句柄上调用 RocksDB，导致 JVM SIGSEGV。现在先停止端点并等待 EventLoop 终止，再依次关闭 handler、集群组件、存储，RocksDB 引擎最后释放；每一步独立隔离，任一步失败不影响后续清理。
-- 异步存储执行器关闭后不再回退为同步写（这是上述崩溃的直接触发路径）。
-- `exceptionCaught` 不再单独触发断连清理，并对每个连接的断连清理做幂等保护，修复遗嘱消息重复发布。
-- MQTT 5 CONNECT 中 Session Expiry Interval `0xFFFFFFFF`（永不过期）被解析为 0、导致断连后会话被立即清除的问题。
-- 异步存储写入按 `clientId` 绑定到固定工作线程：同一客户端的 QoS 1/2 inflight 与遗嘱写入不再因跨线程乱序而丢失或“复活”。
-- 下发离线队列中的消息时，队列副本改为在 inflight 记录落盘之后才删除（QoS 1 的异步落盘由同一工作队列保证顺序），关闭“崩溃时两处同时丢失”的窗口。
-- 同一 clientId 被新连接接管时，旧连接的断连清理与新建会话串行化，并且只有旧会话仍是当前会话时才删除：修复旧连接清理误删新会话、清空新会话状态、订阅泄漏；客户端在会话过期前重连时，过期回调不再清除其状态。
-- 全局订阅表中的共享组映射改为并发容器（原 `HashMap` 会在无锁的乐观读路径上被并发修改）。
-- WebSocket 端点：握手路径支持查询串（`/mqtt?username=...`，此前这类请求得不到响应直至客户端超时）；其他路径返回 404、非升级请求返回 426；分片的 WebSocket 消息会被重组后再交给 MQTT 解码；单帧上限由 64 KiB 提高到与 MQTT 报文上限一致。
-- MQTT 5：对未知 packet id 的 PUBREL 回复 PUBCOMP `0x92`；已建立连接上的第二个 CONNECT 回复 DISCONNECT `0x82` 并断开（此前会重走连接流程，连接被自身关闭且客户端得不到原因）。
-- 慢消费者背压：订阅者 socket 缓冲区超过高水位时，QoS 0 消息丢弃并计数（`PublishRouter#qos0DroppedNotWritable`），QoS 1/2 消息进入会话队列，缓冲区可写后继续发送；此前写缓冲会无界增长。
-- 集群元数据：禁用会截断 Raft 日志的空快照；Replicant 每次连接 Core 都先收到全量路由快照再进入增量流，修复日志被截断后重连节点丢失路由；节点路由按成员租约判断下线后再清理；Replicant 重连后重新注册本地路由。
+- The fat jar shrank from 146 MB to 87 MB: it no longer bundles the RocksDB native libraries for ppc64le / s390x / riscv64 / 32-bit / musl or the unused QUIC (HTTP/3) native library. Supported platforms are glibc Linux (amd64 / aarch64), macOS and Windows; Alpine images have to be built from source.
+- The console's built-in user list gained a "Password hash" column (salted or not, PBKDF2 iteration count) and warns when a fast digest is in use, suggesting a switch to pbkdf2 / bcrypt.
+- The cluster metadata path is `Raft-only` now; the in-memory pseudo-cluster gateway was removed.
+- Shared subscriptions were upgraded to "two-level round-robin" semantics:
+  - round-robin across nodes first,
+  - then round-robin across the clients within a node.
+- Cluster forwarding frames now carry delivery-plan semantics (regular subscriptions plus the set of shared groups).
+- `PUBLISH` routing always consults the local subscription table, which avoids missed local deliveries during the global route propagation window.
+- **Behavior change**: the default of `jmqx.broker.publish.noLocalEnabled` changed from `true` to `false`. The old default suppressed loopback for every client — clients never received their own publications, which contradicts the MQTT specification. The MQTT 5 No Local subscription option now always takes effect; subscriptions without it, and MQTT 3.1.1 clients, receive their own publications. Deployments that depend on the old behavior should set it to `true` explicitly.
 
-### 文档
+### Fixed
 
-- 配置参考：新增控制台 TLS / 会话 / 登录锁定配置、`jmqx.broker.session.persistentExpirySeconds`、`jmqx.retained.maxPersistedEntries` / `maxPersistedBytes`，补齐存储与持久化（`jmqx.storage.*`）、节点上报（`jmqx.admin.*`）、内置数据库认证、集群异步转发与成员租约、桥连接池等此前未记录的键；JDBC / Redis 存储密码的哈希格式说明。
-- 模块数更正为 9 个 Maven 模块；设计文档注明 `jmqx-session` / `jmqx-router` 等为逻辑子系统而非模块；环境要求统一为 JDK 25。
-- `docs/README.md` 索引补齐企业路线图（原重复的 `06-` 编号改为 `11-`）与 30 万连接里程碑文档。
-- 控制台文档新增登录与会话说明（token、锁定、CSRF、Basic）及 `/admin/login` / `logout` / `session` / `password` 接口；README 说明镜像以非特权用户运行与 fat jar 的原生库范围。
+- MQTT 5 protocol correctness:
+  - When a clientId is taken over by a new connection, the old MQTT 5 connection first receives DISCONNECT `0x8E` (Session taken over); its will message, disconnect event and cache cleanup are handled as an "abnormal disconnect" and run exactly once.
+  - On session resume, outbound inflight messages respect the client's Receive Maximum and the excess is sent once the window frees up; restoration of inbound QoS 2 state is limited the same way.
+  - UNSUBACK carries a reason code per topic (0 on success); the payload used to be empty.
+  - Retained message replay keeps the RETAIN flag (MQTT-3.3.1-9); the QoS was also lost on replay before.
+  - SUBSCRIBE topic filters are validated per MQTT-4.7.3 / 4.8.2 and an invalid filter gets `0x8F` (an invalid `$share` group name or filter gets `0x9E` / `0x8F`); an empty topic name in PUBLISH gets DISCONNECT `0x82` and the connection is closed.
+  - Inbound QoS 2 state and offline-queued messages carry MQTT 5 properties (payload format, message expiry, content type, response topic, correlation data, user properties) and are dropped on message expiry; retained commands replicated across nodes carry the expiry.
+  - Keys of shared groups in the global subscription table are prefixed with the group-name length, fixing `a`+`bc` and `ab`+`c` hashing to the same entry.
+  - Messages abandoned once QoS 1/2 retries are exhausted are counted (`jmqx_broker_inflight_abandoned_after_retries`) and logged at WARNING instead of being dropped silently.
+- Cluster forwarding backpressure: when a peer stops reading, frames queue per stripe (at most 10000 per stripe) and are sent once the channel is writable again; only frames beyond the limit are dropped and counted (`jmqx_cluster_frames_dropped_slow_peer`). The write buffer used to grow without bound.
+- Cluster forwarding connection race: when the connect-completion callback and a sending thread contended for a stripe lock, a second connection could be opened for the same stripe and frames of one topic were split across two TCP connections, reordering them. A new connection is now opened only when none is in progress.
+- MQTT 3.1.1 persistent sessions (`cleanSession=0`) never expired before; they now expire after 7 days by default (`jmqx.broker.session.persistentExpirySeconds`, `0` means never). MQTT 5 sessions still follow their Session Expiry Interval.
+- Persisted retained limits: `jmqx.retained.maxPersistedEntries` / `maxPersistedBytes` only constrained the hot cache before, while the retained set on disk could grow without bound. They now apply to disk as well, and `evict_lru` deletes the least recently used messages from disk (never the topic being written).
+- RocksDB write failures are no longer log-only: they accumulate in the `jmqx_storage_rocksdb_write_failures` metric (a SEVERE log entry on the first failure and on every 100th one afterwards); added the `jmqx_retained_rejected_capacity`, `jmqx_retained_rejected_too_large` and `jmqx_broker_publish_dropped_not_writable` metrics.
+- Idle shutdown time: the cluster transport, metadata gateway, Replicant sync client and endpoint servers no longer wait for a 2-second quiet period when shutting down their EventLoops, so an idle instance exits about 0.5 seconds after SIGTERM.
+- `ChainedAclAuthorizer.close()` now closes every ACL provider in the chain (Redis connection pools and HTTP clients used to leak on shutdown); one provider failing to close does not affect the others.
+- Graceful shutdown no longer crashes: the shutdown hook used to release RocksDB before stopping the network endpoints, so under traffic a SIGTERM let protocol threads call into RocksDB through freed native handles and the JVM died with SIGSEGV. Endpoints are now stopped first and their EventLoops awaited; handlers, cluster components and stores are then closed in order, with the RocksDB engine released last. Each step is isolated, and a failure in one does not prevent the remaining cleanup.
+- The async storage executor no longer falls back to synchronous writes after it has been shut down (the direct trigger of the crash above).
+- `exceptionCaught` no longer triggers disconnect cleanup on its own, and cleanup is idempotent per connection, fixing duplicated will publications.
+- A Session Expiry Interval of `0xFFFFFFFF` (never expires) in an MQTT 5 CONNECT was parsed as 0, so the session was cleared right after the disconnect.
+- Async storage writes are bound to a fixed worker thread per `clientId`: QoS 1/2 inflight and will writes of the same client no longer get lost or "resurrected" through cross-thread reordering.
+- When draining the offline queue, the queued copy is now deleted only after the inflight record has been persisted (ordering of the async QoS 1 write is guaranteed by the shared work queue), closing the window in which a crash lost both copies.
+- On takeover of a clientId, the old connection's disconnect cleanup is serialized with the creation of the new session and only deletes when the old session is still the current one. This fixes the old cleanup deleting the new session, wiping its state and leaking subscriptions. When a client reconnects before its session expires, the expiry callback no longer clears its state.
+- The shared-group map in the global subscription table is now a concurrent container (the previous `HashMap` was modified concurrently on the lock-free optimistic read path).
+- WebSocket endpoint: the handshake path accepts a query string (`/mqtt?username=...`; such requests used to get no response until the client timed out); other paths return 404 and non-upgrade requests 426; fragmented WebSocket messages are reassembled before MQTT decoding; the per-frame limit rose from 64 KiB to match the MQTT packet limit.
+- MQTT 5: a PUBREL with an unknown packet id gets PUBCOMP `0x92`; a second CONNECT on an established connection gets DISCONNECT `0x82` and is closed (it used to re-run the connection flow, closing the connection from within and leaving the client without a reason).
+- Slow-consumer backpressure: when a subscriber's socket buffer exceeds the high-water mark, QoS 0 messages are dropped and counted (`PublishRouter#qos0DroppedNotWritable`) and QoS 1/2 messages go into the session queue to be sent once the buffer is writable again; the write buffer used to grow without bound.
+- Cluster metadata: empty Raft snapshots, which truncated the log, are disabled; every time a Replicant connects to Core it first receives a full route snapshot before entering the incremental stream, fixing lost routes on nodes that reconnected after a truncated log; node routes are cleaned up only once the member lease reports the node as down; a Replicant re-registers its local routes after reconnecting.
+- Ambiguous naming in the ACL decision (`allowed` → `isDenied`).
+- A consistency risk in the local fallback when a Replicant fails to commit metadata.
+- Delayed the cleanup of offline access nodes so that zombie routes no longer linger.
 
-- 配置参考：移除从未生效的 `jmqx.auth.type`、`jmqx.auth.db.*`，改为实际读取的 `jmqx.auth.mysql.*` / `jmqx.auth.postgresql.*`；新增管理控制台配置章节。
-- 配置参考新增 `jmqx.broker.publish.noLocalEnabled`；控制台文档说明鉴权链 / ACL 链只在首次启动时从本地配置导入，之后以管理状态库为准。
+### Documentation
 
-### 新增
+- Configuration reference: added the console TLS / session / login lockout settings, `jmqx.broker.session.persistentExpirySeconds` and `jmqx.retained.maxPersistedEntries` / `maxPersistedBytes`; documented previously missing keys for storage and persistence (`jmqx.storage.*`), node reporting (`jmqx.admin.*`), built-in database authentication, cluster async forwarding and member leases, bridge connection pools and more; documented the hash formats for passwords stored in JDBC / Redis.
+- The module count was corrected to 9 Maven modules; the design document notes that `jmqx-session` / `jmqx-router` and the like are logical subsystems rather than modules; the environment requirement is JDK 25 throughout.
+- The `docs/README.md` index now covers the enterprise roadmap (renumbered from a duplicate `06-` to `11-`) and the 300k-connections milestone document.
+- The console document gained a login and session section (tokens, lockout, CSRF, Basic) and the `/admin/login` / `logout` / `session` / `password` endpoints; the README explains that the image runs as an unprivileged user and which native libraries the fat jar contains.
+- Configuration reference: removed `jmqx.auth.type` and `jmqx.auth.db.*`, which never took effect, in favor of the keys that are actually read — `jmqx.auth.mysql.*` / `jmqx.auth.postgresql.*`; added an admin console configuration chapter.
+- The configuration reference gained `jmqx.broker.publish.noLocalEnabled`; the console document explains that the auth chain / ACL chain are imported from the local configuration on first start only and that the admin state store is authoritative afterwards.
+- The documentation set was reorganized into Chinese volumes:
+  - Concepts and architecture
+  - Deployment and operations
+  - Best practices
+  - Complete configuration reference
+  - Cluster failure-drill handbook
+- Added `docs/README.md` as the documentation index page.
 
-- 内部：`AdminConsoleAuth`（控制台认证层：会话 token / Basic / 内部 token / 登录锁定 / CSRF）与 `ShutdownCoordinator`（关机顺序）分别从 `AdminPanelServer` 与 `JmqxApplication` 抽出；`MqttPropertiesCodec` 持久化 MQTT 5 消息属性；`TopicFilterValidator` 统一主题过滤器校验。
-- 测试：控制台登录 token / 锁定 / CSRF / 路径穿越 / TLS、集群慢对端背压与续发、Retained 落盘上限、3.1.1 会话过期、规则引擎深度限制与替换原子性、口令哈希格式等回归测试（共 183 个）。
+### Removed
 
-- 文档体系升级为中文分册：
-  - 概念与架构
-  - 部署与运维
-  - 最佳实践
-  - 配置项完整参考
-  - 集群故障演练手册
-- 新增 `docs/README.md` 文档索引页。
-- 新增 `.mvn/jvm.config`，内置 JDK 17 `--add-opens` 兼容参数。
-- 测试：进程级“带流量 SIGTERM”测试（真实 JVM、退出码 143、无崩溃日志）、MQTT 5 线缆级一致性测试，以及会话接管、异步存储顺序、WebSocket 握手/分帧、慢消费者背压等回归测试。
+- Unused code and invalid fallback paths in the cluster module, including `InMemoryMetadataCommandGateway`, `NoopMetadataCommandGateway` and `NoopMetadataReplicator`.
 
-### 变更
+## [1.0.0] - Initial milestone
 
-- Fat jar 由 146 MB 缩至 87 MB：不再打包 ppc64le / s390x / riscv64 / 32 位 / musl 的 RocksDB 原生库与未使用的 QUIC（HTTP/3）原生库；支持平台为 glibc Linux（amd64 / aarch64）、macOS 与 Windows，Alpine 镜像需自行从源码构建。
-- 控制台内置用户列表新增“密码哈希”列（是否加盐、PBKDF2 迭代次数），使用快速摘要算法时提示切换到 pbkdf2 / bcrypt。
+### Capabilities
 
-- 集群元数据路径切换为 `Raft-only`，移除内存伪集群网关。
-- 共享订阅链路升级为“两级轮询”语义：
-  - 先轮询节点
-  - 再轮询节点内客户端
-- 集群消息转发帧增加投递计划语义（普通订阅 + 共享组集合）。
-- `PUBLISH` 路由改为始终查询本地订阅表，避免全局路由传播窗口导致本地漏投递。
-- **行为变更**：`jmqx.broker.publish.noLocalEnabled` 默认值由 `true` 改为 `false`。此前默认对所有客户端抑制回环——客户端收不到自己发布的消息，不符合 MQTT 规范；现在 MQTT 5 的 No Local 订阅选项始终生效，未设置该选项的订阅与 MQTT 3.1.1 客户端会收到自己发布的消息。依赖旧行为的部署请显式设为 `true`。
+- Basic MQTT / MQTTS / WS / WSS access.
+- Session management, subscription management and basic routing.
+- Retained message storage (RocksDB).
+- Pluggable Auth/ACL (allow_all / http / file / redis / db).
+- Basic message bridging (Kafka / RocketMQ / MySQL).
 
-### 修复
-
-- 修复 ACL 判断命名语义歧义（`allowed` -> `isDenied`）。
-- 修复 Replicant 元数据提交失败时的本地 fallback 一致性风险。
-- 接入节点下线延迟清理流程，避免僵尸路由长期残留。
-- 清理集群模块中的未使用代码与无效兜底路径。
-
-### 移除
-
-- 移除：
-  - `InMemoryMetadataCommandGateway`
-  - `NoopMetadataCommandGateway`
-  - `NoopMetadataReplicator`
-
-## [1.0.0] - 初始里程碑
-
-### 能力
-
-- MQTT/MQTTS/WS/WSS 基础接入。
-- 会话管理、订阅管理、基础路由。
-- Retained 消息存储（RocksDB）。
-- Auth/ACL 插件化（allow_all/http/file/redis/db）。
-- 基础消息桥接（Kafka/RocketMQ/MySQL）。
-
+[Unreleased]: https://github.com/lcwSeven/jmqx/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/lcwSeven/jmqx/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/lcwSeven/jmqx/releases/tag/v1.0.0

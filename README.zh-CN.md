@@ -15,14 +15,14 @@
 全部使用指南、部署手册、调优最佳实践与参数表已集中维护在官方文档站（支持深浅主题、全文搜索、代码一键复制与中英文切换）：
 
 - **官方网站**：https://lcwseven.github.io/jmqx/?lang=zh-CN
-- **下载与获取**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#download（[GitHub Releases](https://github.com/lcwSeven/jmqx/releases)）
+- **下载**：[GitHub Releases 上的 v1.1.0](https://github.com/lcwSeven/jmqx/releases/tag/v1.1.0)（`jmqx-v1.1.0.tar.gz` + `SHA256SUMS.txt`，需 JDK 25）· [安装指南](https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#download) · [全部版本](https://github.com/lcwSeven/jmqx/releases)
 - **快速开始**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#quickstart
 - **功能特性**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#features
 - **部署与运维**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#deployment
 - **最佳实践**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#best-practices
 - **配置参考**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#config
 - **架构设计文档（开发者向）**：[docs/10-architecture-design.md](docs/10-architecture-design.md)
-- **更新日志**：[CHANGELOG.md](CHANGELOG.md) — 当前版本 **v1.1.0**（协议一致性、可靠性与控制台安全加固；从 1.0.0 升级前请先看开头的升级提示）
+- **更新日志**：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)（中文）· [CHANGELOG.md](CHANGELOG.md)（English，主版本）— 当前版本 **v1.1.0**（协议一致性、可靠性与控制台安全加固；从 1.0.0 升级前请先看开头的升级提示）
 
 ## 核心特性
 

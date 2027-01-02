@@ -15,13 +15,13 @@
 All guides, deployment playbooks, tuning best practices, and configuration references are maintained on the official documentation portal (light/dark themes, instant full-text search, one-click code copy, and English/Chinese switching):
 
 - **Official Website**: https://lcwseven.github.io/jmqx/
-- **Download**: https://lcwseven.github.io/jmqx/docs.html#download ([GitHub Releases](https://github.com/lcwSeven/jmqx/releases))
+- **Download**: [v1.1.0 on GitHub Releases](https://github.com/lcwSeven/jmqx/releases/tag/v1.1.0) (`jmqx-v1.1.0.tar.gz` + `SHA256SUMS.txt`, needs JDK 25) · [install guide](https://lcwseven.github.io/jmqx/docs.html#download) · [all releases](https://github.com/lcwSeven/jmqx/releases)
 - **Quick Start**: https://lcwseven.github.io/jmqx/docs.html#quickstart
 - **Features Guide**: https://lcwseven.github.io/jmqx/docs.html#features
 - **Deployment & Ops**: https://lcwseven.github.io/jmqx/docs.html#deployment
 - **Best Practices**: https://lcwseven.github.io/jmqx/docs.html#best-practices
 - **Configuration Reference**: https://lcwseven.github.io/jmqx/docs.html#config
-- **Changelog**: [CHANGELOG.md](CHANGELOG.md) — current release **v1.1.0** (protocol conformance, reliability and console security hardening; read the upgrade notes before updating from 1.0.0)
+- **Changelog**: [CHANGELOG.md](CHANGELOG.md) (English, primary) · [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) (简体中文) — current release **v1.1.0** (protocol conformance, reliability and console security hardening; read the upgrade notes before updating from 1.0.0)
 - **Architecture Design (Contributors)**: [docs/10-architecture-design.md](docs/10-architecture-design.md)
 
 ## Key Capabilities
