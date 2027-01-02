@@ -28,7 +28,7 @@ All guides, deployment playbooks, tuning best practices, and configuration refer
 - **Changelog**: [CHANGELOG.md](CHANGELOG.md) (English, primary) · [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) (简体中文) — current release **v1.2.0** (`jmqx-spi` plugin framework, official Helm chart, OpenAPI 3.0.3, JMH benchmarks, and CI quality gates)
 - **Architecture Design (Contributors)**: [docs/10-architecture-design.md](docs/10-architecture-design.md)
 - **REST API (OpenAPI 3.0.3)**: [docs/openapi.yaml](docs/openapi.yaml)
-- **JMH Microbenchmarks**: [jmqx-bench/README.md](jmqx-bench/README.md)
+- **Benchmarks & Interop Matrix**: [docs/BENCHMARKS.md](docs/BENCHMARKS.md) · [jmqx-bench/README.md](jmqx-bench/README.md)
 
 ## Key Capabilities
 

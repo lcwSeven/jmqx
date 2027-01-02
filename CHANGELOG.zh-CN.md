@@ -8,12 +8,16 @@ JMQX 的重要功能变更与架构调整都记录在这里。更新日志以[�
 
 ### 新增
 
+- **第三方 MQTT 3.1.1 & 5.0 互通测试矩阵**：新增 `PahoMqttInteropTest`（Eclipse Paho MQTT v3/v5，覆盖 TCP + WebSocket + RocksDB 持久化）、`scripts/interop/mqttjs-interop.mjs`（Node.js MQTT.js 5.x，TCP + WebSocket）与 `scripts/interop/mosquitto-interop.sh`（`mosquitto_pub`/`mosquitto_sub` CLI v3.1.1 & v5.0），并全部接入 CI（`build-and-test` 与新增 `interop-and-containers` 任务）。
+- **Testcontainers 真实外部组件集成测试**：在 `jmqx-plugin` 新增 `ExternalProvidersTestcontainersTest`（Testcontainers `1.21.4`，`@Testcontainers(disabledWithoutDocker = true)`），基于真实 `redis:7-alpine`、`postgres:16-alpine` 与 `apache/kafka-native:3.8.0` 容器验证 `RedisAuthProvider`/`RedisAclAuthorizer`、`JdbcAuthProvider`/`JdbcBatchedRuleSink` 及 `KafkaBatchedRuleSink`/`KafkaMessageBridge`；CI 强校验 3 项容器测试全部执行且零跳过。
+- **可复现压测套件与公开基准报告**：增强 `jmqx-bench`（新增 `--durationSeconds`、`--measureLatency`、`--subscribeMode`、20 Hz 平滑发包节奏、`LatencyTracker` P50/P95/P99/Max 与 `JmqxBenchConfigAndLatencyTest`）；新增一键复现脚本 `scripts/bench/run-reproducible-bench.sh` 与含完整硬件环境、实测数据及互通矩阵的 `docs/BENCHMARKS.md`。
 - **Raft 真实压缩快照与日志截断**：新增确定性分片状态机 `CompactedMetadataState`（覆盖全部 10 个元数据命名空间，`session.client` `online` 采用有界 LRU，排除一次性 `kick`/`auth_cache_evict`）与原子写入 + CRC32 校验的 `MetadataSnapshotCodec`（`jmqx-metadata-snapshot.bin`，突破 64 KB `writeUTF` 限制）；已完整接入 `SofaJraftConsensusEngine` 与 `SofaJraftMetadataCommandGateway`（含 `InstallSnapshot` 过期条目补偿删除），默认开启 `snapshotIntervalSecs: 1800` 并暴露 `jmqx_cluster_raft_snapshot_*` Prometheus 指标，配套 `CompactedMetadataStateAndCodecTest` 与 `SofaJraftSnapshotAndChaosTest`。
 - **崩溃恢复与 Raft 故障切换测试**：新增 `BrokerRestartRecoveryIntegrationTest`（覆盖 QoS 1/2、Will、Retained、持久会话与离线队列的 RocksDB 重启无损恢复）、`AsyncStoresAndDispatcherTest` 以及 `SofaJraftClusterFailoverTest`（真实 3 节点选主、复制、Leader 宕机切换与重启日志重放）。
 - **测试覆盖率强化与 CI 门禁**：新增 `BrokerPropertiesTest`、`RocksDbAdminStateStoreAndCodecTest`、`BuiltInDatabaseUserServiceTest`、`JmqxMetadataProjectionHandlersTest` 与 `AdminApiV1EndToEndTest`（共 221 项测试通过，JaCoCo 总行覆盖率由 54.6% 提升至 65.7%）；新增 `.github/workflows/bench.yml`（JMH 定时/手动回归工作流）并在 `ci.yml` 中启用 60% 总行覆盖率门禁。
 
 ### 修复
 
+- 按 MQTT 5.0 规范 §3.2.2.3.3，在 `CONNACK` 中省略默认值 `RECEIVE_MAXIMUM`（`65535`，缺省即表示 `65535`），修复与 Eclipse Paho MQTT v5 1.2.5 客户端的互通问题（该版本将属性 `0x21` 按有符号 `short` 解析为 `-1`，导致首次发布即报 `MqttException(32202)`）。
 - 修复 `RocksDbAdminStateStore.replayPersistedState()` 在重启回放时因 `cluster-config:` 字典序早于 `cluster-summary:` 而先生成占位摘要、导致原集群显示名与 seed 节点被覆盖的问题。
 
 ## [1.2.0] - 2027-01-02

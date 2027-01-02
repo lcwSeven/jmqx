@@ -26,6 +26,7 @@
 
 - [SPI Extension Guide (`jmqx-spi`) / SPI 扩展开发指南](SPI_GUIDE.md)
 - [Standalone SPI Plugin Demo (`examples/spi-plugin-demo`)](../examples/spi-plugin-demo/README.md)
+- [Reproducible Benchmarks & Interop Matrix / 可复现压测报告与互通矩阵](BENCHMARKS.md)
 - [JMH Microbenchmarks & Load Generator (`jmqx-bench`)](../jmqx-bench/README.md)
 
 ## Roadmaps, Milestones & Releases / 路线图与版本记录

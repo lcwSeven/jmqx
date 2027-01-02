@@ -4,7 +4,7 @@ export const TUNING_CHAPTERS = [
     group: "Performance Tuning & Config Reference",
     title: "Performance Tuning, Capacity Planning & Benchmark Guide",
     breadcrumb: "Performance Tuning & Config Reference / Tuning & Benchmark",
-    lead: "Covers JVM and Linux kernel tuning, topic and security best practices, single-node capacity sizing, and all 16 CLI flags of the built-in benchmark tool jmqx-bench.",
+    lead: "Covers JVM and Linux kernel tuning, topic and security best practices, single-node capacity sizing, and all 19 CLI flags of the built-in benchmark tool jmqx-bench.",
     source: "jmqx-bench/src/main/java/com/jmqx/bench/JmqxBenchApplication.java",
     html: `
 <h2 id="bp-sizing">Single-Node Capacity Reference (JDK 25 + ZGC + Compact Headers)</h2>
@@ -68,6 +68,9 @@ net.core.wmem_max = 16777216</code></pre>
       <tr><td><code>--payloadBytes</code></td><td><code>128</code></td><td>Payload size per message in bytes</td></tr>
       <tr><td><code>--qos</code></td><td><code>0</code></td><td>Publish QoS level (supports <code>0</code> / <code>1</code>)</td></tr>
       <tr><td><code>--reportSeconds</code></td><td><code>5</code></td><td>Statistics reporting interval (seconds)</td></tr>
+      <tr><td><code>--durationSeconds</code></td><td><code>0</code></td><td>Auto-exit duration in seconds (<code>0</code> runs indefinitely; <code>&gt; 0</code> prints <code>[SUMMARY]</code> and exits)</td></tr>
+      <tr><td><code>--measureLatency</code></td><td><code>false</code></td><td>Embed nanosecond timestamp header (<code>payloadBytes &gt;= 16</code>) to report P50/P95/P99/Max latency</td></tr>
+      <tr><td><code>--subscribeMode</code></td><td><code>wildcard</code></td><td>Subscription mode: <code>wildcard</code> (<code>topicPrefix/#</code>) or <code>exact</code> (1:1 per shard)</td></tr>
     </tbody>
   </table>
 </div>
@@ -98,7 +101,7 @@ java -cp "jmqx-bench/target/classes:$(cat jmqx-bench/target/bench.cp)" \\
   -Dexec.mainClass=org.openjdk.jmh.Main \\
   -Dexec.args="BrokerHotPathBenchmark -f 0 -wi 1 -i 1 -r 100ms -w 100ms"</code></pre>
 </div>
-<p>Automated JMH regression thresholds run on schedule and manual dispatch via <a href="https://github.com/lcwSeven/jmqx/blob/master/.github/workflows/bench.yml" target="_blank" rel="noreferrer noopener">.github/workflows/bench.yml ↗</a>.</p>
+<p>See <a href="https://github.com/lcwSeven/jmqx/blob/master/docs/BENCHMARKS.md" target="_blank" rel="noreferrer noopener">docs/BENCHMARKS.md ↗</a> for the full reproducible benchmark report and client interoperability matrix (one-command runner: <a href="https://github.com/lcwSeven/jmqx/blob/master/scripts/bench/run-reproducible-bench.sh" target="_blank" rel="noreferrer noopener">scripts/bench/run-reproducible-bench.sh ↗</a>). Automated JMH regression thresholds run on schedule and manual dispatch via <a href="https://github.com/lcwSeven/jmqx/blob/master/.github/workflows/bench.yml" target="_blank" rel="noreferrer noopener">.github/workflows/bench.yml ↗</a>.</p>
 `
   },
   {

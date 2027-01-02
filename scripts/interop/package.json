@@ -1,0 +1,12 @@
+{
+  "name": "jmqx-mqttjs-interop",
+  "private": true,
+  "type": "module",
+  "description": "MQTT.js 3.1.1 & 5.0 interoperability test suite against a live JMQX broker",
+  "scripts": {
+    "test": "node mqttjs-interop.mjs"
+  },
+  "dependencies": {
+    "mqtt": "^5.10.0"
+  }
+}

@@ -659,10 +659,16 @@ final class ConnectProcessor {
             MqttProperties.MqttPropertyType.TOPIC_ALIAS_MAXIMUM.value(),
             MqttProtocolSupport.DEFAULT_TOPIC_ALIAS_MAXIMUM
         ));
-        properties.add(new MqttProperties.IntegerProperty(
-            MqttProperties.MqttPropertyType.RECEIVE_MAXIMUM.value(),
-            SessionState.DEFAULT_RECEIVE_MAXIMUM
-        ));
+        // MQTT 5.0 §3.2.2.3.3: when Receive Maximum is omitted, the protocol default is 65535.
+        // Eclipse Paho MQTT v5 1.2.5 decodes property 0x21 using signed readShort(), turning
+        // 0xFFFF into -1 and rejecting every publish with MqttException(32202). Omitting the
+        // default preserves full 65535 capacity and avoids that interop failure.
+        if (SessionState.DEFAULT_RECEIVE_MAXIMUM < 65535) {
+            properties.add(new MqttProperties.IntegerProperty(
+                MqttProperties.MqttPropertyType.RECEIVE_MAXIMUM.value(),
+                SessionState.DEFAULT_RECEIVE_MAXIMUM
+            ));
+        }
         if (maxAllowedQos < 2) {
             properties.add(new MqttProperties.IntegerProperty(
                 MqttProperties.MqttPropertyType.MAXIMUM_QOS.value(),

@@ -27,7 +27,7 @@
 - **配置参考**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#config
 - **架构设计文档（开发者向）**：[docs/10-architecture-design.md](docs/10-architecture-design.md)
 - **REST API 契约（OpenAPI 3.0.3）**：[docs/openapi.yaml](docs/openapi.yaml)
-- **JMH 微基准测试**：[jmqx-bench/README.md](jmqx-bench/README.md)
+- **压测报告与互通矩阵**：[docs/BENCHMARKS.md](docs/BENCHMARKS.md) · [jmqx-bench/README.md](jmqx-bench/README.md)
 - **更新日志**：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)（中文）· [CHANGELOG.md](CHANGELOG.md)（English，主版本）— 当前版本 **v1.2.0**（新增 `jmqx-spi` 插件体系与示例工程、官方 Helm Chart、OpenAPI 3.0.3、JMH 微基准与完整 CI 门禁）
 
 ## 核心特性

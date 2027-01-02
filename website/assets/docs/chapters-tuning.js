@@ -4,7 +4,7 @@ export const TUNING_CHAPTERS = [
     group: "性能调优与配置参考",
     title: "性能调优、容量规划与压测指南",
     breadcrumb: "性能调优与配置参考 / Tuning & Benchmark",
-    lead: "涵盖 JVM 与 Linux 内核调优、主题与安全策略最佳实践、单节点容量参考规格，以及内置压测工具 jmqx-bench 的全部 16 个 CLI 参数说明。",
+    lead: "涵盖 JVM 与 Linux 内核调优、主题与安全策略最佳实践、单节点容量参考规格，以及内置压测工具 jmqx-bench 的全部 19 个 CLI 参数说明。",
     source: "jmqx-bench/src/main/java/com/jmqx/bench/JmqxBenchApplication.java",
     html: `
 <h2 id="bp-sizing">单节点容量规划参考（JDK 25 + ZGC + Compact Headers）</h2>
@@ -68,6 +68,9 @@ net.core.wmem_max = 16777216</code></pre>
       <tr><td><code>--payloadBytes</code></td><td><code>128</code></td><td>单条消息载荷字节数</td></tr>
       <tr><td><code>--qos</code></td><td><code>0</code></td><td>发布 QoS（支持 <code>0</code> / <code>1</code>）</td></tr>
       <tr><td><code>--reportSeconds</code></td><td><code>5</code></td><td>统计日志打印周期（秒）</td></tr>
+      <tr><td><code>--durationSeconds</code></td><td><code>0</code></td><td>运行时长（秒）；<code>0</code> 为持续运行，<code>&gt; 0</code> 到期自动输出 <code>[SUMMARY]</code> 并退出</td></tr>
+      <tr><td><code>--measureLatency</code></td><td><code>false</code></td><td>开启端到端延迟采样（<code>payloadBytes &gt;= 16</code> 时写入纳秒时间戳，统计 P50/P95/P99/Max）</td></tr>
+      <tr><td><code>--subscribeMode</code></td><td><code>wildcard</code></td><td>订阅模式：<code>wildcard</code>（<code>topicPrefix/#</code>）或 <code>exact</code>（按分片 1:1 精确订阅）</td></tr>
     </tbody>
   </table>
 </div>
@@ -98,7 +101,7 @@ java -cp "jmqx-bench/target/classes:$(cat jmqx-bench/target/bench.cp)" \\
   -Dexec.mainClass=org.openjdk.jmh.Main \\
   -Dexec.args="BrokerHotPathBenchmark -f 0 -wi 1 -i 1 -r 100ms -w 100ms"</code></pre>
 </div>
-<p>CI 已通过 <a href="https://github.com/lcwSeven/jmqx/blob/master/.github/workflows/bench.yml" target="_blank" rel="noreferrer noopener">.github/workflows/bench.yml ↗</a> 定时与手动执行 JMH 性能回归门禁。</p>
+<p>完整可复现压测报告与第三方客户端互通矩阵见 <a href="https://github.com/lcwSeven/jmqx/blob/master/docs/BENCHMARKS.md" target="_blank" rel="noreferrer noopener">docs/BENCHMARKS.md ↗</a>（一键复现脚本：<a href="https://github.com/lcwSeven/jmqx/blob/master/scripts/bench/run-reproducible-bench.sh" target="_blank" rel="noreferrer noopener">scripts/bench/run-reproducible-bench.sh ↗</a>）。CI 已通过 <a href="https://github.com/lcwSeven/jmqx/blob/master/.github/workflows/bench.yml" target="_blank" rel="noreferrer noopener">.github/workflows/bench.yml ↗</a> 定时与手动执行 JMH 性能回归门禁。</p>
 `
   },
   {

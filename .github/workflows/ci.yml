@@ -141,3 +141,109 @@ jobs:
           (exec 3<>/dev/tcp/127.0.0.1/1883) && echo "mqtt listener open"
           docker rm -f jmqx-ci >/dev/null && docker volume rm jmqx-ci-data >/dev/null
           [ "$status" = "healthy" ]
+
+  interop-and-containers:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Mosquitto CLI clients
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mosquitto-clients
+
+      - name: Run Testcontainers integration suite (Redis, PostgreSQL, Kafka)
+        run: |
+          ./mvnw -B -pl jmqx-plugin -am \
+            -Dtest=ExternalProvidersTestcontainersTest \
+            -Dsurefire.failIfNoSpecifiedTests=false test
+          python3 - <<'EOF'
+          import sys, xml.etree.ElementTree as ET
+          report = "jmqx-plugin/target/surefire-reports/TEST-com.jmqx.integration.ExternalProvidersTestcontainersTest.xml"
+          root = ET.parse(report).getroot()
+          tests = int(root.attrib.get("tests", "0"))
+          skipped = int(root.attrib.get("skipped", "0"))
+          failures = int(root.attrib.get("failures", "0"))
+          errors = int(root.attrib.get("errors", "0"))
+          print(f"Testcontainers report: tests={tests}, skipped={skipped}, failures={failures}, errors={errors}")
+          if tests < 3 or skipped > 0 or failures > 0 or errors > 0:
+              print("FAIL: Expected all 3 Testcontainers tests to execute and pass without skips.", file=sys.stderr)
+              sys.exit(1)
+          EOF
+
+      - name: Package Fat JAR for live client interop suite
+        run: ./mvnw -B -pl jmqx-app -am -DskipTests package
+
+      - name: Run MQTT.js & Mosquitto CLI interop suites against live JMQX broker
+        run: |
+          WORK_DIR="$(mktemp -d)"
+          BROKER_LOG="${WORK_DIR}/broker.log"
+          BROKER_PID=""
+          cleanup() {
+            rc=$?
+            if [ -n "$BROKER_PID" ] && kill -0 "$BROKER_PID" 2>/dev/null; then
+              kill -TERM "$BROKER_PID" 2>/dev/null || true
+              wait "$BROKER_PID" 2>/dev/null || true
+            fi
+            if [ "$rc" -ne 0 ] && [ -f "$BROKER_LOG" ]; then
+              echo "=== Broker log tail ===" >&2
+              tail -n 60 "$BROKER_LOG" >&2 || true
+            fi
+            rm -rf "$WORK_DIR"
+          }
+          trap cleanup EXIT
+
+          java -Xms512m -Xmx1g -XX:+UseZGC -XX:+UseCompactObjectHeaders \
+            --add-opens=java.base/java.util=ALL-UNNAMED \
+            --add-opens=java.base/java.lang=ALL-UNNAMED \
+            -Djmqx.node.id=interop-ci \
+            -Djmqx.broker.host=127.0.0.1 \
+            -Djmqx.broker.port=11883 \
+            -Djmqx.broker.mqtts.enabled=false \
+            -Djmqx.broker.websocket.enabled=true \
+            -Djmqx.broker.websocket.host=127.0.0.1 \
+            -Djmqx.broker.websocket.port=18083 \
+            -Djmqx.broker.wss.enabled=false \
+            -Djmqx.admin.enabled=false \
+            -Djmqx.admin.panel.enabled=true \
+            -Djmqx.admin.panel.host=127.0.0.1 \
+            -Djmqx.admin.panel.port=18181 \
+            -Djmqx.storage.rocksdb.path="${WORK_DIR}/rocksdb" \
+            -Djmqx.storage.durability=balanced \
+            -Djmqx.cluster.role=core \
+            -Djmqx.cluster.core.bindHost=127.0.0.1 \
+            -Djmqx.cluster.core.port=17810 \
+            -Djmqx.cluster.coreEndpoints=127.0.0.1:17810 \
+            -Djmqx.cluster.message.bindHost=127.0.0.1 \
+            -Djmqx.cluster.message.port=17910 \
+            -Djmqx.cluster.message.advertiseEndpoint=127.0.0.1:17910 \
+            -Djmqx.cluster.raft.serverId=127.0.0.1:27810 \
+            -Djmqx.cluster.raft.initialConf=127.0.0.1:27810 \
+            -Djmqx.cluster.raft.dataPath="${WORK_DIR}/raft" \
+            -Djmqx.cluster.nodeEndpoints=interop-ci=127.0.0.1:17910 \
+            -jar jmqx-app/target/jmqx-app.jar >"$BROKER_LOG" 2>&1 &
+          BROKER_PID=$!
+
+          for _ in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:18181/healthz >/dev/null 2>&1; then
+              break
+            fi
+            sleep 0.5
+          done
+          curl -fsS http://127.0.0.1:18181/healthz; echo
+
+          npm --prefix scripts/interop ci --no-audit --no-fund
+          JMQX_HOST=127.0.0.1 JMQX_MQTT_PORT=11883 JMQX_WS_PORT=18083 node scripts/interop/mqttjs-interop.mjs
+          JMQX_HOST=127.0.0.1 JMQX_MQTT_PORT=11883 bash scripts/interop/mosquitto-interop.sh

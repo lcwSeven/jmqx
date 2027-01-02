@@ -49,8 +49,10 @@ import org.slf4j.Logger;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
@@ -67,10 +69,13 @@ import java.util.concurrent.atomic.AtomicLong;
 public class JmqxBenchApplication {
     private static final Logger LOG = Loggers.getLogger(JmqxBenchApplication.class);
     private static final AttributeKey<String> CLIENT_ID = AttributeKey.valueOf("jmqx.bench.clientId");
+    private static final AttributeKey<Integer> CLIENT_INDEX = AttributeKey.valueOf("jmqx.bench.clientIndex");
     private static final int MAX_MQTT_MESSAGE_SIZE = 256 * 1024;
+    private static final int PUBLISH_TICKS_PER_SECOND = 20;
 
     private final BenchConfig config;
     private final BenchMetrics metrics = new BenchMetrics();
+    private final LatencyTracker latencyTracker = new LatencyTracker();
     private final EventLoopGroup ioGroup;
     private final ScheduledExecutorService scheduler;
     private final Map<String, Channel> activeChannels = new ConcurrentHashMap<>();
@@ -78,8 +83,11 @@ public class JmqxBenchApplication {
     private final AtomicLong publishRoundRobin = new AtomicLong(0);
     private final byte[] publishPayload;
     private final String subscribeFilter;
+    private final CountDownLatch doneLatch = new CountDownLatch(1);
 
     private volatile boolean running = true;
+    private volatile long startNanos = System.nanoTime();
+    private double publishQuotaAccumulator = 0.0;
     private Bootstrap bootstrap;
 
     public JmqxBenchApplication(BenchConfig config) {
@@ -101,19 +109,30 @@ public class JmqxBenchApplication {
         JmqxBenchApplication app = new JmqxBenchApplication(config);
         Runtime.getRuntime().addShutdownHook(new Thread(app::shutdown));
         app.start();
-        Thread.currentThread().join();
+        if (config.durationSeconds > 0) {
+            boolean completed = app.doneLatch.await(config.durationSeconds + 10L, TimeUnit.SECONDS);
+            if (!completed) {
+                app.finishAndPrintSummary();
+            }
+        } else {
+            Thread.currentThread().join();
+        }
     }
 
     private void start() {
-        LOG.info("JMQX-BENCH start host={}, port={}, clients={}, connectRatePerSec={}, subscribe={}, publishRatePerSec={}, payloadBytes={}, qos={}",
+        this.startNanos = System.nanoTime();
+        LOG.info("JMQX-BENCH start host={}, port={}, clients={}, connectRatePerSec={}, subscribe={}, subscribeMode={}, publishRatePerSec={}, payloadBytes={}, qos={}, measureLatency={}, durationSeconds={}",
             config.host,
             config.port,
             config.clientCount,
             config.connectRatePerSecond,
             config.subscribe,
+            config.subscribeMode,
             config.publishRatePerSecond,
             config.payloadBytes,
-            config.qos);
+            config.qos,
+            config.measureLatency,
+            config.durationSeconds);
 
         bootstrap = new Bootstrap()
             .group(ioGroup)
@@ -133,7 +152,11 @@ public class JmqxBenchApplication {
             });
 
         scheduler.scheduleAtFixedRate(this::printStats, config.reportIntervalSeconds, config.reportIntervalSeconds, TimeUnit.SECONDS);
-        scheduler.scheduleAtFixedRate(this::publishTick, 1, 1, TimeUnit.SECONDS);
+        long tickPeriodMs = 1000L / PUBLISH_TICKS_PER_SECOND;
+        scheduler.scheduleAtFixedRate(this::publishTick, tickPeriodMs, tickPeriodMs, TimeUnit.MILLISECONDS);
+        if (config.durationSeconds > 0) {
+            scheduler.schedule(this::finishAndPrintSummary, config.durationSeconds, TimeUnit.SECONDS);
+        }
         scheduler.execute(this::connectRampUp);
     }
 
@@ -144,14 +167,14 @@ public class JmqxBenchApplication {
 
         for (int i = 0; i < config.clientCount && running; i++) {
             String clientId = config.clientPrefix + "-" + i;
-            connectOne(clientId);
+            connectOne(clientId, i);
             if (delayNanos > 0) {
                 sleepNanos(delayNanos);
             }
         }
     }
 
-    private void connectOne(String clientId) {
+    private void connectOne(String clientId, int clientIndex) {
         metrics.connectAttempt.incrementAndGet();
         ChannelFuture future = bootstrap.connect(config.host, config.port);
         future.addListener(connectFuture -> {
@@ -165,6 +188,7 @@ public class JmqxBenchApplication {
             }
             Channel channel = future.channel();
             channel.attr(CLIENT_ID).set(clientId);
+            channel.attr(CLIENT_INDEX).set(clientIndex);
             channel.writeAndFlush(buildConnectMessage(clientId));
         });
     }
@@ -187,7 +211,14 @@ public class JmqxBenchApplication {
             return;
         }
 
-        int total = config.publishRatePerSecond;
+        publishQuotaAccumulator += (double) config.publishRatePerSecond / PUBLISH_TICKS_PER_SECOND;
+        int total = (int) publishQuotaAccumulator;
+        if (total <= 0) {
+            return;
+        }
+        publishQuotaAccumulator -= total;
+
+        boolean stampLatency = config.measureLatency && publishPayload.length >= LatencyTracker.HEADER_BYTES;
         long start = publishRoundRobin.getAndAdd(total);
         for (int i = 0; i < total; i++) {
             Channel channel = channels.get((int) Math.floorMod(start + i, channels.size()));
@@ -196,7 +227,10 @@ public class JmqxBenchApplication {
                 continue;
             }
             String topic = config.topicPrefix + "/" + Math.floorMod(start + i, config.topicShards);
-            ByteBuf payload = Unpooled.wrappedBuffer(publishPayload);
+            byte[] payloadBytes = stampLatency
+                ? LatencyTracker.buildTimestampedPayload(publishPayload, System.nanoTime())
+                : publishPayload;
+            ByteBuf payload = Unpooled.wrappedBuffer(payloadBytes);
             MqttMessageBuilders.PublishBuilder publishBuilder = MqttMessageBuilders.publish()
                 .topicName(topic)
                 .retained(false)
@@ -227,6 +261,17 @@ public class JmqxBenchApplication {
         long recvPublish = metrics.recvPublish.get();
         long error = metrics.errorCount.get();
 
+        if (config.measureLatency) {
+            LatencyTracker.LatencySnapshot lat = latencyTracker.snapshot();
+            LOG.info(String.format(
+                Locale.ROOT,
+                "[STATS] online=%d, connectAttempt=%d, connectSuccess=%d, connectFail=%d, subAck=%d, publishSuccess=%d, publishFail=%d, recvPublish=%d, p50Ms=%.2f, p95Ms=%.2f, p99Ms=%.2f, maxMs=%.2f, error=%d",
+                online, connectAttempt, connectSuccess, connectFail, subscribeAck,
+                publishSuccess, publishFail, recvPublish,
+                lat.p50Ms(), lat.p95Ms(), lat.p99Ms(), lat.maxMs(), error
+            ));
+            return;
+        }
         LOG.info("[STATS] online={}, connectAttempt={}, connectSuccess={}, connectFail={}, subAck={}, publishSuccess={}, publishFail={}, recvPublish={}, error={}",
             online,
             connectAttempt,
@@ -237,6 +282,31 @@ public class JmqxBenchApplication {
             publishFail,
             recvPublish,
             error);
+    }
+
+    private void finishAndPrintSummary() {
+        double elapsedSec = Math.max((System.nanoTime() - startNanos) / 1_000_000_000.0, 0.001);
+        long online = activeChannels.size();
+        long connectSuccess = metrics.connectSuccess.get();
+        long connectFail = metrics.connectFail.get();
+        long subscribeAck = metrics.subscribeAck.get();
+        long publishSuccess = metrics.publishSuccess.get();
+        long publishFail = metrics.publishFail.get();
+        long recvPublish = metrics.recvPublish.get();
+        long error = metrics.errorCount.get();
+        double publishRateAvg = publishSuccess / elapsedSec;
+        double recvRateAvg = recvPublish / elapsedSec;
+        LatencyTracker.LatencySnapshot lat = latencyTracker.snapshot();
+        LOG.info(String.format(
+            Locale.ROOT,
+            "[SUMMARY] elapsedSec=%.2f, online=%d, connectSuccess=%d, connectFail=%d, subAck=%d, publishSuccess=%d, publishFail=%d, publishRateAvg=%.1f, recvPublish=%d, recvRateAvg=%.1f, latSamples=%d, p50Ms=%.2f, p95Ms=%.2f, p99Ms=%.2f, maxMs=%.2f, error=%d",
+            elapsedSec, online, connectSuccess, connectFail, subscribeAck,
+            publishSuccess, publishFail, publishRateAvg,
+            recvPublish, recvRateAvg,
+            lat.count(), lat.p50Ms(), lat.p95Ms(), lat.p99Ms(), lat.maxMs(), error
+        ));
+        shutdown();
+        doneLatch.countDown();
     }
 
     private void shutdown() {
@@ -252,7 +322,8 @@ public class JmqxBenchApplication {
             }
         });
         activeChannels.clear();
-        ioGroup.shutdownGracefully();
+        ioGroup.shutdownGracefully(0L, 2L, TimeUnit.SECONDS);
+        doneLatch.countDown();
     }
 
     private int nextPacketId() {
@@ -336,21 +407,31 @@ public class JmqxBenchApplication {
                 activeChannels.put(clientId, ctx.channel());
             }
             if (config.subscribe) {
-                ctx.writeAndFlush(buildSubscribeMessage());
+                Integer idx = ctx.channel().attr(CLIENT_INDEX).get();
+                ctx.writeAndFlush(buildSubscribeMessage(idx == null ? 0 : idx));
             }
         }
 
         private void onInboundPublish(ChannelHandlerContext ctx, MqttPublishMessage message) {
             metrics.recvPublish.incrementAndGet();
+            if (config.measureLatency) {
+                long latencyNanos = LatencyTracker.extractLatencyNanos(message.payload(), System.nanoTime());
+                if (latencyNanos >= 0L) {
+                    latencyTracker.recordNanos(latencyNanos);
+                }
+            }
             if (message.fixedHeader().qosLevel() == MqttQoS.AT_LEAST_ONCE) {
                 ctx.writeAndFlush(MqttMessageBuilders.pubAck().packetId(message.variableHeader().packetId()).build());
             }
         }
 
-        private MqttSubscribeMessage buildSubscribeMessage() {
+        private MqttSubscribeMessage buildSubscribeMessage(int clientIndex) {
+            String filter = "exact".equals(config.subscribeMode)
+                ? config.topicPrefix + "/" + Math.floorMod(clientIndex, config.topicShards)
+                : subscribeFilter;
             return MqttMessageBuilders.subscribe()
                 .messageId(nextPacketId())
-                .addSubscription(MqttQoS.valueOf(config.qos), subscribeFilter)
+                .addSubscription(MqttQoS.valueOf(config.qos), filter)
                 .build();
         }
     }
@@ -378,26 +459,29 @@ public class JmqxBenchApplication {
      * @author liucaiwen
      * @date 2026/4/9
      */
-    private static class BenchConfig {
-        private boolean help;
-        private String host = "127.0.0.1";
-        private int port = 1883;
-        private int clientCount = 30_000;
-        private int connectRatePerSecond = 2_000;
-        private int connectTimeoutMs = 5_000;
-        private int ioThreads = Math.max(Runtime.getRuntime().availableProcessors(), 4);
-        private String clientPrefix = "bench-client";
-        private int keepAliveSeconds = 120;
-        private boolean cleanSession = true;
-        private boolean subscribe = false;
-        private String topicPrefix = "bench/topic";
-        private int topicShards = 1024;
-        private int publishRatePerSecond = 0;
-        private int payloadBytes = 128;
-        private int qos = 0;
-        private int reportIntervalSeconds = 5;
+    static class BenchConfig {
+        boolean help;
+        String host = "127.0.0.1";
+        int port = 1883;
+        int clientCount = 30_000;
+        int connectRatePerSecond = 2_000;
+        int connectTimeoutMs = 5_000;
+        int ioThreads = Math.max(Runtime.getRuntime().availableProcessors(), 4);
+        String clientPrefix = "bench-client";
+        int keepAliveSeconds = 120;
+        boolean cleanSession = true;
+        boolean subscribe = false;
+        String subscribeMode = "wildcard";
+        String topicPrefix = "bench/topic";
+        int topicShards = 1024;
+        int publishRatePerSecond = 0;
+        int payloadBytes = 128;
+        int qos = 0;
+        int reportIntervalSeconds = 5;
+        int durationSeconds = 0;
+        boolean measureLatency = false;
 
-        private static BenchConfig parse(String[] args) {
+        static BenchConfig parse(String[] args) {
             BenchConfig config = new BenchConfig();
             for (String arg : args) {
                 if (arg == null || arg.isBlank()) {
@@ -424,12 +508,15 @@ public class JmqxBenchApplication {
                     case "keepAliveSeconds" -> config.keepAliveSeconds = parseInt(value, config.keepAliveSeconds);
                     case "cleanSession" -> config.cleanSession = parseBoolean(value, config.cleanSession);
                     case "subscribe" -> config.subscribe = parseBoolean(value, config.subscribe);
+                    case "subscribeMode" -> config.subscribeMode = value.trim().toLowerCase(Locale.ROOT);
                     case "topicPrefix" -> config.topicPrefix = value;
                     case "topicShards" -> config.topicShards = parseInt(value, config.topicShards);
                     case "publishRate" -> config.publishRatePerSecond = parseInt(value, config.publishRatePerSecond);
                     case "payloadBytes" -> config.payloadBytes = parseInt(value, config.payloadBytes);
                     case "qos" -> config.qos = parseInt(value, config.qos);
                     case "reportSeconds" -> config.reportIntervalSeconds = parseInt(value, config.reportIntervalSeconds);
+                    case "durationSeconds" -> config.durationSeconds = parseInt(value, config.durationSeconds);
+                    case "measureLatency" -> config.measureLatency = parseBoolean(value, config.measureLatency);
                     default -> {
                     }
                 }
@@ -440,7 +527,11 @@ public class JmqxBenchApplication {
             config.topicShards = Math.max(config.topicShards, 1);
             config.payloadBytes = Math.max(config.payloadBytes, 1);
             config.reportIntervalSeconds = Math.max(config.reportIntervalSeconds, 1);
+            config.durationSeconds = Math.max(config.durationSeconds, 0);
             config.qos = (config.qos == 1) ? 1 : 0;
+            if (!"exact".equals(config.subscribeMode)) {
+                config.subscribeMode = "wildcard";
+            }
             return config;
         }
 
@@ -477,13 +568,16 @@ public class JmqxBenchApplication {
                   --clientPrefix=bench-client
                   --keepAliveSeconds=120
                   --cleanSession=true
-                  --subscribe=false              auto subscribe topicPrefix/#
+                  --subscribe=false              auto subscribe
+                  --subscribeMode=wildcard       wildcard (topicPrefix/#) or exact (1:1 per shard)
                   --topicPrefix=bench/topic
                   --topicShards=1024
                   --publishRate=0                messages per second, 0 means disabled
                   --payloadBytes=128
                   --qos=0                        supports 0/1
                   --reportSeconds=5
+                  --durationSeconds=0            0 runs until interrupted; >0 auto-exits with [SUMMARY]
+                  --measureLatency=false         embed nanoTime header (payloadBytes >= 16) for P50/P95/P99
                 """;
             System.out.println(help);
         }
