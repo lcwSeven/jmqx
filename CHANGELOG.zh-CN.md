@@ -6,6 +6,15 @@ JMQX 的重要功能变更与架构调整都记录在这里。更新日志以[�
 
 ## [Unreleased]
 
+### 新增
+
+- **崩溃恢复与 Raft 故障切换测试**：新增 `BrokerRestartRecoveryIntegrationTest`（覆盖 QoS 1/2、Will、Retained、持久会话与离线队列的 RocksDB 重启无损恢复）、`AsyncStoresAndDispatcherTest` 以及 `SofaJraftClusterFailoverTest`（真实 3 节点选主、复制、Leader 宕机切换与重启日志重放）。
+- **测试覆盖率强化与 CI 门禁**：新增 `BrokerPropertiesTest`、`RocksDbAdminStateStoreAndCodecTest`、`BuiltInDatabaseUserServiceTest`、`JmqxMetadataProjectionHandlersTest` 与 `AdminApiV1EndToEndTest`（共 221 项测试通过，JaCoCo 总行覆盖率由 54.6% 提升至 65.7%）；新增 `.github/workflows/bench.yml`（JMH 定时/手动回归工作流）并在 `ci.yml` 中启用 60% 总行覆盖率门禁。
+
+### 修复
+
+- 修复 `RocksDbAdminStateStore.replayPersistedState()` 在重启回放时因 `cluster-config:` 字典序早于 `cluster-summary:` 而先生成占位摘要、导致原集群显示名与 seed 节点被覆盖的问题。
+
 ## [1.2.0] - 2027-01-02
 
 本版本带来了零依赖 `jmqx-spi` 插件扩展框架及可运行示例工程、官方生产级 Helm Chart（支持 GHCR OCI 发布）、OpenAPI 3.0.3 接口规范、JMH 微基准测试、Docker Compose 编排、核心大类模块化拆分以及完整的 CI/CD 质量门禁。

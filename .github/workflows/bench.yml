@@ -1,0 +1,76 @@
+name: JMH Benchmarks
+
+on:
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: 'Measurement iterations per benchmark'
+        required: false
+        default: '2'
+  schedule:
+    - cron: '0 3 * * 1'
+
+jobs:
+  jmh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build benchmark module
+        run: ./mvnw -B -pl jmqx-bench -am -DskipTests install
+
+      - name: Run BrokerHotPathBenchmark
+        run: |
+          ITERS="${{ github.event.inputs.iterations || '2' }}"
+          ./mvnw -B -pl jmqx-bench exec:java \
+            -Dexec.mainClass=org.openjdk.jmh.Main \
+            -Dexec.args="BrokerHotPathBenchmark -f 1 -wi 1 -i ${ITERS} -r 500ms -w 500ms -rf json -rff jmh-result.json"
+
+      - name: Publish summary and enforce regression floors
+        run: |
+          python3 - <<'EOF'
+          import json, os, sys
+
+          floors = {
+              "topicMatcherExact": 10.0,
+              "topicMatcherWildcard": 3.0,
+              "subscriptionRegistryExact": 1.0,
+              "subscriptionRegistryWildcard": 0.5,
+              "ruleSqlEvaluate": 0.2,
+          }
+
+          with open("jmqx-bench/jmh-result.json", encoding="utf-8") as fh:
+              data = json.load(fh)
+
+          lines = [
+              "### JMH Hot-Path Microbenchmarks\n",
+              "| Benchmark | Score (ops/us) | Floor | Status |",
+              "| :--- | ---: | ---: | :---: |",
+          ]
+          failed = []
+          for entry in data:
+              name = entry["benchmark"].split(".")[-1]
+              score = float(entry["primaryMetric"]["score"])
+              floor = floors.get(name, 0.0)
+              ok = score >= floor
+              if not ok:
+                  failed.append(f"{name}: {score:.3f} < {floor:.3f}")
+              lines.append(f"| `{name}` | {score:.3f} | >= {floor:.1f} | {'PASS' if ok else 'FAIL'} |")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as out:
+                  out.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          if failed:
+              print("Regression floor breached:", ", ".join(failed), file=sys.stderr)
+              sys.exit(1)
+          EOF

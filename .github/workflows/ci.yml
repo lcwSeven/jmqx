@@ -51,6 +51,27 @@ jobs:
               print(f"| **Total** | **{tlp}** ({tot_lc}/{tot_lm + tot_lc}) | **{tbp}** ({tot_bc}/{tot_bm + tot_bc}) |")
           EOF
 
+      - name: Enforce JaCoCo line coverage floor (60%)
+        if: success()
+        run: |
+          python3 - <<'EOF'
+          import glob, sys, xml.etree.ElementTree as ET
+
+          FLOOR = 60.0
+          tot_lm = tot_lc = 0
+          for path in glob.glob("*/target/site/jacoco/jacoco.xml"):
+              root = ET.parse(path).getroot()
+              for c in root.findall("counter"):
+                  if c.attrib["type"] == "LINE":
+                      tot_lm += int(c.attrib["missed"])
+                      tot_lc += int(c.attrib["covered"])
+          pct = 100.0 * tot_lc / (tot_lm + tot_lc) if (tot_lm + tot_lc) else 0.0
+          print(f"Total JaCoCo line coverage: {pct:.1f}% ({tot_lc}/{tot_lm + tot_lc}), floor: {FLOOR:.1f}%")
+          if pct < FLOOR:
+              print(f"FAIL: line coverage {pct:.1f}% is below required floor {FLOOR:.1f}%", file=sys.stderr)
+              sys.exit(1)
+          EOF
+
       - name: Package Fat JAR
         run: ./mvnw -B -pl jmqx-app -am -DskipTests package
 

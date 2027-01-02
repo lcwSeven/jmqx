@@ -6,6 +6,15 @@ Each release section lists the upgrade notes first, followed by Security, Added,
 
 ## [Unreleased]
 
+### Added
+
+- **Crash-recovery & Raft failover tests**: added `BrokerRestartRecoveryIntegrationTest` (lossless RocksDB restart recovery across QoS 1/2, Will, Retained, persistent sessions, and offline MQueue), `AsyncStoresAndDispatcherTest`, and `SofaJraftClusterFailoverTest` (real 3-node leader election, replication, leader crash failover, and log replay on restart).
+- **Expanded test coverage & CI gates**: added `BrokerPropertiesTest`, `RocksDbAdminStateStoreAndCodecTest`, `BuiltInDatabaseUserServiceTest`, `JmqxMetadataProjectionHandlersTest`, and `AdminApiV1EndToEndTest` (221 tests passing; total JaCoCo line coverage raised from 54.6% to 65.7%); added `.github/workflows/bench.yml` (scheduled/manual JMH regression workflow) and a 60% total line coverage floor gate in `ci.yml`.
+
+### Fixed
+
+- `RocksDbAdminStateStore.replayPersistedState()` now replays `cluster-summary:` entries before `cluster-config:` entries so persisted cluster display names and seed core nodes are preserved across restarts instead of being shadowed by placeholder summaries.
+
 ## [1.2.0] - 2027-01-02
 
 This release delivers a zero-dependency SPI extension framework with a standalone example project, an official production Helm chart published as a GHCR OCI artifact, OpenAPI 3.0.3 contract specs, JMH hot-path microbenchmarks, Docker Compose stacks, major core refactoring, and comprehensive CI/CD quality gates.
