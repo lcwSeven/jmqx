@@ -148,7 +148,8 @@ public class NettyMetadataCommandGateway implements MetadataCommandGateway {
         }
         endpointClients.values().forEach(EndpointClient::close);
         endpointClients.clear();
-        ioGroup.shutdownGracefully();
+        // No quiet period: the default one keeps the event loop threads (and so a non-exiting JVM) alive 2s longer.
+        ioGroup.shutdownGracefully(0L, 5L, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     private long executeWithRedirect(String domainKey, java.util.function.LongFunction<MetadataWireMessage> messageFactory) {

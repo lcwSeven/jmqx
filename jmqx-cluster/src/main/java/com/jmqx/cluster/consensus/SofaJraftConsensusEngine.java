@@ -74,7 +74,9 @@ public final class SofaJraftConsensusEngine implements ConsensusEngine {
         this.initialConf = initialConf;
         this.dataPath = (dataPath == null || dataPath.isBlank()) ? "data/raft-metadata" : dataPath;
         this.electionTimeoutMs = Math.max(300, electionTimeoutMs);
-        this.snapshotIntervalSecs = Math.max(10, snapshotIntervalSecs);
+        // 0 disables raft snapshots. The projections are in-memory and rebuilt by replaying the log,
+        // so an (empty) snapshot would only truncate log entries whose state was never persisted.
+        this.snapshotIntervalSecs = Math.max(0, snapshotIntervalSecs);
         this.submitTimeoutMs = Math.max(300, submitTimeoutMs);
     }
 
@@ -337,11 +339,22 @@ public final class SofaJraftConsensusEngine implements ConsensusEngine {
             }
         }
 
+        /**
+         * Snapshots are refused on purpose. The state machine is a set of in-memory projections that is
+         * rebuilt by replaying the raft log on restart; reporting OK here without persisting anything
+         * made JRaft advance its snapshot index and truncate the log prefix, so every command before the
+         * snapshot was lost for good after a restart. Refusing keeps the log intact; set
+         * {@code snapshotIntervalSecs} to 0 to not even schedule the attempt.
+         */
         @Override
         public void onSnapshotSave(SnapshotWriter writer, Closure done) {
-            done.run(Status.OK());
+            done.run(new Status(RaftError.EINVAL, "snapshot not supported: state is rebuilt by replaying the raft log"));
         }
 
+        /**
+         * Only reached for a snapshot written by an older build. Those snapshots carry no state, so there
+         * is nothing to restore; the log after the snapshot index is replayed as usual.
+         */
         @Override
         public boolean onSnapshotLoad(SnapshotReader reader) {
             return true;

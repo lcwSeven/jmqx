@@ -38,6 +38,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 
@@ -50,6 +51,7 @@ import java.util.logging.Logger;
  */
 public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogApplier {
     private static final Logger LOG = Logger.getLogger(NettyMetadataCoreServer.class.getName());
+    private static final long SHUTDOWN_TIMEOUT_SECONDS = 5L;
 
     private final String bindHost;
     private final int bindPort;
@@ -69,9 +71,9 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final ConcurrentSkipListMap<Long, MetadataCommand> eventHistory = new ConcurrentSkipListMap<>();
     private final AtomicLong lastAppliedLogIndex = new AtomicLong(0L);
-    private final Map<String, AtomicLong> replicantAckLogIndex = new ConcurrentHashMap<>();
     private final Map<String, ReplicantSession> replicantSessions = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, ScheduledFuture<?>> pendingNodeCleanupTasks = new ConcurrentHashMap<>();
+    private volatile Predicate<String> nodeAlive;
     private final ScheduledExecutorService cleanupExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
         Thread thread = new Thread(runnable, "jmqx-node-cleanup");
         thread.setDaemon(true);
@@ -102,6 +104,23 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
         this.replicantMaxInFlightEvents = Math.max(128, replicantMaxInFlightEvents);
         this.replicantPushBatchSize = Math.max(16, replicantPushBatchSize);
         this.nodeDownCleanupDelayMs = Math.max(1000L, nodeDownCleanupDelayMs);
+    }
+
+    /**
+     * Lets the node cleanup re-check liveness right before every route it unregisters, so a node that
+     * came back (membership lease renewed) is not partially cleaned up.
+     */
+    public void setNodeAlivePredicate(Predicate<String> nodeAlive) {
+        this.nodeAlive = nodeAlive;
+    }
+
+    /**
+     * Schedules the removal of a node's subscription routes. Callers drive this from membership lease
+     * expiry, not from the state of the sync connection: a Replicant whose sync channel dropped but
+     * which is still alive keeps its clients and must keep its routes.
+     */
+    public void onNodeDown(String nodeId) {
+        scheduleNodeCleanup(nodeId);
     }
 
     public int boundPort() {
@@ -160,14 +179,14 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
             serverChannel.close().syncUninterruptibly();
             serverChannel = null;
         }
-        if (workerGroup != null) {
-            workerGroup.shutdownGracefully().syncUninterruptibly();
-            workerGroup = null;
-        }
-        if (bossGroup != null) {
-            bossGroup.shutdownGracefully().syncUninterruptibly();
-            bossGroup = null;
-        }
+        java.util.concurrent.Future<?> workerTermination = workerGroup == null ? null
+            : workerGroup.shutdownGracefully(0, SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        java.util.concurrent.Future<?> bossTermination = bossGroup == null ? null
+            : bossGroup.shutdownGracefully(0, SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        workerGroup = null;
+        bossGroup = null;
+        awaitTermination(workerTermination);
+        awaitTermination(bossTermination);
         LOG.info("[CLUSTER][CORE][NETTY] metadata server stopped");
     }
 
@@ -226,21 +245,67 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
         ));
     }
 
+    /**
+     * Every (re)connect rebuilds the replicant from a full snapshot before streaming continues. The
+     * sequence numbers of the stream are a per-process counter: they restart with the raft log replay and
+     * differ between Cores, so a position reported by the peer says nothing about this process. Resuming
+     * from such a position used to starve replicants forever after a Core restart (the requested index
+     * was far beyond everything the restarted process would ever produce again).
+     */
     private void onSubscribe(ChannelHandlerContext ctx, MetadataWireMessage request) {
         String replicantNodeId = request.nodeId();
         if (replicantNodeId == null || replicantNodeId.isBlank()) {
             ctx.close();
             return;
         }
-        long knownAck = replicantAckLogIndex.computeIfAbsent(replicantNodeId, ignored -> new AtomicLong(0L)).get();
-        long catchupFrom = Math.max(knownAck, Math.max(request.lastAppliedLogIndex(), 0L));
-        ReplicantSession newSession = new ReplicantSession(replicantNodeId, ctx, catchupFrom, catchupFrom);
+        MetadataSnapshot snapshot = snapshotSupplier.get();
+        long snapshotBase = Math.max(snapshot.baseLogIndex(), 0L);
+        ReplicantSession newSession = new ReplicantSession(replicantNodeId, ctx, snapshotBase, snapshotBase);
+        // The reset and the snapshot go on the wire before the session becomes visible to pushers;
+        // otherwise an event applied concurrently could be delivered ahead of the RESET and be wiped
+        // by the replicant's own reset.
+        writeSnapshot(ctx, snapshot, snapshotBase);
         ReplicantSession oldSession = replicantSessions.put(replicantNodeId, newSession);
         cancelNodeCleanup(replicantNodeId);
         if (oldSession != null && oldSession.ctx() != ctx) {
             oldSession.ctx().close();
         }
-        catchupReplicant(newSession, catchupFrom);
+        trySendAvailable(replicantNodeId, newSession);
+    }
+
+    private void writeSnapshot(ChannelHandlerContext ctx, MetadataSnapshot snapshot, long snapshotBase) {
+        ctx.write(new MetadataWireMessage(
+            MetadataMessageType.RESET,
+            0L,
+            null,
+            snapshotBase,
+            0L,
+            null,
+            true,
+            null,
+            null
+        ));
+        // Snapshot entries are numbered so that the last one lands exactly on the snapshot base;
+        // the stream then continues at base + 1. The base is never smaller than the number of entries
+        // in practice (every entry is itself an applied event), but clamp anyway so that indexes stay
+        // positive: the replicant drops events with an index <= its applied index, and 0 would be one.
+        int commandCount = snapshot.commands().size();
+        long current = commandCount == 0 ? snapshotBase : Math.max(1L, snapshotBase - commandCount + 1L);
+        for (MetadataCommand command : snapshot.commands()) {
+            ctx.write(new MetadataWireMessage(
+                MetadataMessageType.EVENT,
+                0L,
+                command,
+                current,
+                0L,
+                null,
+                true,
+                null,
+                null
+            ));
+            current++;
+        }
+        ctx.flush();
     }
 
     private void scheduleNodeCleanup(String nodeId) {
@@ -294,6 +359,12 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
             if (command.key() == null || command.key().isBlank()) {
                 continue;
             }
+            // The node may have come back while this cleanup was running or waiting.
+            Predicate<String> alive = nodeAlive;
+            if ((alive != null && alive.test(nodeId)) || replicantSessions.containsKey(nodeId)) {
+                pendingNodeCleanupTasks.remove(nodeId);
+                return;
+            }
             long committed = gateway.submit(new MetadataCommand(
                 "route.subscription",
                 "unregister",
@@ -316,8 +387,6 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
         String replicantNodeId = request.nodeId();
         long ack = request.lastAppliedLogIndex();
         if (replicantNodeId != null && !replicantNodeId.isBlank()) {
-            replicantAckLogIndex.computeIfAbsent(replicantNodeId, ignored -> new AtomicLong(0L))
-                .updateAndGet(current -> Math.max(current, ack));
             ReplicantSession session = replicantSessions.get(replicantNodeId);
             if (session != null) {
                 session.ackedLogIndex().updateAndGet(current -> Math.max(current, ack));
@@ -335,63 +404,6 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
             null,
             null
         ));
-    }
-
-    private void catchupReplicant(ReplicantSession session, long lastAppliedIndex) {
-        ChannelHandlerContext ctx = session.ctx();
-        if (isReplayAvailableFrom(lastAppliedIndex)) {
-            // Use windowed pushing on history buffer replay hits to avoid flooding slow nodes.
-            trySendAvailable(session.nodeId(), session);
-            return;
-        }
-        MetadataSnapshot snapshot = snapshotSupplier.get();
-        long snapshotBase = Math.max(snapshot.baseLogIndex(), 0L);
-        ctx.writeAndFlush(new MetadataWireMessage(
-            MetadataMessageType.RESET,
-            0L,
-            null,
-            snapshotBase,
-            0L,
-            null,
-            true,
-            null,
-            null
-        ));
-        int commandCount = snapshot.commands().size();
-        long current = commandCount == 0 ? snapshotBase : Math.max(1L, snapshotBase - commandCount + 1L);
-        for (MetadataCommand command : snapshot.commands()) {
-            ctx.write(new MetadataWireMessage(
-                MetadataMessageType.EVENT,
-                0L,
-                command,
-                current,
-                0L,
-                null,
-                true,
-                null,
-                null
-            ));
-            current++;
-        }
-        ctx.flush();
-        session.sentLogIndex().updateAndGet(previous -> Math.max(previous, snapshotBase));
-        trySendAvailable(session.nodeId(), session);
-    }
-
-    /**
-     * Determines whether events after the given index can still be replayed directly from the history event buffer.
-     * Returning false indicates the gap is too large and a snapshot reset must be sent.
-     */
-    private boolean isReplayAvailableFrom(long lastAppliedIndex) {
-        if (eventHistory.isEmpty()) {
-            return true;
-        }
-        long safeLast = Math.max(lastAppliedIndex, 0L);
-        Long oldest = eventHistory.firstKey();
-        if (oldest == null) {
-            return true;
-        }
-        return safeLast == 0L || safeLast >= oldest - 1L;
     }
 
     /**
@@ -504,16 +516,9 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
 
         @Override
         public void channelInactive(ChannelHandlerContext ctx) {
-            replicantSessions.entrySet().removeIf(entry -> {
-                ReplicantSession session = entry.getValue();
-                if (!Objects.equals(session.ctx(), ctx)) {
-                    return false;
-                }
-                replicantAckLogIndex.computeIfAbsent(entry.getKey(), ignored -> new AtomicLong(0L))
-                    .updateAndGet(previous -> Math.max(previous, session.ackedLogIndex().get()));
-                scheduleNodeCleanup(entry.getKey());
-                return true;
-            });
+            // Only forget the session. Route cleanup is driven by membership lease expiry
+            // (see onNodeDown): a dropped sync connection alone says nothing about the node.
+            replicantSessions.entrySet().removeIf(entry -> Objects.equals(entry.getValue().ctx(), ctx));
         }
 
         @Override
@@ -546,4 +551,16 @@ public class NettyMetadataCoreServer implements MetadataReplicator, MetadataLogA
             );
         }
     }
+
+    private static void awaitTermination(java.util.concurrent.Future<?> termination) {
+        if (termination == null) {
+            return;
+        }
+        try {
+            termination.get(SHUTDOWN_TIMEOUT_SECONDS + 5L, TimeUnit.SECONDS);
+        } catch (Exception ignored) {
+            // Best effort: the JVM is shutting down anyway.
+        }
+    }
 }
+

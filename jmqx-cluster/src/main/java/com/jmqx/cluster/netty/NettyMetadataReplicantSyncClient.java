@@ -46,6 +46,10 @@ public class NettyMetadataReplicantSyncClient implements MetadataReplicator {
     private final int ackFlushIntervalMs;
     private final MetadataLogApplier applier;
     private final Runnable resetAction;
+    // Invoked right after resetAction on every RESET: the Core's snapshot may predate this node's own
+    // subscriptions (e.g. after the Core restarted or cleaned this node's routes), so the node
+    // re-announces the routes it still holds locally.
+    private volatile Runnable afterResetAction;
     private final AtomicLong lastAppliedLogIndex = new AtomicLong(0L);
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final Map<ClusterEndpoint, EndpointHealth> endpointHealth = new HashMap<>();
@@ -73,6 +77,10 @@ public class NettyMetadataReplicantSyncClient implements MetadataReplicator {
         this.endpoints.forEach(endpoint -> endpointHealth.put(endpoint, new EndpointHealth()));
     }
 
+    public void setAfterResetAction(Runnable afterResetAction) {
+        this.afterResetAction = afterResetAction;
+    }
+
     @Override
     public void start() {
         if (!running.compareAndSet(false, true)) {
@@ -97,7 +105,7 @@ public class NettyMetadataReplicantSyncClient implements MetadataReplicator {
         }
         EventLoopGroup currentGroup = group;
         if (currentGroup != null) {
-            currentGroup.shutdownGracefully();
+            currentGroup.shutdownGracefully(0, 5L, TimeUnit.SECONDS);
         }
     }
 
@@ -156,7 +164,7 @@ public class NettyMetadataReplicantSyncClient implements MetadataReplicator {
         } finally {
             channel = null;
             if (group != null) {
-                group.shutdownGracefully().syncUninterruptibly();
+                group.shutdownGracefully(0, 5L, TimeUnit.SECONDS).syncUninterruptibly();
                 group = null;
             }
         }
@@ -203,8 +211,18 @@ public class NettyMetadataReplicantSyncClient implements MetadataReplicator {
         @Override
         protected void channelRead0(ChannelHandlerContext ctx, MetadataWireMessage message) {
             if (message.type() == MetadataMessageType.RESET) {
+                // Every (re)connect starts with a RESET carrying a full snapshot of the Core's route
+                // table, numbered up to the RESET's index; the stream continues from there.
                 if (resetAction != null) {
                     resetAction.run();
+                }
+                Runnable afterReset = afterResetAction;
+                if (afterReset != null) {
+                    try {
+                        afterReset.run();
+                    } catch (Exception exception) {
+                        LOG.warning("[CLUSTER][REPLICANT][NETTY] route re-announcement failed: " + exception.getMessage());
+                    }
                 }
                 lastAppliedLogIndex.set(0L);
                 pendingAckCount = 0;

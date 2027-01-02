@@ -10,6 +10,7 @@ import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.EventLoopGroup;
@@ -48,6 +49,13 @@ import java.util.logging.Logger;
  */
 public class NettyClusterMessageTransport implements MetadataReplicator {
     private static final Logger LOG = Logger.getLogger(NettyClusterMessageTransport.class.getName());
+    private static final long SHUTDOWN_TIMEOUT_SECONDS = 5L;
+    /** Frames held per stripe for a slow peer before the broker gives up on it. */
+    private static final int MAX_PENDING_PER_STRIPE = 10_000;
+    private static final io.netty.util.AttributeKey<PeerStripeKey> STRIPE_KEY =
+        io.netty.util.AttributeKey.valueOf("jmqx.cluster.stripe");
+    private static final java.util.concurrent.atomic.LongAdder FRAMES_DROPPED_SLOW_PEER =
+        new java.util.concurrent.atomic.LongAdder();
     private static final short MAGIC = (short) 0x4A4D;
     private static final byte VERSION = 1;
     private static final short TAG_SOURCE_NODE_ID = 1;
@@ -222,6 +230,17 @@ public class NettyClusterMessageTransport implements MetadataReplicator {
                         ch.pipeline().addLast(new FlushConsolidationHandler(256, true));
                         ch.pipeline().addLast(new LengthFieldPrepender(4));
                         ch.pipeline().addLast(new ClusterFrameEncoder());
+                        // Frames held back while the peer's socket buffer was full resume here.
+                        ch.pipeline().addLast(new ChannelInboundHandlerAdapter() {
+                            @Override
+                            public void channelWritabilityChanged(ChannelHandlerContext ctx) {
+                                PeerStripeKey key = ctx.channel().attr(STRIPE_KEY).get();
+                                if (key != null && ctx.channel().isWritable()) {
+                                    drainPending(key, ctx.channel());
+                                }
+                                ctx.fireChannelWritabilityChanged();
+                            }
+                        });
                     }
                 });
             LOG.info(() -> "[CLUSTER][MSG] server started nodeId=" + localNodeId
@@ -243,14 +262,15 @@ public class NettyClusterMessageTransport implements MetadataReplicator {
             serverChannel.close().syncUninterruptibly();
             serverChannel = null;
         }
-        if (serverWorkerGroup != null) {
-            serverWorkerGroup.shutdownGracefully().syncUninterruptibly();
-            serverWorkerGroup = null;
-        }
-        if (serverBossGroup != null) {
-            serverBossGroup.shutdownGracefully().syncUninterruptibly();
-            serverBossGroup = null;
-        }
+        // No quiet period and all groups in parallel: shutdownGracefully() alone waits 2s per group.
+        java.util.concurrent.Future<?> workerTermination = serverWorkerGroup == null ? null
+            : serverWorkerGroup.shutdownGracefully(0, SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        java.util.concurrent.Future<?> bossTermination = serverBossGroup == null ? null
+            : serverBossGroup.shutdownGracefully(0, SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        serverWorkerGroup = null;
+        serverBossGroup = null;
+        awaitTermination(workerTermination);
+        awaitTermination(bossTermination);
         outboundConnectFutures.clear();
         pendingStripeSends.clear();
         outboundChannels.forEach((key, channel) -> {
@@ -260,7 +280,7 @@ public class NettyClusterMessageTransport implements MetadataReplicator {
         });
         outboundChannels.clear();
         if (clientGroup != null) {
-            clientGroup.shutdownGracefully().syncUninterruptibly();
+            awaitTermination(clientGroup.shutdownGracefully(0, SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS));
             clientGroup = null;
         }
         clientBootstrap = null;
@@ -291,8 +311,28 @@ public class NettyClusterMessageTransport implements MetadataReplicator {
         synchronized (lock) {
             Channel cached = outboundChannels.get(key);
             Deque<PendingSend> pending = pendingStripeSends.get(key);
-            if (cached != null && cached.isActive() && (pending == null || pending.isEmpty())) {
-                writeToChannel(key, cached, frame, attempt);
+            if (cached != null && cached.isActive()) {
+                if (pending == null || pending.isEmpty()) {
+                    if (cached.isWritable()) {
+                        writeToChannel(key, cached, frame, attempt);
+                        return;
+                    }
+                    pending = new ArrayDeque<>();
+                    pendingStripeSends.put(key, pending);
+                }
+                // The peer is not draining: queue behind the frames already waiting for this stripe and
+                // resume when the buffer is writable again, instead of inflating it without bound.
+                if (pending.size() >= MAX_PENDING_PER_STRIPE) {
+                    FRAMES_DROPPED_SLOW_PEER.increment();
+                    if (FRAMES_DROPPED_SLOW_PEER.sum() == 1L || FRAMES_DROPPED_SLOW_PEER.sum() % 1000L == 0L) {
+                        LOG.warning("[CLUSTER][MSG] dropping frames for a peer that keeps not draining endpoint="
+                            + key.endpoint() + ", stripe=" + key.stripe() + ", droppedSoFar=" + FRAMES_DROPPED_SLOW_PEER.sum());
+                    }
+                    return;
+                }
+                pending.addLast(new PendingSend(frame, attempt));
+                // Writability may have returned before this frame was queued; no later event would flush it.
+                drainPendingLocked(key, cached);
                 return;
             }
             if (pending == null) {
@@ -300,8 +340,10 @@ public class NettyClusterMessageTransport implements MetadataReplicator {
                 pendingStripeSends.put(key, pending);
             }
             pending.addLast(new PendingSend(frame, attempt));
-            ChannelFuture existing = outboundConnectFutures.get(key);
-            if (existing == null || existing.isDone()) {
+            // Only a missing entry means "no connect in progress": the completion listener removes the
+            // entry under this lock, so a done-but-not-yet-notified future must not trigger a second
+            // connection for the same stripe (its frames would leave on two TCP streams).
+            if (!outboundConnectFutures.containsKey(key)) {
                 Bootstrap bootstrap = clientBootstrap;
                 if (bootstrap == null || clientGroup == null || !running.get()) {
                     pendingStripeSends.remove(key);
@@ -325,9 +367,19 @@ public class NettyClusterMessageTransport implements MetadataReplicator {
                 toSend = pending == null ? List.of() : new ArrayList<>(pending);
                 if (succeeded) {
                     channel = future.channel();
+                    channel.attr(STRIPE_KEY).set(key);
                     outboundChannels.put(key, channel);
                     Channel connectedChannel = channel;
-                    connectedChannel.closeFuture().addListener(closeFuture -> outboundChannels.remove(key, connectedChannel));
+                    connectedChannel.closeFuture().addListener(closeFuture -> {
+                        outboundChannels.remove(key, connectedChannel);
+                        // Frames held back for this stripe must not stay queued forever after the peer went away.
+                        Deque<PendingSend> leftover = pendingStripeSends.remove(key);
+                        if (leftover != null) {
+                            for (PendingSend item : leftover) {
+                                scheduleRetry(key, item.frame(), item.attempt(), "channel-closed");
+                            }
+                        }
+                    });
                     // Flush drained queue while holding lock so concurrent senders cannot overtake
                     for (PendingSend item : toSend) {
                         writeToChannel(key, connectedChannel, item.frame(), item.attempt());
@@ -343,6 +395,45 @@ public class NettyClusterMessageTransport implements MetadataReplicator {
     }
 
     private record PendingSend(ClusterPublishFrame frame, int attempt) {
+    }
+
+    /** Sends what was held back for the stripe while the peer's buffer was full. */
+    private void drainPending(PeerStripeKey key, Channel channel) {
+        Object lock = stripeLocks.computeIfAbsent(key, ignored -> new Object());
+        synchronized (lock) {
+            drainPendingLocked(key, channel);
+        }
+    }
+
+    /** Must run under the stripe lock. */
+    private void drainPendingLocked(PeerStripeKey key, Channel channel) {
+        if (outboundChannels.get(key) != channel || !channel.isActive()) {
+            return;
+        }
+        Deque<PendingSend> pending = pendingStripeSends.get(key);
+        while (channel.isWritable() && pending != null && !pending.isEmpty()) {
+            PendingSend next = pending.pollFirst();
+            writeToChannel(key, channel, next.frame(), next.attempt());
+        }
+        if (pending != null && pending.isEmpty()) {
+            pendingStripeSends.remove(key, pending);
+        }
+    }
+
+    private static void awaitTermination(java.util.concurrent.Future<?> termination) {
+        if (termination == null) {
+            return;
+        }
+        try {
+            termination.get(SHUTDOWN_TIMEOUT_SECONDS + 5L, TimeUnit.SECONDS);
+        } catch (Exception ignored) {
+            // Best effort: the JVM is shutting down anyway.
+        }
+    }
+
+    /** Total frames dropped since start because a peer stayed above its high-water mark for too long. */
+    public static long framesDroppedSlowPeerTotal() {
+        return FRAMES_DROPPED_SLOW_PEER.sum();
     }
 
     private void writeToChannel(PeerStripeKey key, Channel channel, ClusterPublishFrame frame, int attempt) {
