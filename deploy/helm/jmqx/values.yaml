@@ -1,0 +1,96 @@
+image:
+  repository: ghcr.io/lcwseven/jmqx
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+podSecurityContext:
+  runAsNonRoot: true
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+jvm:
+  heap: 2g
+  extraOpts: ""
+
+admin:
+  username: admin
+  password: ""
+  existingSecret: ""
+  secretKey: password
+  service:
+    type: ClusterIP
+    port: 18081
+
+core:
+  replicas: 3
+  routeShards: 4
+  sessionShards: 4
+  durability: balanced
+  terminationGracePeriodSeconds: 90
+  preStopDrainRate: 500
+  resources:
+    requests:
+      cpu: "2"
+      memory: 3Gi
+    limits:
+      cpu: "4"
+      memory: 4Gi
+  persistence:
+    enabled: true
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 50Gi
+  extraJavaOpts: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+replicant:
+  enabled: true
+  replicas: 2
+  durability: memory_first
+  terminationGracePeriodSeconds: 90
+  preStopDrainRate: 500
+  resources:
+    requests:
+      cpu: "2"
+      memory: 3Gi
+    limits:
+      cpu: "4"
+      memory: 4Gi
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 20
+    targetCPUUtilizationPercentage: 70
+  extraJavaOpts: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+mqttService:
+  type: LoadBalancer
+  annotations: {}
+  ports:
+    mqtt: 1883
+    mqtts: 8883
+    ws: 8083
+    wss: 8084
+
+pdb:
+  enabled: false
+  coreMinAvailable: 2
+  replicantMinAvailable: 1
+
+serviceMonitor:
+  enabled: false
+  interval: 15s
+  scrapeTimeout: 10s
+  labels: {}

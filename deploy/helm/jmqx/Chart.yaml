@@ -1,0 +1,15 @@
+apiVersion: v2
+name: jmqx
+description: Distributed MQTT 3.1.1 and 5.0 broker built on Java 25 and Netty 4.2
+type: application
+version: 1.1.0
+appVersion: "1.1.0"
+keywords:
+  - mqtt
+  - mqtt5
+  - iot
+  - broker
+  - jmqx
+home: https://lcwseven.github.io/jmqx/
+sources:
+  - https://github.com/lcwSeven/jmqx

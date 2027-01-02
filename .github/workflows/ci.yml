@@ -57,6 +57,20 @@ jobs:
       - name: Validate Grafana dashboard JSON
         run: python3 -m json.tool deploy/monitoring/grafana-dashboard.json > /dev/null
 
+      - name: Lint and render Helm chart
+        run: |
+          helm lint deploy/helm/jmqx
+          helm template jmqx deploy/helm/jmqx >/dev/null
+          helm template jmqx deploy/helm/jmqx \
+            --set admin.existingSecret=jmqx-admin \
+            --set pdb.enabled=true \
+            --set serviceMonitor.enabled=true \
+            --set replicant.autoscaling.enabled=true >/dev/null
+          helm template jmqx deploy/helm/jmqx \
+            --set core.replicas=1 \
+            --set replicant.enabled=false \
+            --set core.persistence.enabled=false >/dev/null
+
   docker-validate:
     needs: build-and-test
     runs-on: ubuntu-latest

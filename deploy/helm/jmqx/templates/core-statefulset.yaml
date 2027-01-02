@@ -1,0 +1,160 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "jmqx.fullname" . }}-core
+  labels:
+    {{- include "jmqx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: core
+spec:
+  serviceName: {{ include "jmqx.coreHeadlessName" . }}
+  replicas: {{ .Values.core.replicas }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "jmqx.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: core
+  template:
+    metadata:
+      labels:
+        {{- include "jmqx.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: core
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /metrics
+        prometheus.io/port: "18081"
+    spec:
+      terminationGracePeriodSeconds: {{ .Values.core.terminationGracePeriodSeconds }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.core.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.core.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.core.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: jmqx
+          image: {{ include "jmqx.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            - |
+              POD_FQDN="${POD_NAME}.{{ include "jmqx.coreHeadlessName" . }}.${POD_NAMESPACE}.svc.cluster.local"
+              INITIAL_CONF="{{- range $i := until (int .Values.core.replicas) }}{{- if $i }},{{- end }}{{ include "jmqx.fullname" $ }}-core-{{ $i }}.{{ include "jmqx.coreHeadlessName" $ }}.${POD_NAMESPACE}.svc.cluster.local:17800{{- end }}"
+              exec java $JMQX_JAVA_OPTS \
+                -Djmqx.node.id="${POD_NAME}" \
+                -Djmqx.cluster.raft.serverId="${POD_FQDN}:17800" \
+                -Djmqx.cluster.raft.initialConf="${INITIAL_CONF}" \
+                -Djmqx.cluster.message.advertiseEndpoint="${POD_FQDN}:7900" \
+                ${JMQX_ADMIN_PASS:+-Djmqx.admin.auth.password=${JMQX_ADMIN_PASS}} \
+                -jar /opt/jmqx/jmqx-app.jar
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: JMQX_ADMIN_USER
+              value: {{ .Values.admin.username | quote }}
+            {{- if or .Values.admin.existingSecret .Values.admin.password }}
+            - name: JMQX_ADMIN_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "jmqx.adminSecretName" . }}
+                  key: {{ .Values.admin.secretKey }}
+            {{- end }}
+            - name: JMQX_JAVA_OPTS
+              value: >-
+                -Xms{{ .Values.jvm.heap }} -Xmx{{ .Values.jvm.heap }}
+                -XX:+UseZGC -XX:+UseCompactObjectHeaders
+                --add-opens=java.base/java.util=ALL-UNNAMED
+                --add-opens=java.base/java.lang=ALL-UNNAMED
+                -Djmqx.broker.host=0.0.0.0
+                -Djmqx.admin.panel.host=0.0.0.0
+                -Djmqx.cluster.role=core
+                -Djmqx.cluster.coreEndpoints=dns://{{ include "jmqx.coreHeadlessName" . }}:7800
+                -Djmqx.cluster.raft.routeShards={{ .Values.core.routeShards }}
+                -Djmqx.cluster.raft.sessionShards={{ .Values.core.sessionShards }}
+                -Djmqx.storage.durability={{ .Values.core.durability }}
+                -Djmqx.storage.rocksdb.path=/opt/jmqx/data/jmqx-rocksdb
+                {{- if .Values.jvm.extraOpts }} {{ .Values.jvm.extraOpts }}{{- end }}
+                {{- range .Values.core.extraJavaOpts }} {{ . }}{{- end }}
+          ports:
+            - name: mqtt
+              containerPort: 1883
+            - name: ws
+              containerPort: 8083
+            - name: metadata-rpc
+              containerPort: 7800
+            - name: cluster-msg
+              containerPort: 7900
+            - name: raft
+              containerPort: 17800
+            - name: admin
+              containerPort: 18081
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: admin
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: admin
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sh
+                  - -c
+                  - |
+                    if [ -n "${JMQX_ADMIN_PASS:-}" ] && command -v curl >/dev/null 2>&1; then
+                      curl -sf -u "${JMQX_ADMIN_USER:-admin}:${JMQX_ADMIN_PASS}" \
+                        -X POST http://127.0.0.1:18081/api/v2/node/drain \
+                        -H 'Content-Type: application/json' \
+                        -d '{"ratePerSecond":{{ .Values.core.preStopDrainRate }}}' || true
+                    fi
+                    sleep 15
+          resources:
+            {{- toYaml .Values.core.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /opt/jmqx/data
+      {{- if not .Values.core.persistence.enabled }}
+      volumes:
+        - name: data
+          emptyDir: {}
+      {{- end }}
+  {{- if .Values.core.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          {{- toYaml .Values.core.persistence.accessModes | nindent 10 }}
+        {{- if .Values.core.persistence.storageClass }}
+        storageClassName: {{ .Values.core.persistence.storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.core.persistence.size }}
+  {{- end }}

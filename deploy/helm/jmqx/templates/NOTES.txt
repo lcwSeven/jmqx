@@ -1,0 +1,15 @@
+JMQX has been deployed to namespace {{ .Release.Namespace }}.
+
+MQTT endpoint service: {{ include "jmqx.fullname" . }}-mqtt
+Admin console service (internal ClusterIP): {{ include "jmqx.fullname" . }}-admin:{{ .Values.admin.service.port }}
+
+Access the admin console via port-forward:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "jmqx.fullname" . }}-admin {{ .Values.admin.service.port }}:{{ .Values.admin.service.port }}
+  open http://127.0.0.1:{{ .Values.admin.service.port }}/admin/
+
+{{- if and (not .Values.admin.existingSecret) (not .Values.admin.password) }}
+
+No admin password secret was configured, so each pod generated a random password on first boot.
+Inspect the core pod log once to retrieve it:
+  kubectl -n {{ .Release.Namespace }} logs {{ include "jmqx.fullname" . }}-core-0 | grep -i password
+{{- end }}

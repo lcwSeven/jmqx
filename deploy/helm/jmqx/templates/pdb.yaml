@@ -1,0 +1,31 @@
+{{- if .Values.pdb.enabled -}}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "jmqx.fullname" . }}-core
+  labels:
+    {{- include "jmqx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: core
+spec:
+  minAvailable: {{ .Values.pdb.coreMinAvailable }}
+  selector:
+    matchLabels:
+      {{- include "jmqx.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: core
+{{- if .Values.replicant.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "jmqx.fullname" . }}-replicant
+  labels:
+    {{- include "jmqx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: replicant
+spec:
+  minAvailable: {{ .Values.pdb.replicantMinAvailable }}
+  selector:
+    matchLabels:
+      {{- include "jmqx.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: replicant
+{{- end }}
+{{- end }}
