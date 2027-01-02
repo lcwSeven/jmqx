@@ -9,54 +9,53 @@ export const START_CHAPTERS = [
 <h2 id="dl-download">下载最新版本</h2>
 <div class="dl-panel">
   <div class="dl-file">
-    <span class="dl-version">v1.1.0</span>
-    <code>jmqx-v1.1.0.tar.gz</code>
-    <span class="dl-meta">约 87 MB · 2027-01-02 发布 · 直接运行需 JDK 25+，也可用下方 Docker 方式</span>
+    <span class="dl-version">v1.2.0</span>
+    <code>jmqx-v1.2.0.tar.gz</code>
+    <span class="dl-meta">约 87 MB · 2027-01-02 发布 · 直接运行需 JDK 25+，也可用下方 Docker / Helm Chart 方式</span>
   </div>
   <div class="dl-actions">
-    <a class="btn btn-emerald" href="https://github.com/lcwSeven/jmqx/releases/download/v1.1.0/jmqx-v1.1.0.tar.gz"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 21h16"/></svg>直接下载 jmqx-v1.1.0.tar.gz</a>
-    <a class="btn btn-secondary" href="https://github.com/lcwSeven/jmqx/releases/tag/v1.1.0" target="_blank" rel="noreferrer noopener">v1.1.0 Release 页面 ↗</a>
+    <a class="btn btn-emerald" href="https://github.com/lcwSeven/jmqx/releases/download/v1.2.0/jmqx-v1.2.0.tar.gz"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 21h16"/></svg>直接下载 jmqx-v1.2.0.tar.gz</a>
+    <a class="btn btn-secondary" href="https://github.com/lcwSeven/jmqx/releases/tag/v1.2.0" target="_blank" rel="noreferrer noopener">v1.2.0 Release 页面 ↗</a>
     <a class="btn btn-secondary" href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">全部版本（GitHub Releases）↗</a>
   </div>
-  <p class="dl-sha">SHA-256：<code>cf799208d24f556c648262e9fa29e4471f38b7f2e5b8b13942f35e36bfb6b207</code>（<a href="https://github.com/lcwSeven/jmqx/releases/download/v1.1.0/SHA256SUMS.txt" target="_blank" rel="noreferrer noopener">SHA256SUMS.txt ↗</a>）</p>
+  <p class="dl-sha">校验文件：<a href="https://github.com/lcwSeven/jmqx/releases/download/v1.2.0/SHA256SUMS.txt" target="_blank" rel="noreferrer noopener">SHA256SUMS.txt ↗</a> · 容器镜像：<code>ghcr.io/lcwseven/jmqx:1.2.0</code> · Helm OCI：<code>oci://ghcr.io/lcwseven/charts/jmqx</code></p>
 </div>
-<p>发行包由仓库的自动发版流水线构建并发布到 GitHub：每当推送 <code>v*</code> 标签（如 <code>v1.1.0</code>），GitHub Actions 会自动运行测试、打包并发布对应的压缩包与校验文件。如 Releases 页面尚未生成最新版本的包，可按下方“Docker 与 Docker Compose”或“从源码构建”的方式获取。</p>
+<p>发行包、多架构容器镜像（<code>linux/amd64</code> / <code>linux/arm64</code>）与 Helm Chart OCI 制品均由仓库的自动发版流水线构建并发布：每当推送 <code>v*</code> 标签（如 <code>v1.2.0</code>），GitHub Actions 会自动运行测试、打包并推送全部制品。</p>
 
 <h2 id="dl-matrix">版本与平台支持</h2>
 <div class="doc-table-wrap">
   <table class="doc-table">
     <thead><tr><th>项目</th><th>支持范围</th><th>说明</th></tr></thead>
     <tbody>
-      <tr><td>当前版本</td><td><code>1.1.0</code></td><td>协议一致性、可靠性与控制台安全加固版本（Java 25 LTS / Netty 4.2.22）；上一版本 <code>1.0.0</code></td></tr>
-      <tr><td>发行包</td><td><code>jmqx-v1.1.0.tar.gz</code>（约 87 MB）</td><td>含可执行 <code>jmqx-app.jar</code>、默认配置模板、部署清单与 README；附 <code>SHA256SUMS.txt</code></td></tr>
+      <tr><td>当前版本</td><td><code>1.2.0</code></td><td>SPI 扩展框架、官方 Helm Chart、OpenAPI 3.0.3 与 JMH 微基准版本（Java 25 LTS / Netty 4.2.22）；上一版本 <code>1.1.0</code></td></tr>
+      <tr><td>发行包</td><td><code>jmqx-v1.2.0.tar.gz</code>（约 87 MB）</td><td>含可执行 <code>jmqx-app.jar</code>、默认配置模板、部署清单与 README；附 <code>SHA256SUMS.txt</code></td></tr>
       <tr><td>操作系统</td><td>Linux (<code>x86_64</code> / <code>arm64</code>)、macOS (<code>arm64</code> / <code>x86_64</code>)、Windows (<code>x86_64</code>)</td><td>Linux 自动启用原生网络加速（<code>io_uring</code> / Epoll），macOS 启用 KQueue。发行包只含 glibc Linux 的原生库，<strong>不支持 Alpine（musl）</strong></td></tr>
       <tr><td>运行时要求</td><td>OpenJDK / Temurin <strong>25 LTS</strong> 或 Docker 24+</td><td>直接运行 JAR 时需预装 Java 25；使用 Docker 则无需本地 JDK</td></tr>
-      <tr><td>Kubernetes</td><td>1.24+（含 HPA / StatefulSet）</td><td>仓库 <code>deploy/k8s/</code> 提供开箱即用清单</td></tr>
+      <tr><td>Kubernetes</td><td>1.24+（含 Helm v3 / HPA / StatefulSet）</td><td>提供官方 Helm Chart（<code>deploy/helm/jmqx</code> 及 GHCR OCI）与原始清单（<code>deploy/k8s/</code>）</td></tr>
     </tbody>
   </table>
 </div>
 
-<h2 id="dl-whats-new">1.1.0 更新内容</h2>
+<h2 id="dl-whats-new">1.2.0 更新内容</h2>
 <div class="callout note">
-  <strong class="callout-title">v1.1.0 · 2027-01-02</strong>
-  <p>本版本聚焦<strong>协议一致性、可靠性与管理面安全</strong>。完整条目见 <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.zh-CN.md" target="_blank" rel="noreferrer noopener">更新日志（中文）↗</a> / <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.md" target="_blank" rel="noreferrer noopener">Changelog (English) ↗</a>，发布说明见 <a href="https://github.com/lcwSeven/jmqx/releases/tag/v1.1.0" target="_blank" rel="noreferrer noopener">v1.1.0 Release 页面 ↗</a>。要点：</p>
+  <strong class="callout-title">v1.2.0 · 2027-01-02</strong>
+  <p>本版本聚焦<strong>插件扩展生态、云原生交付与工程质量体系</strong>。完整条目见 <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.zh-CN.md" target="_blank" rel="noreferrer noopener">更新日志（中文）↗</a> / <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.md" target="_blank" rel="noreferrer noopener">Changelog (English) ↗</a>，发布说明见 <a href="https://github.com/lcwSeven/jmqx/releases/tag/v1.2.0" target="_blank" rel="noreferrer noopener">v1.2.0 Release 页面 ↗</a>。要点：</p>
   <ul>
-    <li><strong>稳定性</strong>：修复带流量关机时的 JVM 崩溃（先停网络端点再释放存储）；会话接管改为串行，旧连接不再误删新会话、遗嘱不再重复发布；异步落盘按客户端保序，QoS 1/2 inflight 与离线消息不再丢失或“复活”。</li>
-    <li><strong>MQTT 5 一致性</strong>：接管时向旧客户端发送 DISCONNECT <code>0x8E</code>；会话恢复遵守 Receive Maximum；UNSUBACK 带 reason code；Retained 回放保留 RETAIN 标志；主题过滤器按规范校验；入站 QoS 2 / 离线消息携带 MQTT 5 属性与消息过期。</li>
-    <li><strong>集群</strong>：跨节点转发对慢对端背压；修复同一主题被分流到两条连接的乱序问题；拒绝会截断 Raft 日志的空快照，修复重启后元数据丢失。</li>
-    <li><strong>管理控制台</strong>：登录改为会话 token（浏览器不再保存口令）、登录失败锁定、CSRF 防护、静态资源路径加固、端口可选 TLS；默认只监听回环，首次启动生成随机口令。</li>
-    <li><strong>认证</strong>：JDBC / Redis 中的密码支持 pbkdf2 / 加盐 sha256 / bcrypt 哈希格式，比较全部常量时间；认证缓存键改为完整凭据。</li>
-    <li><strong>打包</strong>：fat jar 由 146 MB 缩至 87 MB；Docker 镜像以非特权用户运行并自带健康检查。</li>
+    <li><strong>SPI 扩展框架（<code>jmqx-spi</code>）</strong>：零运行时依赖 Java 25 扩展契约，支持通过 <code>ServiceLoader</code> 注册生命周期钩子、自定义消息桥接与自定义规则 Sink，无钩子时热路径零分配。</li>
+    <li><strong>可运行 SPI 示例工程</strong>：新增 <code>examples/spi-plugin-demo</code> 独立示例项目，演示 <code>AuditLifecycleHook</code> 与 <code>ConsoleAlertRuleSinkPlugin</code> 的开发、测试与挂载运行。</li>
+    <li><strong>官方 Helm Chart &amp; OCI 发布</strong>：新增 <code>deploy/helm/jmqx</code>（Core StatefulSet、Replicant Deployment、HPA/PDB/ServiceMonitor、非特权用户与优雅排水），发布时自动推送到 <code>oci://ghcr.io/lcwseven/charts/jmqx</code>。</li>
+    <li><strong>OpenAPI 3.0.3 与 JMH 微基准</strong>：新增 <code>docs/openapi.yaml</code> 接口契约与 <code>BrokerHotPathBenchmark</code> 关键路径微基准。</li>
+    <li><strong>代码规范与核心重构</strong>：内置 Maven Wrapper（<code>./mvnw</code>）、Spotless、Checkstyle、JaCoCo、CodeQL；拆分核心大类并将全量测试扩充至 209 项（行覆盖率 54.6%）。</li>
   </ul>
-  <p><strong>从 1.0.0 升级</strong>：控制台默认地址、口令生成、<code>publish.noLocalEnabled</code> 默认值、3.1.1 持久会话过期、<code>$SYS</code> 通配匹配、Docker 数据目录属主等行为有变化，升级前请阅读<a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.zh-CN.md" target="_blank" rel="noreferrer noopener">更新日志</a>开头的“升级提示”。</p>
+  <p><strong>从 1.0.0 升级</strong>：请先阅读<a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.zh-CN.md" target="_blank" rel="noreferrer noopener">更新日志</a>中 <code>1.1.0</code> 节的“升级提示”。</p>
 </div>
 
 <h2 id="dl-releases">预编译发行包（GitHub Releases）</h2>
-<p>通过页面顶部的下载按钮，或 <a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">GitHub Releases 页面 ↗</a> 获取对应版本的压缩包（<code>jmqx-v1.1.0.tar.gz</code>）与校验文件（<code>SHA256SUMS.txt</code>），然后校验并启动：</p>
+<p>通过页面顶部的下载按钮，或 <a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">GitHub Releases 页面 ↗</a> 获取对应版本的压缩包（<code>jmqx-v1.2.0.tar.gz</code>）与校验文件（<code>SHA256SUMS.txt</code>），然后校验并启动：</p>
 <div class="code-block">
   <div class="code-head"><span>下载校验并启动（Linux / macOS）</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code># 1. 下载发行包与校验文件（替换版本号为最新 Release）
-TAG=v1.1.0
+TAG=v1.2.0
 curl -LO "https://github.com/lcwSeven/jmqx/releases/download/\${TAG}/jmqx-\${TAG}.tar.gz"
 curl -LO "https://github.com/lcwSeven/jmqx/releases/download/\${TAG}/SHA256SUMS.txt"
 
@@ -77,9 +76,9 @@ java -Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders \\
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git &amp;&amp; cd jmqx
-docker build -t jmqx:1.1.0 .
+docker build -t jmqx:1.2.0 .
 docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
-  -v jmqx-data:/opt/jmqx/data jmqx:1.1.0</code></pre>
+  -v jmqx-data:/opt/jmqx/data jmqx:1.2.0</code></pre>
 </div>
 <div class="callout note">
   <strong class="callout-title">镜像以非特权用户运行</strong>
@@ -91,17 +90,15 @@ docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git &amp;&amp; cd jmqx
-mvn -B -pl jmqx-app -am -DskipTests package
+./mvnw -B -pl jmqx-app -am -DskipTests package
 ls -lh jmqx-app/target/jmqx-app.jar</code></pre>
 </div>
 
-<h2 id="dl-k8s">Kubernetes 与监控清单包</h2>
-<p>部署到 Kubernetes 时，直接使用仓库中的 <a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener">deploy/k8s/ ↗</a> 与 <a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/monitoring" target="_blank" rel="noreferrer noopener">deploy/monitoring/ ↗</a>：</p>
+<h2 id="dl-k8s">Kubernetes 与 Helm Chart</h2>
+<p>推荐通过官方 Helm Chart 一键安装，也可直接使用 <a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener">deploy/k8s/ ↗</a> 原始清单：</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
-  <pre><code>kubectl apply -f deploy/k8s/jmqx-core-statefulset.yaml
-kubectl apply -f deploy/k8s/jmqx-replicant-deployment.yaml
-kubectl apply -f deploy/monitoring/prometheus-servicemonitor.yaml</code></pre>
+  <pre><code>helm install jmqx oci://ghcr.io/lcwseven/charts/jmqx --version 1.2.0 -n jmqx --create-namespace</code></pre>
 </div>
 <p>获取完成后，继续阅读 <a href="#quickstart">安装与快速启动 →</a> 完成健康检查与首个客户端接入。</p>
 `
@@ -146,13 +143,13 @@ kubectl apply -f deploy/monitoring/prometheus-servicemonitor.yaml</code></pre>
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git
 cd jmqx
-docker build -t jmqx:1.1.0 .
+docker build -t jmqx:1.2.0 .
 
 docker run --rm --name jmqx \\
   -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
   -e JMQX_JAVA_OPTS="-Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED -Djmqx.broker.host=0.0.0.0 -Djmqx.admin.panel.host=0.0.0.0" \\
   -v jmqx-data:/opt/jmqx/data \\
-  jmqx:1.1.0</code></pre>
+  jmqx:1.2.0</code></pre>
 </div>
 <p>控制台默认只监听回环地址，容器内需像上面一样显式设置 <code>-Djmqx.admin.panel.host=0.0.0.0</code>（镜像的默认 <code>JMQX_JAVA_OPTS</code> 已包含；一旦自行覆盖该变量，请记得带上）。</p>
 
@@ -162,7 +159,7 @@ docker run --rm --name jmqx \\
   <div class="code-head"><span>docker-compose.yml</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code>services:
   jmqx:
-    image: jmqx:1.1.0
+    image: jmqx:1.2.0
     container_name: jmqx-node-1
     restart: unless-stopped
     ports:

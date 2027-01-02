@@ -9,54 +9,53 @@ export const START_CHAPTERS = [
 <h2 id="dl-download">Download the Latest Release</h2>
 <div class="dl-panel">
   <div class="dl-file">
-    <span class="dl-version">v1.1.0</span>
-    <code>jmqx-v1.1.0.tar.gz</code>
-    <span class="dl-meta">about 87 MB · released 2027-01-02 · needs JDK 25+ to run the JAR, or use the Docker option below</span>
+    <span class="dl-version">v1.2.0</span>
+    <code>jmqx-v1.2.0.tar.gz</code>
+    <span class="dl-meta">about 87 MB · released 2027-01-02 · needs JDK 25+ to run the JAR, or use Docker / Helm Chart below</span>
   </div>
   <div class="dl-actions">
-    <a class="btn btn-emerald" href="https://github.com/lcwSeven/jmqx/releases/download/v1.1.0/jmqx-v1.1.0.tar.gz"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 21h16"/></svg>Download jmqx-v1.1.0.tar.gz</a>
-    <a class="btn btn-secondary" href="https://github.com/lcwSeven/jmqx/releases/tag/v1.1.0" target="_blank" rel="noreferrer noopener">v1.1.0 release page ↗</a>
+    <a class="btn btn-emerald" href="https://github.com/lcwSeven/jmqx/releases/download/v1.2.0/jmqx-v1.2.0.tar.gz"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 21h16"/></svg>Download jmqx-v1.2.0.tar.gz</a>
+    <a class="btn btn-secondary" href="https://github.com/lcwSeven/jmqx/releases/tag/v1.2.0" target="_blank" rel="noreferrer noopener">v1.2.0 release page ↗</a>
     <a class="btn btn-secondary" href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">All releases (GitHub Releases) ↗</a>
   </div>
-  <p class="dl-sha">SHA-256: <code>cf799208d24f556c648262e9fa29e4471f38b7f2e5b8b13942f35e36bfb6b207</code> (<a href="https://github.com/lcwSeven/jmqx/releases/download/v1.1.0/SHA256SUMS.txt" target="_blank" rel="noreferrer noopener">SHA256SUMS.txt ↗</a>)</p>
+  <p class="dl-sha">Checksums: <a href="https://github.com/lcwSeven/jmqx/releases/download/v1.2.0/SHA256SUMS.txt" target="_blank" rel="noreferrer noopener">SHA256SUMS.txt ↗</a> · Image: <code>ghcr.io/lcwseven/jmqx:1.2.0</code> · Helm OCI: <code>oci://ghcr.io/lcwseven/charts/jmqx</code></p>
 </div>
-<p>Release archives are built and published to GitHub by the repository's automated release pipeline: whenever a <code>v*</code> tag (such as <code>v1.1.0</code>) is pushed, GitHub Actions runs the tests, packages the archive and uploads it together with its checksum file. If the newest version has not been published yet, use the Docker or source build options below.</p>
+<p>Release archives, multi-arch container images (<code>linux/amd64</code> / <code>linux/arm64</code>), and Helm Chart OCI artifacts are built and published automatically whenever a <code>v*</code> tag (such as <code>v1.2.0</code>) is pushed.</p>
 
 <h2 id="dl-matrix">Version &amp; Platform Support</h2>
 <div class="doc-table-wrap">
   <table class="doc-table">
     <thead><tr><th>Item</th><th>Supported</th><th>Notes</th></tr></thead>
     <tbody>
-      <tr><td>Current Version</td><td><code>1.1.0</code></td><td>Protocol conformance, reliability and console security hardening (Java 25 LTS / Netty 4.2.22); previous release <code>1.0.0</code></td></tr>
-      <tr><td>Release Archive</td><td><code>jmqx-v1.1.0.tar.gz</code> (about 87 MB)</td><td>Executable <code>jmqx-app.jar</code>, default configuration templates, deployment manifests and README; ships with <code>SHA256SUMS.txt</code></td></tr>
+      <tr><td>Current Version</td><td><code>1.2.0</code></td><td>SPI extensibility, official Helm chart, OpenAPI 3.0.3, and JMH benchmarks (Java 25 LTS / Netty 4.2.22); previous release <code>1.1.0</code></td></tr>
+      <tr><td>Release Archive</td><td><code>jmqx-v1.2.0.tar.gz</code> (about 87 MB)</td><td>Executable <code>jmqx-app.jar</code>, default configuration templates, deployment manifests and README; ships with <code>SHA256SUMS.txt</code></td></tr>
       <tr><td>Operating Systems</td><td>Linux (<code>x86_64</code> / <code>arm64</code>), macOS (<code>arm64</code> / <code>x86_64</code>), Windows (<code>x86_64</code>)</td><td>Native networking enabled automatically (<code>io_uring</code> / Epoll on Linux, KQueue on macOS). The archive carries native libraries for glibc Linux only: <strong>Alpine (musl) is not supported</strong></td></tr>
       <tr><td>Runtime Requirement</td><td>OpenJDK / Temurin <strong>25 LTS</strong> or Docker 24+</td><td>Install Java 25 to run the JAR directly; no local JDK needed with Docker</td></tr>
-      <tr><td>Kubernetes</td><td>1.24+ (StatefulSet &amp; HPA)</td><td>Ready-to-use manifests included under <code>deploy/k8s/</code></td></tr>
+      <tr><td>Kubernetes</td><td>1.24+ (Helm v3 / StatefulSet / HPA)</td><td>Official Helm chart (<code>deploy/helm/jmqx</code> &amp; GHCR OCI) plus raw manifests under <code>deploy/k8s/</code></td></tr>
     </tbody>
   </table>
 </div>
 
-<h2 id="dl-whats-new">What's New in 1.1.0</h2>
+<h2 id="dl-whats-new">What's New in 1.2.0</h2>
 <div class="callout note">
-  <strong class="callout-title">v1.1.0 · 2027-01-02</strong>
-  <p>This release is about <strong>protocol conformance, reliability and console security</strong>. The full list is in the <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.md" target="_blank" rel="noreferrer noopener">Changelog (English) ↗</a> / <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.zh-CN.md" target="_blank" rel="noreferrer noopener">更新日志（中文）↗</a>, and the published notes are on the <a href="https://github.com/lcwSeven/jmqx/releases/tag/v1.1.0" target="_blank" rel="noreferrer noopener">v1.1.0 release page ↗</a>. The highlights:</p>
+  <strong class="callout-title">v1.2.0 · 2027-01-02</strong>
+  <p>This release focuses on <strong>plugin extensibility, cloud-native packaging, and engineering quality gates</strong>. Full details are in the <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.md" target="_blank" rel="noreferrer noopener">Changelog (English) ↗</a> / <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.zh-CN.md" target="_blank" rel="noreferrer noopener">更新日志（中文）↗</a>, and on the <a href="https://github.com/lcwSeven/jmqx/releases/tag/v1.2.0" target="_blank" rel="noreferrer noopener">v1.2.0 release page ↗</a>. Highlights:</p>
   <ul>
-    <li><strong>Stability</strong>: fixed the JVM crash on shutdown under traffic (network endpoints stop before storage is released); session takeover is serialized, so the displaced connection no longer deletes the new session or publishes the will twice; async persistence keeps per-client order and QoS 1/2 inflight and offline messages no longer vanish or "come back".</li>
-    <li><strong>MQTT 5 conformance</strong>: DISCONNECT <code>0x8E</code> to the client being taken over; Receive Maximum honoured on session resume; UNSUBACK reason codes; RETAIN flag kept on retained replay; topic filters validated per spec; inbound QoS 2 and offline messages carry MQTT 5 properties and message expiry.</li>
-    <li><strong>Clustering</strong>: backpressure towards peers that stop reading; fixed per-topic reordering when a stripe opened a second connection; empty Raft snapshots (which truncated the log and lost metadata) are refused.</li>
-    <li><strong>Admin console</strong>: login issues session tokens (the browser no longer stores the password), failed-login lockout, CSRF guard, static path hardening, optional TLS; loopback by default with a generated first-start password.</li>
-    <li><strong>Authentication</strong>: passwords in JDBC / Redis tables may be pbkdf2 / salted sha256 / bcrypt hashes, all compared in constant time; the auth cache is keyed by the full credentials.</li>
-    <li><strong>Packaging</strong>: fat jar down from 146 MB to 87 MB; the Docker image runs as an unprivileged user and ships a health check.</li>
+    <li><strong>SPI Extensibility (<code>jmqx-spi</code>)</strong>: zero-runtime-dependency Java 25 contracts discovered via <code>ServiceLoader</code> for lifecycle hooks, custom bridges, and custom rule sinks, with zero-allocation fast path when no hooks are registered.</li>
+    <li><strong>Runnable SPI Example</strong>: standalone <code>examples/spi-plugin-demo</code> project implementing <code>AuditLifecycleHook</code> and <code>ConsoleAlertRuleSinkPlugin</code> with unit tests and CI checks.</li>
+    <li><strong>Official Helm Chart &amp; OCI</strong>: production-ready chart in <code>deploy/helm/jmqx</code> (Core StatefulSet, Replicant Deployment, HPA/PDB/ServiceMonitor, non-root user, graceful drain), published to <code>oci://ghcr.io/lcwseven/charts/jmqx</code>.</li>
+    <li><strong>OpenAPI 3.0.3 &amp; JMH Benchmarks</strong>: full REST contract in <code>docs/openapi.yaml</code> and hot-path microbenchmarks in <code>BrokerHotPathBenchmark</code>.</li>
+    <li><strong>Code Quality &amp; Refactoring</strong>: Maven Wrapper (<code>./mvnw</code>), Spotless, Checkstyle, JaCoCo, CodeQL, modularized core classes, and 209 passing tests (54.6% line coverage).</li>
   </ul>
-  <p><strong>Upgrading from 1.0.0</strong>: the console bind address, password generation, the <code>publish.noLocalEnabled</code> default, 3.1.1 persistent session expiry, <code>$SYS</code> wildcard matching and Docker data-directory ownership all changed. Read the upgrade notes at the top of the <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.md" target="_blank" rel="noreferrer noopener">Changelog</a> first.</p>
+  <p><strong>Upgrading from 1.0.0</strong>: review the upgrade notes in the <code>1.1.0</code> section of the <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.md" target="_blank" rel="noreferrer noopener">Changelog</a> first.</p>
 </div>
 
 <h2 id="dl-releases">Pre-built Packages (GitHub Releases)</h2>
-<p>Get the release archive (<code>jmqx-v1.1.0.tar.gz</code>) and checksum file (<code>SHA256SUMS.txt</code>) through the download buttons at the top of this page or from <a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">GitHub Releases ↗</a>, then verify and start:</p>
+<p>Get the release archive (<code>jmqx-v1.2.0.tar.gz</code>) and checksum file (<code>SHA256SUMS.txt</code>) through the download buttons at the top of this page or from <a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">GitHub Releases ↗</a>, then verify and start:</p>
 <div class="code-block">
   <div class="code-head"><span>Download, verify &amp; run (Linux / macOS)</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code># 1. Download archive and checksum (replace TAG with the latest release)
-TAG=v1.1.0
+TAG=v1.2.0
 curl -LO "https://github.com/lcwSeven/jmqx/releases/download/\${TAG}/jmqx-\${TAG}.tar.gz"
 curl -LO "https://github.com/lcwSeven/jmqx/releases/download/\${TAG}/SHA256SUMS.txt"
 
@@ -77,9 +76,9 @@ java -Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders \\
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git &amp;&amp; cd jmqx
-docker build -t jmqx:1.1.0 .
+docker build -t jmqx:1.2.0 .
 docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
-  -v jmqx-data:/opt/jmqx/data jmqx:1.1.0</code></pre>
+  -v jmqx-data:/opt/jmqx/data jmqx:1.2.0</code></pre>
 </div>
 <div class="callout note">
   <strong class="callout-title">The image runs as an unprivileged user</strong>
@@ -91,17 +90,15 @@ docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git &amp;&amp; cd jmqx
-mvn -B -pl jmqx-app -am -DskipTests package
+./mvnw -B -pl jmqx-app -am -DskipTests package
 ls -lh jmqx-app/target/jmqx-app.jar</code></pre>
 </div>
 
-<h2 id="dl-k8s">Kubernetes &amp; Monitoring Pack</h2>
-<p>Deploy directly to Kubernetes using <a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener">deploy/k8s/ ↗</a> and <a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/monitoring" target="_blank" rel="noreferrer noopener">deploy/monitoring/ ↗</a>:</p>
+<h2 id="dl-k8s">Kubernetes &amp; Helm Chart</h2>
+<p>Install via the official Helm chart or apply the raw manifests under <a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener">deploy/k8s/ ↗</a>:</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
-  <pre><code>kubectl apply -f deploy/k8s/jmqx-core-statefulset.yaml
-kubectl apply -f deploy/k8s/jmqx-replicant-deployment.yaml
-kubectl apply -f deploy/monitoring/prometheus-servicemonitor.yaml</code></pre>
+  <pre><code>helm install jmqx oci://ghcr.io/lcwseven/charts/jmqx --version 1.2.0 -n jmqx --create-namespace</code></pre>
 </div>
 <p>Once downloaded, continue to <a href="#quickstart">Installation &amp; Quick Start →</a> to verify health probes and connect your first MQTT client.</p>
 `
@@ -146,13 +143,13 @@ kubectl apply -f deploy/monitoring/prometheus-servicemonitor.yaml</code></pre>
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git
 cd jmqx
-docker build -t jmqx:1.1.0 .
+docker build -t jmqx:1.2.0 .
 
 docker run --rm --name jmqx \\
   -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
   -e JMQX_JAVA_OPTS="-Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED -Djmqx.broker.host=0.0.0.0 -Djmqx.admin.panel.host=0.0.0.0" \\
   -v jmqx-data:/opt/jmqx/data \\
-  jmqx:1.1.0</code></pre>
+  jmqx:1.2.0</code></pre>
 </div>
 <p>The console binds the loopback address by default, so inside a container set <code>-Djmqx.admin.panel.host=0.0.0.0</code> explicitly as above (the image's default <code>JMQX_JAVA_OPTS</code> already includes it; keep it when you override the variable).</p>
 
@@ -162,7 +159,7 @@ docker run --rm --name jmqx \\
   <div class="code-head"><span>docker-compose.yml</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code>services:
   jmqx:
-    image: jmqx:1.1.0
+    image: jmqx:1.2.0
     container_name: jmqx-node-1
     restart: unless-stopped
     ports:

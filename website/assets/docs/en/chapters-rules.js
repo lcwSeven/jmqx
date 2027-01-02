@@ -259,6 +259,9 @@ curl -X DELETE http://127.0.0.1:18080/api/v2/rules/high_temp_alert</code></pre>
 }</code></pre>
 </div>
 
+<h2 id="sink-spi">Custom SPI Extensions (<code>jmqx-spi</code>)</h2>
+<p>Beyond the built-in targets, you can plug in custom <code>BrokerLifecycleHook</code>, <code>MessageBridgePlugin</code>, and <code>RuleSinkPlugin</code> implementations via the zero-dependency <code>jmqx-spi</code> module and <code>ServiceLoader</code>. Custom rule sinks are automatically wrapped in the async micro-batch adapter with retry and dead-letter metrics. See the <a href="https://github.com/lcwSeven/jmqx/blob/master/docs/SPI_GUIDE.md" target="_blank" rel="noreferrer noopener">SPI Extension Guide ↗</a> and the runnable example in <a href="https://github.com/lcwSeven/jmqx/tree/master/examples/spi-plugin-demo" target="_blank" rel="noreferrer noopener">examples/spi-plugin-demo ↗</a>.</p>
+
 <h2 id="sink-vs-bridge">Rule Engine Sinks vs. Legacy Message Bridge</h2>
 <p>For new integrations, use SQL Rule Engine sinks:</p>
 <div class="doc-table-wrap">

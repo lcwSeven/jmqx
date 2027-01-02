@@ -273,6 +273,16 @@ export const OPS_CHAPTERS = [
     lead: "仓库 deploy/k8s/ 目录提供了开箱即用的 Core StatefulSet、Replicant Deployment + HPA 与无头服务发现清单，内置 /healthz、/readyz 与 preStop 优雅排水闭环。",
     source: "deploy/k8s/jmqx-core-statefulset.yaml",
     html: `
+<h2 id="k8s-helm">Helm Chart 安装（推荐）</h2>
+<div class="code-block">
+  <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
+  <pre><code>helm install jmqx oci://ghcr.io/lcwseven/charts/jmqx --version 1.2.0 \\
+  -n jmqx --create-namespace \\
+  --set pdb.enabled=true \\
+  --set serviceMonitor.enabled=true \\
+  --set replicant.autoscaling.enabled=true</code></pre>
+</div>
+
 <h2 id="k8s-apply">一键部署清单</h2>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
@@ -406,6 +416,7 @@ curl -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v2/node/drain
 </div>
 
 <h2 id="obs-console">内嵌 Web 管理控制台（<code>/admin/</code>）</h2>
+<p>REST API v2 完整契约见 <a href="https://github.com/lcwSeven/jmqx/blob/master/docs/openapi.yaml" target="_blank" rel="noreferrer noopener">docs/openapi.yaml（OpenAPI 3.0.3）↗</a>。</p>
 <p>访问 <code>http://&lt;node&gt;:18081/admin/</code>，除集群概览、客户端、黑名单、Auth/ACL、内置用户与桥接管理外，控制台还提供两个专用运维页面：</p>
 <ul>
   <li><strong>SQL 规则引擎</strong>：可视化管理全部规则、实时查看 <code>eval / match / fail</code> 与各 Sink 的 <code>delivered / dropped / dlq</code> 指标，提供 <code>republish / webhook / kafka / jdbc / log</code> 动态表单。</li>

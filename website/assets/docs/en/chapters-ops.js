@@ -273,6 +273,16 @@ export const OPS_CHAPTERS = [
     lead: "The deploy/k8s/ directory provides ready-to-use manifests for the Core StatefulSet, Replicant Deployment + HPA, and headless service discovery, with built-in /healthz, /readyz, and preStop graceful connection draining.",
     source: "deploy/k8s/jmqx-core-statefulset.yaml",
     html: `
+<h2 id="k8s-helm">Helm Chart Install (Recommended)</h2>
+<div class="code-block">
+  <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
+  <pre><code>helm install jmqx oci://ghcr.io/lcwseven/charts/jmqx --version 1.2.0 \\
+  -n jmqx --create-namespace \\
+  --set pdb.enabled=true \\
+  --set serviceMonitor.enabled=true \\
+  --set replicant.autoscaling.enabled=true</code></pre>
+</div>
+
 <h2 id="k8s-apply">One-Command Deployment Manifests</h2>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
@@ -406,6 +416,7 @@ curl -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v2/node/drain
 </div>
 
 <h2 id="obs-console">Embedded Web Admin Console (<code>/admin/</code>)</h2>
+<p>The full REST API v2 contract is published in <a href="https://github.com/lcwSeven/jmqx/blob/master/docs/openapi.yaml" target="_blank" rel="noreferrer noopener">docs/openapi.yaml (OpenAPI 3.0.3) ↗</a>.</p>
 <p>Open <code>http://&lt;node&gt;:18081/admin/</code>. Beyond cluster overview, clients, blacklist, Auth/ACL, built-in users, and bridges, the console provides two dedicated operations pages:</p>
 <ul>
   <li><strong>SQL Rule Engine</strong>: Visually manage all rules, monitor live <code>eval / match / fail</code> and per-sink <code>delivered / dropped / dlq</code> metrics, and configure <code>republish / webhook / kafka / jdbc / log</code> sinks via dynamic forms.</li>

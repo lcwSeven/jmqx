@@ -259,6 +259,9 @@ curl -X DELETE http://127.0.0.1:18080/api/v2/rules/high_temp_alert</code></pre>
 }</code></pre>
 </div>
 
+<h2 id="sink-spi">自定义 SPI 扩展（<code>jmqx-spi</code>）</h2>
+<p>除了内置目标外，你可以通过零运行时依赖的 <code>jmqx-spi</code> 模块（<code>ServiceLoader</code> 自动发现）编写自定义 <code>BrokerLifecycleHook</code>、<code>MessageBridgePlugin</code> 与 <code>RuleSinkPlugin</code>。自定义规则 Sink 会自动接入异步微批队列与重试/死信指标。详见 <a href="https://github.com/lcwSeven/jmqx/blob/master/docs/SPI_GUIDE.md" target="_blank" rel="noreferrer noopener">SPI 扩展指南 ↗</a> 与可运行示例 <a href="https://github.com/lcwSeven/jmqx/tree/master/examples/spi-plugin-demo" target="_blank" rel="noreferrer noopener">examples/spi-plugin-demo ↗</a>。</p>
+
 <h2 id="sink-vs-bridge">规则引擎 Sink 与传统 Message Bridge 对比</h2>
 <p>新建数据集成任务时，建议优先使用 SQL 规则引擎 Sink：</p>
 <div class="doc-table-wrap">

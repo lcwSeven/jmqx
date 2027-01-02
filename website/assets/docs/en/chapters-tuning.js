@@ -84,8 +84,14 @@ mvn -pl jmqx-bench -am exec:java \\
   -Dexec.args="--host=127.0.0.1 --port=1883 --clients=2000 --subscribe=true --publishRate=50000 --payloadBytes=128 --qos=0"
 
 # Scenario 3: QoS 1 persistent throughput
-mvn -pl jmqx-bench -am exec:java \\
-  -Dexec.args="--host=127.0.0.1 --port=1883 --clients=2000 --subscribe=true --publishRate=20000 --payloadBytes=256 --qos=1"</code></pre>
+./mvnw -pl jmqx-bench -am exec:java \\
+  -Dexec.args="--host=127.0.0.1 --port=1883 --clients=2000 --subscribe=true --publishRate=20000 --payloadBytes=256 --qos=1"
+
+# Scenario 4: JMH hot-path microbenchmarks (TopicMatcher / Registry / Rule SQL)
+./mvnw -B -pl jmqx-bench -am -DskipTests install
+./mvnw -B -pl jmqx-bench exec:java \\
+  -Dexec.mainClass=org.openjdk.jmh.Main \\
+  -Dexec.args="BrokerHotPathBenchmark"</code></pre>
 </div>
 `
   },
