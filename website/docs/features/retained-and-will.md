@@ -167,7 +167,7 @@ Kill the client abruptly (`kill -9`): if it does not reconnect within `10s`, the
 
 ### Prometheus Retained Metrics
 
-All five retained gauges are exported by `BrokerMetricsRegistry` (see [Observability & Console](../deployment-and-ops/observability-and-console.md)):
+All five retained gauges are exported by `BrokerMetricsRegistry` (see [Observability & Console](../deployment-and-ops/observability-and-tracing.md)):
 
 | Prometheus Metric | Description |
 | --- | --- |
@@ -186,4 +186,4 @@ Alert if `rate(jmqx_retained_evicted[5m]) > 0` or `rate(jmqx_retained_rejected_c
 - **Will ACL surprise during rollout**: Devices that previously connected successfully without ACLs may suddenly fail `CONNECT` (`0x87` / `5`) once ACLs are enabled if their Will topic lacks `PUBLISH` permission. Always grant `PUBLISH` on both telemetry and LWT topics.
 - **Short `Session Expiry` truncates `Will Delay`**: Remember `min(Will Delay, Session Expiry)`. If a device sets `Will Delay = 60s` but `Session Expiry = 10s`, the Will fires at `10s` when the session expires.
 
-**Related docs:** [Client & Session](../domain-model/client-and-session.md) · [Message & QoS](../domain-model/message-and-qos.md) · [Persistence & Durability](./persistence-and-durability.md) · [Authorization (ACL)](./authorization.md) · [Observability & Console](../deployment-and-ops/observability-and-console.md)
+**Related docs:** [Client & Session](../domain-model/client-and-session.md) · [Message & QoS](../domain-model/message-and-qos.md) · [Persistence & Durability](./persistence-and-durability.md) · [Authorization (ACL)](./authorization.md) · [Observability & Console](../deployment-and-ops/observability-and-tracing.md)

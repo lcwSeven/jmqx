@@ -171,7 +171,7 @@ mosquitto_pub -V mqttv5 -h 127.0.0.1 -p 1883 \
 - `jmqx_security_auth_failure` — 凭据拒绝计数
 - `jmqx_security_auth_error` — 后端错误或舱壁超时计数
 
-控制台完整操作流程请参见 [可观测性与控制台](../deployment-and-ops/observability-and-console.md) 和 [端到端教程](../quick-start/end-to-end-tutorial.mdx)。
+控制台完整操作流程请参见 [可观测性与控制台](../deployment-and-ops/observability-and-tracing.md) 和 [端到端教程](../quick-start/end-to-end-tutorial.mdx)。
 
 ## 运维注意事项 {#gotchas}
 
@@ -182,4 +182,4 @@ mosquitto_pub -V mqttv5 -h 127.0.0.1 -p 1883 \
    - 结合 `jmqx.auth.http.rateLimitPerSecond` 与 `jmqx.broker.rateLimit.connect.*`（见 [限流与流控](./rate-limiting-and-flow-control.md)）削峰限流。
    - 若边缘节点 CPU 受限且可能发生冷缓存重连风暴，请先压测 PBKDF2 迭代次数或 bcrypt cost，避免过度消耗算力。
 
-**相关文档：** [授权（ACL）与黑名单](./authorization.md) · [限流与流控](./rate-limiting-and-flow-control.md) · [端到端教程](../quick-start/end-to-end-tutorial.mdx) · [可观测性与控制台](../deployment-and-ops/observability-and-console.md) · [故障演练](../deployment-and-ops/failure-drills.md)
+**相关文档：** [授权（ACL）与黑名单](./authorization.md) · [限流与流控](./rate-limiting-and-flow-control.md) · [端到端教程](../quick-start/end-to-end-tutorial.mdx) · [可观测性与控制台](../deployment-and-ops/observability-and-tracing.md) · [故障演练](../deployment-and-ops/failure-drills.md)

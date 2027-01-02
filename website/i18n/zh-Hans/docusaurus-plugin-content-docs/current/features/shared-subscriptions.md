@@ -135,7 +135,7 @@ done
 
 ### 关键监控指标
 
-可在 Prometheus 抓取端点关注以下转发与投递健康指标（详见 [可观测性与控制台](../deployment-and-ops/observability-and-console.md)）：
+可在 Prometheus 抓取端点关注以下转发与投递健康指标（详见 [可观测性与控制台](../deployment-and-ops/observability-and-tracing.md)）：
 
 - `jmqx_cluster_forward_dispatched` — 已派发给对端节点的投递计划帧数量
 - `jmqx_cluster_forward_dropped` — 因对端背压被丢弃的转发帧数量
@@ -150,4 +150,4 @@ done
 - **保留消息语义**：将 `RETAIN=true` 与 `$share/` 组合使用前，请先阅读 [保留消息与遗嘱消息](./retained-and-will.md)。
 - **ACL 授权配置**：应针对**底层 `{topicFilter}`** 授权订阅，且切勿授予对 `$share/` 的 `PUBLISH` 权限。
 
-**相关文档：** [主题与订阅](../domain-model/topic-and-subscription.md) · [集群拓扑](../domain-model/cluster-topology.md) · [消息与 QoS](../domain-model/message-and-qos.md) · [限流与流控](./rate-limiting-and-flow-control.md) · [可观测性与控制台](../deployment-and-ops/observability-and-console.md)
+**相关文档：** [主题与订阅](../domain-model/topic-and-subscription.md) · [集群拓扑](../domain-model/cluster-topology.md) · [消息与 QoS](../domain-model/message-and-qos.md) · [限流与流控](./rate-limiting-and-flow-control.md) · [可观测性与控制台](../deployment-and-ops/observability-and-tracing.md)

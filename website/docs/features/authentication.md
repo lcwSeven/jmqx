@@ -171,7 +171,7 @@ Monitor authentication outcomes on the Prometheus scrape endpoint:
 - `jmqx_security_auth_failure` — rejected credentials
 - `jmqx_security_auth_error` — backend errors or bulkhead timeouts
 
-See [Observability & Console](../deployment-and-ops/observability-and-console.md) and the [End-to-End Tutorial](../quick-start/end-to-end-tutorial.mdx) for console workflows.
+See [Observability & Console](../deployment-and-ops/observability-and-tracing.md) and the [End-to-End Tutorial](../quick-start/end-to-end-tutorial.mdx) for console workflows.
 
 ## Operational Gotchas {#gotchas}
 
@@ -182,4 +182,4 @@ See [Observability & Console](../deployment-and-ops/observability-and-console.md
    - Use `jmqx.auth.http.rateLimitPerSecond` and `jmqx.broker.rateLimit.connect.*` (see [Rate Limiting & Flow Control](./rate-limiting-and-flow-control.md)) to cap bursty reconnect waves.
    - Avoid excessive PBKDF2 iteration counts or high bcrypt cost factors on CPU-constrained edge nodes when cold-cache storms are expected; benchmark your target cost first.
 
-**Related docs:** [Authorization & Blacklist](./authorization.md) · [Rate Limiting & Flow Control](./rate-limiting-and-flow-control.md) · [End-to-End Tutorial](../quick-start/end-to-end-tutorial.mdx) · [Observability & Console](../deployment-and-ops/observability-and-console.md) · [Failure Drills](../deployment-and-ops/failure-drills.md)
+**Related docs:** [Authorization & Blacklist](./authorization.md) · [Rate Limiting & Flow Control](./rate-limiting-and-flow-control.md) · [End-to-End Tutorial](../quick-start/end-to-end-tutorial.mdx) · [Observability & Console](../deployment-and-ops/observability-and-tracing.md) · [Failure Drills](../deployment-and-ops/failure-drills.md)

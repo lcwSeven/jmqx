@@ -167,7 +167,7 @@ mosquitto_sub -V mqttv5 -h 127.0.0.1 -p 1883 -i dev-1 -c -t 'cmd/dev-1' \
 
 ### Prometheus 保留消息指标
 
-`BrokerMetricsRegistry` 暴露以下 5 项保留消息指标（详见 [可观测性与控制台](../deployment-and-ops/observability-and-console.md)）：
+`BrokerMetricsRegistry` 暴露以下 5 项保留消息指标（详见 [可观测性与控制台](../deployment-and-ops/observability-and-tracing.md)）：
 
 | Prometheus 指标 | 说明 |
 | --- | --- |
@@ -186,4 +186,4 @@ mosquitto_sub -V mqttv5 -h 127.0.0.1 -p 1883 -i dev-1 -c -t 'cmd/dev-1' \
 - **上线 ACL 时的遗嘱拒绝风险**：启用 ACL 后，若设备仅对遥测主题拥有 `PUBLISH` 权限而遗漏了遗嘱主题，会在 `CONNECT` 阶段直接收到 `0x87` / `5` 失败。
 - **较短的 `Session Expiry` 会截断 `Will Delay`**：始终遵循 `min(Will Delay, Session Expiry)`。例如 `Will Delay = 60s` 但 `Session Expiry = 10s` 时，遗嘱会在 `10s` 会话过期时立即触发。
 
-**相关文档：** [客户端与会话](../domain-model/client-and-session.md) · [消息与 QoS](../domain-model/message-and-qos.md) · [持久化与耐久性](./persistence-and-durability.md) · [授权（ACL）与黑名单](./authorization.md) · [可观测性与控制台](../deployment-and-ops/observability-and-console.md)
+**相关文档：** [客户端与会话](../domain-model/client-and-session.md) · [消息与 QoS](../domain-model/message-and-qos.md) · [持久化与耐久性](./persistence-and-durability.md) · [授权（ACL）与黑名单](./authorization.md) · [可观测性与控制台](../deployment-and-ops/observability-and-tracing.md)

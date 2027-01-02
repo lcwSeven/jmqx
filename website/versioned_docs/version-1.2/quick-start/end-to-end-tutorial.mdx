@@ -1,0 +1,400 @@
+---
+sidebar_position: 4
+title: "End-to-End Tutorial"
+description: "Build a complete, runnable IoT telemetry pipeline on JMQX: start the broker, enforce Built-in Auth & File ACL, route high-temperature alerts via SQL Rule Engine, verify metrics, and trace live packets."
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+This flagship tutorial walks you through a complete, runnable 5-step IoT scenario on a local JMQX broker. In about 10 minutes, you will lock down device access with Built-in Auth and File ACL, create a hot-reloaded SQL rule that republishes high-temperature alerts, inspect rule counters, and capture real-time lifecycle events with the live log tracer.
+
+```mermaid
+flowchart LR
+  D["device-01<br/>(MQTT 5.0)"] -->|"PUBLISH sensors/device-01/data"| S["Auth & File ACL<br/>(defaultAllow: false)"]
+  S -->|"authorized"| R["SQL Rule Engine<br/>payload.temp &gt; 80"]
+  S -.->|"sensors/other/data"| X["Denied"]
+  R -->|"republish sink"| A["alerts/device-01<br/>(QoS 1)"]
+  R -->|"log sink"| L["Server Log"]
+  D -.->|"clientid filter"| T["Live Log Trace<br/>(tut-trace)"]
+```
+
+### Prerequisites {#tut-prereqs}
+
+- Docker 24+ **or** OpenJDK / Temurin **25 LTS** (with `jmqx-app.jar`).
+- `curl`, `jq` (optional, for pretty JSON), and Mosquitto CLI (`mosquitto_pub` / `mosquitto_sub` 2.x+).
+
+---
+
+## Step 1: Start JMQX & Capture Admin Credentials {#tut-step-1}
+
+Create a small working directory for the tutorial ACL file and start JMQX:
+
+<Tabs groupId="install-method">
+<TabItem value="docker" label="Docker" default>
+
+```bash title="Create workspace & acl-rules.txt, then start Docker"
+mkdir -p jmqx-tutorial && cd jmqx-tutorial
+
+cat <<'EOF' > acl-rules.txt
+# Allow device-01 to publish its own sensor telemetry and subscribe to its own alerts
+allow publish device-01 sensors/device-01/#
+allow subscribe device-01 alerts/device-01
+# Allow monitor-01 to watch all alert topics during the tutorial
+allow subscribe monitor-01 alerts/#
+# Explicitly deny system topics
+deny publish * $SYS/#
+deny subscribe * $SYS/#
+EOF
+
+docker run -d --name jmqx-tut \
+  -p 1883:1883 -p 8083:8083 -p 18081:18081 \
+  -v jmqx-tut-data:/opt/jmqx/data \
+  -v "$(pwd)/acl-rules.txt:/opt/jmqx/acl-rules.txt:ro" \
+  ghcr.io/lcwseven/jmqx:1.2.0
+
+# Wait a few seconds until the broker prints the generated password
+sleep 5
+docker logs jmqx-tut | grep -i password
+```
+
+Export the password printed in the log line above:
+
+```bash
+export ADMIN_PASSWORD='<paste-generated-password>'
+```
+
+</TabItem>
+<TabItem value="jar" label="Fat JAR (JDK 25)">
+
+```bash title="Create workspace & acl-rules.txt, then start Fat JAR"
+mkdir -p jmqx-tutorial && cd jmqx-tutorial
+
+cat <<'EOF' > acl-rules.txt
+# Allow device-01 to publish its own sensor telemetry and subscribe to its own alerts
+allow publish device-01 sensors/device-01/#
+allow subscribe device-01 alerts/device-01
+# Allow monitor-01 to watch all alert topics during the tutorial
+allow subscribe monitor-01 alerts/#
+# Explicitly deny system topics
+deny publish * $SYS/#
+deny subscribe * $SYS/#
+EOF
+
+export ADMIN_PASSWORD='TutAdminChangeMe!'
+java -Xms1g -Xmx1g \
+  -XX:+UseZGC -XX:+UseCompactObjectHeaders \
+  --add-opens=java.base/java.util=ALL-UNNAMED \
+  --add-opens=java.base/java.lang=ALL-UNNAMED \
+  -Djmqx.admin.auth.password="${ADMIN_PASSWORD}" \
+  -jar /path/to/jmqx-app.jar
+```
+
+Open a second terminal, `cd jmqx-tutorial`, and run `export ADMIN_PASSWORD='TutAdminChangeMe!'`.
+
+</TabItem>
+</Tabs>
+
+Verify the broker is healthy and ready before continuing:
+
+```bash
+curl -s http://127.0.0.1:18081/healthz
+curl -s http://127.0.0.1:18081/readyz
+```
+
+Expected output:
+
+```json
+{"status":"UP"}
+{"status":"READY"}
+```
+
+---
+
+## Step 2: Configure Built-in Auth & File ACL {#tut-step-2}
+
+We will enable `built_in_database` authentication and the `file` ACL provider with least-privilege fallback (`aclDefaultAllow: false`), and create two client accounts: `device-01` (sensor publisher) and `monitor-01` (alert subscriber).
+
+:::warning[Admin State Store Precedence]
+Once the embedded Admin Console initializes RocksDB (`data/admin-state-rocksdb`), security configuration updated via the Console or `PUT /api/v1/security/config` **takes precedence over** static YAML defaults (`config/security-auth.yaml` and `config/security-acl.yaml`) across restarts. Updating security via the REST API below applies immediately without a restart.
+:::
+
+### 2.1 Create `device-01` and `monitor-01` Users {#tut-create-users}
+
+```bash title="Register built-in database users"
+curl -sf -u "admin:${ADMIN_PASSWORD}" \
+  -X POST http://127.0.0.1:18081/api/v1/auth/built-in/users \
+  -H 'Content-Type: application/json' \
+  -d '{"userId":"device-01","password":"dev-secret","superuser":false}'
+
+curl -sf -u "admin:${ADMIN_PASSWORD}" \
+  -X POST http://127.0.0.1:18081/api/v1/auth/built-in/users \
+  -H 'Content-Type: application/json' \
+  -d '{"userId":"monitor-01","password":"mon-secret","superuser":false}'
+```
+
+### 2.2 Enable Auth & File ACL Chains {#tut-enable-security}
+
+```bash title="Apply Built-in Auth + File ACL (defaultAllow: false)"
+curl -sf -u "admin:${ADMIN_PASSWORD}" \
+  -X PUT http://127.0.0.1:18081/api/v1/security/config \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "authEnabled": true,
+    "authChain": ["built_in_database"],
+    "aclEnabled": true,
+    "aclChain": ["file"],
+    "aclDefaultAllow": false,
+    "aclFile": {
+      "path": "acl-rules.txt"
+    },
+    "cacheTtlMs": 5000
+  }'
+```
+
+*(If you prefer declarative YAML for fresh deployments, set `jmqx.auth.chain: built_in_database` in `config/security-auth.yaml` and `jmqx.acl.chain: file`, `jmqx.acl.defaultAllow: false`, `jmqx.acl.file.path: acl-rules.txt` in `config/security-acl.yaml`.)*
+
+### 2.3 Verify ACL Enforcement {#tut-verify-acl}
+
+Test that an authorized publish succeeds while an unauthorized publish to `sensors/other/data` is denied (with MQTT 5.0 reason code `0x87` / `Not authorized`):
+
+```bash title="Authorized vs unauthorized PUBLISH"
+# Authorized: matches "allow publish device-01 sensors/device-01/#"
+mosquitto_pub -h 127.0.0.1 -p 1883 -V mqttv5 \
+  -i device-01 -u device-01 -P dev-secret \
+  -t 'sensors/device-01/status' -q 1 -m '{"online":true}' -d
+
+# Unauthorized: no matching rule + aclDefaultAllow=false -> Not authorized
+mosquitto_pub -h 127.0.0.1 -p 1883 -V mqttv5 \
+  -i device-01 -u device-01 -P dev-secret \
+  -t 'sensors/other/data' -q 1 -m '{"temp":99}' -d
+```
+
+Expected key debug lines from the **unauthorized** publish:
+
+```text
+Client device-01 sending PUBLISH (d0, q1, r0, m1, 'sensors/other/data', ... (11 bytes))
+Client device-01 received PUBACK (Mid: 1, RC:135)
+```
+
+Reason code `135` (`0x87`) confirms JMQX rejected the unauthorized publish at the ACL layer. See [Authentication](../features/authentication.md) and [Authorization (ACL)](../features/authorization.md) for Redis, MySQL, PostgreSQL, and HTTP webhook backends.
+
+---
+
+## Step 3: Register an SQL Rule via REST API {#tut-step-3}
+
+Create a rule named `high_temp_alert` that filters telemetry on `sensors/+/data` where `payload.temp > 80`, normalizes the unit field with `upper(coalesce(payload.unit, 'c'))`, republishes to `alerts/${clientid}` at QoS 1, and writes a structured log entry:
+
+```bash title="POST /api/v2/rules"
+curl -sf -u "admin:${ADMIN_PASSWORD}" \
+  -X POST http://127.0.0.1:18081/api/v2/rules \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "id": "high_temp_alert",
+    "sql": "SELECT clientid, topic, payload.temp AS temp, upper(coalesce(payload.unit, '\''c'\'')) AS unit FROM \"sensors/+/data\" WHERE payload.temp > 80",
+    "enabled": true,
+    "sinks": [
+      {
+        "id": "repub-alert",
+        "type": "republish",
+        "topic": "alerts/${clientid}",
+        "qos": 1,
+        "retain": false
+      },
+      {
+        "id": "log-alert",
+        "type": "log"
+      }
+    ]
+  }'
+```
+
+Expected response:
+
+```json
+{"saved":true,"id":"high_temp_alert","enabled":true}
+```
+
+:::tip[Optional Webhook Sink]
+To forward matched alerts to an HTTP service at the same time, append this object to the `"sinks"` array:
+```json
+{
+  "id": "hook-alert",
+  "type": "webhook",
+  "url": "http://127.0.0.1:9000/hook",
+  "timeoutMs": 3000
+}
+```
+Learn more about Kafka, JDBC, and custom SPI sinks in [SQL Rule Engine](../features/rule-engine.md).
+:::
+
+---
+
+## Step 4: Publish Telemetry & Verify Alert Routing + Metrics {#tut-step-4}
+
+Start a subscriber watching `alerts/#` in **Terminal 2**:
+
+```bash title="Terminal 2 — Subscribe to alerts/# as monitor-01"
+mosquitto_sub -h 127.0.0.1 -p 1883 -V mqttv5 \
+  -i monitor-01 -u monitor-01 -P mon-secret \
+  -t 'alerts/#' -q 1 -v
+```
+
+In **Terminal 1**, publish a normal reading (`24.5`) followed by an over-temperature reading (`86.4`):
+
+```bash title="Terminal 1 — Publish normal then high-temp readings"
+# 1. Normal reading -> evaluated, NOT matched (no alert emitted)
+mosquitto_pub -h 127.0.0.1 -p 1883 -V mqttv5 \
+  -i device-01 -u device-01 -P dev-secret \
+  -t 'sensors/device-01/data' -q 1 -m '{"temp":24.5}'
+
+# 2. High-temperature reading -> matched, republished to alerts/device-01
+mosquitto_pub -h 127.0.0.1 -p 1883 -V mqttv5 \
+  -i device-01 -u device-01 -P dev-secret \
+  -t 'sensors/device-01/data' -q 1 -m '{"temp":86.4,"unit":"c"}'
+```
+
+Expected output in **Terminal 2** (only **one** alert message arrives):
+
+```text
+alerts/device-01 {"clientid":"device-01","topic":"sensors/device-01/data","temp":86.4,"unit":"C"}
+```
+
+Now inspect the rule metrics via `GET /api/v2/rules`:
+
+```bash title="Check SQL rule counters"
+curl -sf -u "admin:${ADMIN_PASSWORD}" http://127.0.0.1:18081/api/v2/rules
+```
+
+Expected JSON output (note `evaluated: 2`, `matched: 1`, `delivered: 1`):
+
+```json
+{
+  "rules": [
+    {
+      "id": "high_temp_alert",
+      "sql": "SELECT clientid, topic, payload.temp AS temp, upper(coalesce(payload.unit, 'c')) AS unit FROM \"sensors/+/data\" WHERE payload.temp > 80",
+      "enabled": true,
+      "metrics": {
+        "evaluated": 2,
+        "matched": 1,
+        "failed": 0
+      },
+      "sinks": [
+        {
+          "id": "repub-alert",
+          "type": "republish",
+          "metrics": {
+            "enqueued": 1,
+            "delivered": 1,
+            "dropped": 0,
+            "deadLetter": 0,
+            "retried": 0
+          }
+        },
+        {
+          "id": "log-alert",
+          "type": "log",
+          "metrics": {
+            "enqueued": 1,
+            "delivered": 1,
+            "dropped": 0,
+            "deadLetter": 0,
+            "retried": 0
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+*(Note: `evaluated` only counts publishes matching the `FROM "sensors/+/data"` topic filter; the earlier publish to `sensors/device-01/status` in Step 2 is ignored.)*
+
+---
+
+## Step 5: Capture Live Log Trace & Clean Up {#tut-step-5}
+
+When debugging a noisy or misbehaving device in production, enable a bounded in-memory log trace scoped to that `clientid` without turning on global debug logging.
+
+### 5.1 Start a Live Trace for `device-01` {#tut-trace-start}
+
+```bash title="POST /api/v2/traces"
+curl -sf -u "admin:${ADMIN_PASSWORD}" \
+  -X POST http://127.0.0.1:18081/api/v2/traces \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "tut-trace",
+    "type": "clientid",
+    "filter": "device-01",
+    "payloadFormat": "text",
+    "durationMinutes": 10
+  }'
+```
+
+### 5.2 Publish a Test Payload & Inspect Trace Logs {#tut-trace-read}
+
+```bash title="Publish a traced message"
+mosquitto_pub -h 127.0.0.1 -p 1883 -V mqttv5 \
+  -i device-01 -u device-01 -P dev-secret \
+  -t 'sensors/device-01/data' -q 1 -m '{"temp":91.2,"unit":"c"}'
+
+# Fetch the latest 20 captured trace events
+curl -sf -u "admin:${ADMIN_PASSWORD}" \
+  'http://127.0.0.1:18081/api/v2/traces/tut-trace/logs?limit=20'
+```
+
+Expected response structure (abbreviated):
+
+```json
+{
+  "trace": {
+    "name": "tut-trace",
+    "type": "clientid",
+    "filter": "device-01",
+    "status": "running",
+    "payloadFormat": "text",
+    "entryCount": 4,
+    "matchedCount": 4,
+    "droppedCount": 0
+  },
+  "entries": [
+    {
+      "level": "INFO",
+      "event": "mqtt_connected",
+      "clientId": "device-01",
+      "username": "device-01",
+      "detail": "protocol=MQTT_5 cleanStart=true keepAlive=60 sessionPresent=false"
+    },
+    {
+      "level": "INFO",
+      "event": "mqtt_publish_received",
+      "clientId": "device-01",
+      "username": "device-01",
+      "topic": "sensors/device-01/data",
+      "qos": 1,
+      "payloadPreview": "{\"temp\":91.2,\"unit\":\"c\"}"
+    }
+  ]
+}
+```
+
+### 5.3 Stop & Clean Up Tutorial Resources {#tut-cleanup}
+
+Stop and delete the trace, remove the rule, and optionally remove the temporary Docker container:
+
+```bash title="Stop & delete trace and rule"
+curl -sf -u "admin:${ADMIN_PASSWORD}" -X POST http://127.0.0.1:18081/api/v2/traces/tut-trace/stop
+curl -sf -u "admin:${ADMIN_PASSWORD}" -X DELETE http://127.0.0.1:18081/api/v2/traces/tut-trace
+curl -sf -u "admin:${ADMIN_PASSWORD}" -X DELETE http://127.0.0.1:18081/api/v2/rules/high_temp_alert
+
+# If running via Docker:
+docker rm -f jmqx-tut && docker volume rm jmqx-tut-data
+```
+
+## Next Steps {#tut-next}
+
+- Deep dive into all REST endpoints with the [REST API Explorer](/api).
+- Explore cluster architecture and durability guarantees in [Domain Model Overview](../domain-model/overview.md).
+- Set up Prometheus/Grafana dashboards and alerting in [Observability & Admin Console](../deployment-and-ops/observability-and-tracing.md).
+- Deploy a multi-node Core + Replicant cluster with [Kubernetes & Helm](../deployment-and-ops/kubernetes-and-helm.md).

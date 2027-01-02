@@ -198,7 +198,7 @@ curl -u admin:"$ADMIN_PASSWORD" -X DELETE http://127.0.0.1:18081/api/v2/rules/hi
 
 ## 运维与延伸阅读 {#operations}
 
-- **监控规则指标**：`GET /api/v2/rules` 会返回每条规则的 `evaluated`、`matched`、`failed` 计数及各个 Sink 的投递统计。请参阅[可观测性与管理控制台](../deployment-and-ops/observability-and-console.md)。
+- **监控规则指标**：`GET /api/v2/rules` 会返回每条规则的 `evaluated`、`matched`、`failed` 计数及各个 Sink 的投递统计。请参阅[可观测性与管理控制台](../deployment-and-ops/observability-and-tracing.md)。
 - **集群同步**：集群模式下，通过 `/api/v2/rules` 提交的增删改操作会自动复制到各节点。请参阅[集群拓扑](../domain-model/cluster-topology.md)。
 - **配置 Sink 与桥接**：继续阅读[数据集成](./data-integration.md)了解内置 Sink 与消息桥接；如需使用 Java 开发自定义 Sink，请参阅[SPI 插件开发](./spi-plugins.md)。
 - **完整接口与配置**：查阅交互式 [REST API 参考](/api)与[配置参考](../best-practices/configuration-reference.md)。

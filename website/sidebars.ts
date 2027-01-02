@@ -57,8 +57,10 @@ const sidebars: SidebarsConfig = {
       collapsed: false,
       items: [
         'deployment-and-ops/cluster-deployment',
+        'deployment-and-ops/tls-and-load-balancing',
         'deployment-and-ops/kubernetes-and-helm',
-        'deployment-and-ops/observability-and-console',
+        'deployment-and-ops/admin-console',
+        'deployment-and-ops/observability-and-tracing',
         'deployment-and-ops/failure-drills',
       ],
     },
@@ -67,8 +69,10 @@ const sidebars: SidebarsConfig = {
       label: 'Best Practices & Reference',
       collapsed: false,
       items: [
+        'best-practices/client-best-practices',
         'best-practices/benchmarks-and-tuning',
         'best-practices/configuration-reference',
+        'best-practices/developer-and-contributing',
       ],
     },
   ],

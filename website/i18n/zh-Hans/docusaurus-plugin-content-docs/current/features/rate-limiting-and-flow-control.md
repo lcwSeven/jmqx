@@ -170,7 +170,7 @@ jmqx:
 
 建议在生产监控中重点关注以下信号：
 
-- **Prometheus / Micrometer 指标**：针对 `jmqx_broker_publish_dropped_not_writable` 持续增长配置告警，以第一时间发现因客户端 Socket 不可写导致的 QoS 0 丢包。采集配置请参阅[可观测性与管理控制台](../deployment-and-ops/observability-and-console.md)。
+- **Prometheus / Micrometer 指标**：针对 `jmqx_broker_publish_dropped_not_writable` 持续增长配置告警，以第一时间发现因客户端 Socket 不可写导致的 QoS 0 丢包。采集配置请参阅[可观测性与管理控制台](../deployment-and-ops/observability-and-tracing.md)。
 - **关键日志模式**：
   - `[RATE_LIMIT] connect throttled type=global|ip ...`：提示出现重连风暴或 `connect.*` 阈值过紧。
   - `[RATE_LIMIT] publish throttled type=clientId|ip ...`：用于定位异常高频发布设备或死循环脚本。

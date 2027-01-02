@@ -170,7 +170,7 @@ jmqx:
 
 Watch these signals in production to catch throttling and slow consumers early:
 
-- **Prometheus / Micrometer metrics**: Alert on sustained increases in `jmqx_broker_publish_dropped_not_writable` (QoS 0 drops caused by unwritable client sockets). See [Observability & Admin Console](../deployment-and-ops/observability-and-console.md) for dashboards and scrape configuration.
+- **Prometheus / Micrometer metrics**: Alert on sustained increases in `jmqx_broker_publish_dropped_not_writable` (QoS 0 drops caused by unwritable client sockets). See [Observability & Admin Console](../deployment-and-ops/observability-and-tracing.md) for dashboards and scrape configuration.
 - **Structured logs**:
   - `[RATE_LIMIT] connect throttled type=global|ip ...` indicates reconnect storms or overly tight `connect.*` limits.
   - `[RATE_LIMIT] publish throttled type=clientId|ip ...` identifies noisy devices or misconfigured publish loops.

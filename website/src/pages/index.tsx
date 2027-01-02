@@ -188,25 +188,25 @@ export default function Home(): ReactNode {
             </div>
             <div className={styles.metricsGrid}>
               <div className={styles.metricCard}>
-                <div className={styles.metricValue}>48,175/s</div>
+                <div className={styles.metricValue}>49,692/s</div>
                 <div className={styles.metricLabel}>
-                  <Translate id="homepage.metric1.label">QoS 0 Throughput</Translate>
+                  <Translate id="homepage.metric1.label">QoS 0 Fan-Out Delivery</Translate>
                 </div>
-                <div className={styles.metricMeta}>Apple M3 · 8C / 16 GiB · JDK 26</div>
+                <div className={styles.metricMeta}>3.87 ms P50 · 11.23 ms P99</div>
               </div>
               <div className={styles.metricCard}>
-                <div className={styles.metricValue}>0.67 ms</div>
+                <div className={styles.metricValue}>14,907/s</div>
                 <div className={styles.metricLabel}>
-                  <Translate id="homepage.metric2.label">P50 Delivery Latency</Translate>
+                  <Translate id="homepage.metric2.label">QoS 1 Persistent (balanced)</Translate>
                 </div>
-                <div className={styles.metricMeta}>1.48 ms P99 end-to-end</div>
+                <div className={styles.metricMeta}>6.17 ms P50 · 11.92 ms P99 · 0 errors</div>
               </div>
               <div className={styles.metricCard}>
-                <div className={styles.metricValue}>5.2 s</div>
+                <div className={styles.metricValue}>10,000</div>
                 <div className={styles.metricLabel}>
-                  <Translate id="homepage.metric3.label">10,000 Connections</Translate>
+                  <Translate id="homepage.metric3.label">Concurrent Connections</Translate>
                 </div>
-                <div className={styles.metricMeta}>0 failures · ZGC + Compact Headers</div>
+                <div className={styles.metricMeta}>354 MiB RSS · ~36 KiB/conn · ZGC</div>
               </div>
             </div>
             <p className={styles.interopLine}>

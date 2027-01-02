@@ -147,5 +147,5 @@ curl -i http://127.0.0.1:18081/readyz
 | **快速开始** | [下载与安装](../quick-start/download.md) · [连接客户端](../quick-start/connect-clients.mdx) |
 | **集群架构** | [Core 与 Replicant 集群拓扑](../domain-model/cluster-topology.md) |
 | **功能与扩展** | [认证](../features/authentication.md) · [授权](../features/authorization.md) · [SQL 规则引擎](../features/rule-engine.md) · [数据集成](../features/data-integration.md) · [SPI 插件](../features/spi-plugins.md) |
-| **部署与运维** | [集群部署](../deployment-and-ops/cluster-deployment.md) · [Kubernetes 与 Helm](../deployment-and-ops/kubernetes-and-helm.md) · [可观测性与控制台](../deployment-and-ops/observability-and-console.md) · [故障演练](../deployment-and-ops/failure-drills.md) |
+| **部署与运维** | [集群部署](../deployment-and-ops/cluster-deployment.md) · [Kubernetes 与 Helm](../deployment-and-ops/kubernetes-and-helm.md) · [可观测性与控制台](../deployment-and-ops/observability-and-tracing.md) · [故障演练](../deployment-and-ops/failure-drills.md) |
 | **最佳实践与 API** | [配置参考](../best-practices/configuration-reference.md) · [基准测试与调优](../best-practices/benchmarks-and-tuning.md) · [REST API（OpenAPI 3.0.3）](/api) |

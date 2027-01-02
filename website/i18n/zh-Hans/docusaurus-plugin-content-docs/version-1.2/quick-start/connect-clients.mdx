@@ -1,0 +1,297 @@
+---
+sidebar_position: 3
+title: "客户端接入与 SDK 示例"
+description: "通过 Mosquitto CLI、Java Eclipse Paho MQTTv5、Python paho-mqtt v2 与 MQTT.js 接入 JMQX 的 TCP 与 WebSocket 监听端口，完整体验 MQTT 5.0 特性。"
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+本页汇总 JMQX 的默认 MQTT 监听地址，并提供 CLI、Java、Python 与 JavaScript/WebSocket 四种语言的完整可运行 MQTT 5.0 示例。
+
+:::note[快速启动期间的默认认证与 ACL]
+开箱默认状态下，`jmqx.auth.chain` 与 `jmqx.acl.chain` 均为空字符串（`""`），允许匿名接入以便快速验证 SDK。正式面向设备开放前，请务必配置 [身份认证](../features/authentication.md) 与 [访问控制（ACL）](../features/authorization.md)。
+:::
+
+## 默认监听地址 {#sdk-ports}
+
+| 接入协议 | 默认地址 | 默认状态 | 说明 |
+| --- | --- | --- | --- |
+| MQTT over TCP | `tcp://127.0.0.1:1883` | 启用 | 同时支持 MQTT 3.1.1 与 MQTT 5.0 |
+| MQTTS (TLS) | `ssl://127.0.0.1:8883` | 关闭 | 需在 `jmqx.broker.tls` 中配置 PEM 证书与私钥 |
+| WebSocket | `ws://127.0.0.1:8083/mqtt` | 启用 | 默认握手路径 `/mqtt`；支持 `?username=...` 查询参数透传用户名 |
+| WSS (TLS) | `wss://127.0.0.1:8084/mqtt` | 关闭 | 与 MQTTS 共用 `jmqx.broker.tls` 证书配置 |
+
+对于需要在握手阶段携带身份标识的 WebSocket 客户端，JMQX 支持从 `/mqtt?username=<value>` 查询字符串中解析 `username`。
+
+## 多语言接入示例 {#sdk-examples}
+
+<Tabs groupId="mqtt-client">
+<TabItem value="cli" label="Mosquitto CLI" default>
+
+使用 Mosquitto 2.x+ 并加上 `-V mqttv5`，即可验证持久会话、消息过期时间、User Properties 与共享订阅。
+
+```bash title="终端 1 — MQTT 5.0 持久会话订阅"
+mosquitto_sub -h 127.0.0.1 -p 1883 -i sub-01 -V mqttv5 -c \
+  -D connect session-expiry-interval 3600 \
+  -t 'sensors/+/data' -q 1 -v
+```
+
+```bash title="终端 2 — 携带消息过期时间与 User Properties 发布"
+mosquitto_pub -h 127.0.0.1 -p 1883 -i pub-01 -V mqttv5 \
+  -t 'sensors/room1/data' -q 1 \
+  -D publish message-expiry-interval 60 \
+  -D publish user-property region cn-east \
+  -m '{"temp":84.2,"unit":"c"}'
+```
+
+**终端 1** 预期输出：
+
+```text
+sensors/room1/data {"temp":84.2,"unit":"c"}
+```
+
+验证共享订阅负载均衡时，在两个终端分别启动同一 `$share/workers/...` 组的消费者：
+
+```bash title="共享订阅消费者（开两个终端各启动一个）"
+mosquitto_sub -h 127.0.0.1 -p 1883 -V mqttv5 \
+  -t '$share/workers/sensors/+/data' -q 1 -v
+```
+
+每条匹配 `sensors/+/data` 的消息只会投递给 `workers` 组内的**其中一个**消费者。
+
+</TabItem>
+<TabItem value="java" label="Java (Paho MQTTv5)">
+
+在 Maven `pom.xml` 中添加 Eclipse Paho MQTTv5 依赖：
+
+```xml title="pom.xml"
+<dependency>
+    <groupId>org.eclipse.paho</groupId>
+    <artifactId>org.eclipse.paho.mqttv5.client</artifactId>
+    <version>1.2.5</version>
+</dependency>
+```
+
+以下完整示例演示持久会话（`Session Expiry Interval`）、流控（`Receive Maximum`）、`Topic Alias`、`User Properties` 以及通过 `setCallback` 接收消息：
+
+```java title="Mqtt5QuickStart.java"
+import org.eclipse.paho.mqttv5.client.IMqttToken;
+import org.eclipse.paho.mqttv5.client.MqttCallback;
+import org.eclipse.paho.mqttv5.client.MqttClient;
+import org.eclipse.paho.mqttv5.client.MqttConnectionOptions;
+import org.eclipse.paho.mqttv5.client.MqttDisconnectResponse;
+import org.eclipse.paho.mqttv5.client.persist.MemoryPersistence;
+import org.eclipse.paho.mqttv5.common.MqttException;
+import org.eclipse.paho.mqttv5.common.MqttMessage;
+import org.eclipse.paho.mqttv5.common.packet.MqttProperties;
+import org.eclipse.paho.mqttv5.common.packet.UserProperty;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+public class Mqtt5QuickStart {
+    public static void main(String[] args) throws Exception {
+        CountDownLatch received = new CountDownLatch(1);
+        MqttClient client = new MqttClient(
+            "tcp://127.0.0.1:1883",
+            "java-dev-01",
+            new MemoryPersistence()
+        );
+
+        client.setCallback(new MqttCallback() {
+            @Override
+            public void disconnected(MqttDisconnectResponse response) {
+                System.out.println("Disconnected: " + response.getReasonString());
+            }
+
+            @Override
+            public void mqttErrorOccurred(MqttException exception) {
+                exception.printStackTrace();
+            }
+
+            @Override
+            public void messageArrived(String topic, MqttMessage message) {
+                String payload = new String(message.getPayload(), StandardCharsets.UTF_8);
+                List<UserProperty> userProps = message.getProperties().getUserProperties();
+                System.out.printf("[%s] qos=%d payload=%s userProps=%s%n",
+                    topic, message.getQos(), payload, userProps);
+                received.countDown();
+            }
+
+            @Override
+            public void deliveryComplete(IMqttToken token) {
+                // QoS 1/2 发送确认回调
+            }
+
+            @Override
+            public void connectComplete(boolean reconnect, String serverURI) {
+                System.out.println("Connected to " + serverURI + " (reconnect=" + reconnect + ")");
+            }
+
+            @Override
+            public void authPacketArrived(int reasonCode, MqttProperties properties) {
+                // 基础 CONNECT 认证不使用增强认证报文
+            }
+        });
+
+        MqttConnectionOptions opts = new MqttConnectionOptions();
+        opts.setCleanStart(false);
+        opts.setSessionExpiryInterval(3600L);
+        opts.setReceiveMaximum(64);
+        opts.setKeepAliveInterval(30);
+        opts.setUserName("device-01");
+        opts.setPassword("secret".getBytes(StandardCharsets.UTF_8));
+
+        client.connect(opts);
+        client.subscribe("sensors/+/data", 1);
+
+        MqttMessage msg = new MqttMessage("{\"temp\":82.5}".getBytes(StandardCharsets.UTF_8));
+        msg.setQos(1);
+        MqttProperties props = new MqttProperties();
+        props.setMessageExpiryInterval(120L);
+        props.setTopicAlias(1);
+        props.setUserProperties(List.of(new UserProperty("source", "gateway-a")));
+        msg.setProperties(props);
+
+        client.publish("sensors/gw-a/data", msg);
+        received.await(5, TimeUnit.SECONDS);
+
+        client.disconnect();
+        client.close();
+    }
+}
+```
+
+预期标准输出：
+
+```text
+Connected to tcp://127.0.0.1:1883 (reconnect=false)
+[sensors/gw-a/data] qos=1 payload={"temp":82.5} userProps=[UserProperty [key=source, value=gateway-a]]
+```
+
+</TabItem>
+<TabItem value="python" label="Python (paho-mqtt v2)">
+
+安装 `paho-mqtt` 2.x：
+
+```bash
+pip install paho-mqtt
+```
+
+运行 MQTT 5.0 示例脚本：
+
+```python title="mqtt5_demo.py"
+import json
+import threading
+import paho.mqtt.client as mqtt
+from paho.mqtt.packettypes import PacketTypes
+from paho.mqtt.properties import Properties
+
+received = threading.Event()
+
+def on_connect(client, userdata, flags, reason_code, properties):
+    print(f"connected reason={reason_code} session_present={flags.session_present}")
+    client.subscribe("sensors/+/data", qos=1)
+
+def on_message(client, userdata, msg):
+    user_props = getattr(msg.properties, "UserProperty", None)
+    print(f"[{msg.topic}] qos={msg.qos} payload={msg.payload.decode()} user_props={user_props}")
+    received.set()
+
+client = mqtt.Client(
+    callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+    client_id="py-sensor-01",
+    protocol=mqtt.MQTTv5,
+)
+client.on_connect = on_connect
+client.on_message = on_message
+
+connect_props = Properties(PacketTypes.CONNECT)
+connect_props.SessionExpiryInterval = 1800
+client.connect("127.0.0.1", 1883, keepalive=60, clean_start=False, properties=connect_props)
+client.loop_start()
+
+pub_props = Properties(PacketTypes.PUBLISH)
+pub_props.ContentType = "application/json"
+pub_props.MessageExpiryInterval = 120
+pub_props.UserProperty = [("source", "lab-bench")]
+client.publish("sensors/lab/data", json.dumps({"temp": 88.1}), qos=1, properties=pub_props)
+
+received.wait(timeout=5)
+client.loop_stop()
+client.disconnect()
+```
+
+预期标准输出：
+
+```text
+connected reason=Success session_present=False
+[sensors/lab/data] qos=1 payload={"temp": 88.1} user_props=[('source', 'lab-bench')]
+```
+
+</TabItem>
+<TabItem value="js" label="JavaScript (MQTT.js / WS)">
+
+在 Node.js 项目（`package.json` 含 `"type": "module"`，或重命名为 `ws-demo.mjs`）中安装 `mqtt`（MQTT.js 5.x）：
+
+```bash
+npm install mqtt
+```
+
+浏览器端与管理控制台内置实时监控均通过 `ws://<host>:8083/mqtt` 接入。示例中的 `nl: true` 对应 MQTT 5.0 的 **No Local** 订阅选项，可防止客户端收到自己发布的报文：
+
+```javascript title="ws-demo.js"
+import mqtt from "mqtt";
+
+const client = mqtt.connect("ws://127.0.0.1:8083/mqtt", {
+  protocolVersion: 5,
+  clientId: "web-dashboard-01",
+  clean: true,
+  keepalive: 30,
+  properties: {
+    sessionExpiryInterval: 300,
+    receiveMaximum: 32,
+  },
+});
+
+client.on("connect", (connack) => {
+  console.log("connected sessionPresent=", connack.sessionPresent);
+  client.subscribe("alerts/#", { qos: 1, nl: true }, (err) => {
+    if (err) {
+      console.error("subscribe failed:", err);
+      return;
+    }
+    console.log("subscribed to alerts/# (No Local enabled)");
+  });
+});
+
+client.on("message", (topic, payload, packet) => {
+  console.log(topic, payload.toString(), packet.properties?.userProperties ?? {});
+});
+```
+
+当其他客户端向 `alerts/device-01` 发布 `{"temp":86.4}` 时，预期输出：
+
+```text
+connected sessionPresent= false
+subscribed to alerts/# (No Local enabled)
+alerts/device-01 {"temp":86.4} {}
+```
+
+</TabItem>
+</Tabs>
+
+## 客户端兼容性说明 {#sdk-compat}
+
+- **空 `clientId` 自动分配**：支持在 MQTT 3.1.1（`cleanSession=true`）与 MQTT 5.0（`cleanStart=true`）下使用空 `clientId` 建连；MQTT 5.0 中服务端会通过 `CONNACK` 的 `Assigned Client Identifier` 属性返回分配的 ID。
+- **Eclipse Paho MQTTv5 `1.2.5` 的 `RECEIVE_MAXIMUM` 缺陷兼容**：Paho v5 `1.2.5` 将 MQTT 5.0 属性 `0x21`（`Receive Maximum`）错误解码为有符号短整型，会把默认值 `65535` 解析成 `-1`，从而导致每次发布都抛出 `MqttException(32202)`。JMQX 严格遵循 MQTT 5.0 §3.2.2.3.3，在取值为默认值（`65535`）时省略该属性，因此 Paho `1.2.5` 无需任何客户端补丁即可开箱即用。
+- **No Local 语义**：`jmqx.broker.publish.noLocalEnabled` 默认为 `false`，符合 MQTT 3.1.1/5.0 标准自收发行为。需要屏蔽回环时，在 MQTT 5.0 订阅选项中传入 `nl: true` 即可。
+
+## 下一步 {#sdk-next}
+
+- 在 [端到端实战教程](./end-to-end-tutorial.mdx) 中串联 Auth、ACL、SQL 规则与实时追踪。
+- 查看完整 MQTT 3.1.1 & 5.0 特性矩阵：[协议支持](../introduction/protocol-support.md)。
+- 了解如何加固连接与主题权限：[身份认证](../features/authentication.md) 与 [访问控制（ACL）](../features/authorization.md)。

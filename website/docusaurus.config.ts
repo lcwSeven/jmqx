@@ -61,10 +61,17 @@ const config: Config = {
           routeBasePath: 'docs',
           editUrl: 'https://github.com/lcwSeven/jmqx/edit/master/website/',
           showLastUpdateTime: false,
-          lastVersion: 'current',
+          lastVersion: '1.2',
           versions: {
+            '1.2': {
+              label: 'v1.2 (Latest)',
+              banner: 'none',
+              badge: true,
+            },
             current: {
-              label: 'v1.2',
+              label: 'next (master)',
+              path: 'next',
+              banner: 'unreleased',
               badge: true,
             },
           },

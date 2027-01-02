@@ -135,7 +135,7 @@ To test malformed filter rejection (`0x8F` / `0x9E`), subscribe to `$share//fact
 
 ### Key Metrics to Watch
 
-Monitor cluster forwarding and delivery health from the Prometheus scrape endpoint (see [Observability & Console](../deployment-and-ops/observability-and-console.md)):
+Monitor cluster forwarding and delivery health from the Prometheus scrape endpoint (see [Observability & Console](../deployment-and-ops/observability-and-tracing.md)):
 
 - `jmqx_cluster_forward_dispatched` — forwarded delivery-plan frames dispatched to peers
 - `jmqx_cluster_forward_dropped` — forwarded frames dropped under peer backpressure
@@ -150,4 +150,4 @@ Monitor cluster forwarding and delivery health from the Prometheus scrape endpoi
 - **No retained replay guarantee per consumer**: Retained messages match normal subscription rules; review [Retained & Will](./retained-and-will.md) before combining `RETAIN=true` with `$share/`.
 - **ACL topic checks**: Authorize clients on the **underlying `{topicFilter}`** (not just `$share/...`), and never grant `PUBLISH` on `$share/`.
 
-**Related docs:** [Topic & Subscription](../domain-model/topic-and-subscription.md) · [Cluster Topology](../domain-model/cluster-topology.md) · [Message & QoS](../domain-model/message-and-qos.md) · [Rate Limiting & Flow Control](./rate-limiting-and-flow-control.md) · [Observability & Console](../deployment-and-ops/observability-and-console.md)
+**Related docs:** [Topic & Subscription](../domain-model/topic-and-subscription.md) · [Cluster Topology](../domain-model/cluster-topology.md) · [Message & QoS](../domain-model/message-and-qos.md) · [Rate Limiting & Flow Control](./rate-limiting-and-flow-control.md) · [Observability & Console](../deployment-and-ops/observability-and-tracing.md)

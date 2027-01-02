@@ -133,7 +133,7 @@ curl -X DELETE -u "admin:$ADMIN_PASSWORD" \
 ```
 
 :::tip 端口与 TLS 提示
-端口 `18081` 为默认绑定在回环地址的 `jmqx.admin.panel.port`。认证与 TLS 配置详见 [可观测性与控制台](../deployment-and-ops/observability-and-console.md)。
+端口 `18081` 为默认绑定在回环地址的 `jmqx.admin.panel.port`。认证与 TLS 配置详见 [可观测性与控制台](../deployment-and-ops/observability-and-tracing.md)。
 :::
 
 ## 指标与运维注意事项 {#gotchas}
@@ -150,4 +150,4 @@ curl -X DELETE -u "admin:$ADMIN_PASSWORD" \
 3. **缓存 TTL 与即时吊销**：`cacheMillis: 60000` 下，规则变更最多需等待 60 秒对已缓存的 `(clientId, username, topic, action)` 生效。需立即断连时请使用黑名单或踢出会话。
 4. **保持 `defaultAllow: false`**：将 `defaultAllow` 设为 `true` 会导致规则拼写错误或 Redis 不可用演变为全量放行。
 
-**相关文档：** [认证（Authentication）](./authentication.md) · [保留消息与遗嘱消息](./retained-and-will.md) · [限流与流控](./rate-limiting-and-flow-control.md) · [可观测性与控制台](../deployment-and-ops/observability-and-console.md) · [故障演练](../deployment-and-ops/failure-drills.md)
+**相关文档：** [认证（Authentication）](./authentication.md) · [保留消息与遗嘱消息](./retained-and-will.md) · [限流与流控](./rate-limiting-and-flow-control.md) · [可观测性与控制台](../deployment-and-ops/observability-and-tracing.md) · [故障演练](../deployment-and-ops/failure-drills.md)

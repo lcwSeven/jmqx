@@ -198,7 +198,7 @@ curl -u admin:"$ADMIN_PASSWORD" -X DELETE http://127.0.0.1:18081/api/v2/rules/hi
 
 ## Operations & Next Steps {#operations}
 
-- **Monitor rule execution**: `GET /api/v2/rules` reports `evaluated`, `matched`, and `failed` counters per rule alongside per-sink delivery metrics. See [Observability & Admin Console](../deployment-and-ops/observability-and-console.md).
+- **Monitor rule execution**: `GET /api/v2/rules` reports `evaluated`, `matched`, and `failed` counters per rule alongside per-sink delivery metrics. See [Observability & Admin Console](../deployment-and-ops/observability-and-tracing.md).
 - **Cluster replication**: In clustered deployments, rule upserts and deletes submitted via `/api/v2/rules` replicate automatically across nodes. See [Cluster Topology](../domain-model/cluster-topology.md).
 - **Configure sinks & bridges**: Continue to [Data Integration](./data-integration.md) for all built-in sinks and the outbound message bridge, or [SPI Plugins](./spi-plugins.md) to write custom sinks in Java.
 - **Full REST & config docs**: Browse the interactive [REST API Reference](/api) and [Configuration Reference](../best-practices/configuration-reference.md).

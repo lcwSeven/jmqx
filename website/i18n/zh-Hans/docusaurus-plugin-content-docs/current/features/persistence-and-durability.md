@@ -162,4 +162,4 @@ systemctl start jmqx
 - **合理控制 `workerCount`**：由于单个 RocksDB 实例的写入最终会在 WAL/memtable 锁上串行化，把 `workerCount` 调到超过 `2`–`4` 往往收益有限，应优先优化磁盘 IOPS 和 `durability` 档位。
 - **Core 与 Replicant 差异化配置**：Core 节点建议使用 `balanced` / `strict`，Replicant 边缘节点建议使用 `memory_first`（详见 [集群拓扑](../domain-model/cluster-topology.md)）。
 
-**相关文档：** [客户端与会话](../domain-model/client-and-session.md) · [消息与 QoS](../domain-model/message-and-qos.md) · [集群拓扑](../domain-model/cluster-topology.md) · [保留消息与遗嘱消息](./retained-and-will.md) · [故障演练](../deployment-and-ops/failure-drills.md) · [可观测性与控制台](../deployment-and-ops/observability-and-console.md)
+**相关文档：** [客户端与会话](../domain-model/client-and-session.md) · [消息与 QoS](../domain-model/message-and-qos.md) · [集群拓扑](../domain-model/cluster-topology.md) · [保留消息与遗嘱消息](./retained-and-will.md) · [故障演练](../deployment-and-ops/failure-drills.md) · [可观测性与控制台](../deployment-and-ops/observability-and-tracing.md)

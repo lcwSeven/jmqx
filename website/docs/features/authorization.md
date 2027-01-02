@@ -133,7 +133,7 @@ curl -X DELETE -u "admin:$ADMIN_PASSWORD" \
 ```
 
 :::tip Port & TLS Note
-Port `18081` is the default `jmqx.admin.panel.port` bound to loopback. See [Observability & Console](../deployment-and-ops/observability-and-console.md) for authentication and TLS setup.
+Port `18081` is the default `jmqx.admin.panel.port` bound to loopback. See [Observability & Console](../deployment-and-ops/observability-and-tracing.md) for authentication and TLS setup.
 :::
 
 ## Metrics & Operational Gotchas {#gotchas}
@@ -150,4 +150,4 @@ Operational gotchas:
 3. **Cache TTL vs revocation speed**: With `cacheMillis: 60000`, rule changes in `file`, `redis`, or `http` take up to 60 seconds to reflect for cached `(clientId, username, topic, action)` tuples. Use the blacklist or kick a session when immediate cutoff is required.
 4. **Keep `defaultAllow: false`**: Setting `defaultAllow: true` turns any typo in a provider rule—or an unreachable Redis backend—into open access.
 
-**Related docs:** [Authentication](./authentication.md) · [Retained & Will](./retained-and-will.md) · [Rate Limiting & Flow Control](./rate-limiting-and-flow-control.md) · [Observability & Console](../deployment-and-ops/observability-and-console.md) · [Failure Drills](../deployment-and-ops/failure-drills.md)
+**Related docs:** [Authentication](./authentication.md) · [Retained & Will](./retained-and-will.md) · [Rate Limiting & Flow Control](./rate-limiting-and-flow-control.md) · [Observability & Console](../deployment-and-ops/observability-and-tracing.md) · [Failure Drills](../deployment-and-ops/failure-drills.md)

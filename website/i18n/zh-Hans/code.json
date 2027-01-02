@@ -66,13 +66,13 @@
     "message": "真实压测数据，第三方客户端持续互通"
   },
   "homepage.metric1.label": {
-    "message": "QoS 0 吞吐量"
+    "message": "QoS 0 扇出投递吞吐"
   },
   "homepage.metric2.label": {
-    "message": "P50 端到端延迟"
+    "message": "QoS 1 持久化吞吐（balanced）"
   },
   "homepage.metric3.label": {
-    "message": "万级并发建连"
+    "message": "万级并发长连接"
   },
   "homepage.interop.line": {
     "message": "CI 持续验证 Eclipse Paho v3/v5、Node.js MQTT.js、Mosquitto CLI 以及真实 Redis / PostgreSQL / Kafka Testcontainers。"

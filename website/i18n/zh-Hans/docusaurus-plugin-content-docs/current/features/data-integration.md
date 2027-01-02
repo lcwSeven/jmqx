@@ -223,4 +223,4 @@ jmqx:
 - **监控 Sink 健康度**：调用 `GET /api/v2/rules` 查看每个 Sink 的 `enqueued`、`delivered`、`dropped`、`deadLetter` 与 `retried`。`dropped` 持续升高说明下游消费慢于写入速率；`deadLetter` 上升通常意味着 HTTP `4xx`/`5xx`、SQL 字段不匹配或下游不可达。
 - **避免重复转发**：除非业务明确需要，不要在 `bridge.yaml` 与 `kafka`/`jdbc` 规则 Sink 中同时镜像相同主题。
 - **Webhook 幂等性**：网络超时会触发 `20 ms` / `40 ms` 重试，请确保 Webhook 接收端具备幂等去重能力（例如基于 `ruleId + clientId + sourceTopic + matchedAtMs`）。
-- **关联文档**：[SQL 规则引擎](./rule-engine.md)、[SPI 插件开发](./spi-plugins.md)、[可观测性与管理控制台](../deployment-and-ops/observability-and-console.md)、[配置参考](../best-practices/configuration-reference.md)及交互式 [REST API 参考](/api)。
+- **关联文档**：[SQL 规则引擎](./rule-engine.md)、[SPI 插件开发](./spi-plugins.md)、[可观测性与管理控制台](../deployment-and-ops/observability-and-tracing.md)、[配置参考](../best-practices/configuration-reference.md)及交互式 [REST API 参考](/api)。

@@ -32,6 +32,18 @@ for (const file of assetFiles) {
   fs.copyFileSync(src, dest);
 }
 
+const consoleSrcDir = path.join(repoRoot, 'docs', 'assets', 'console');
+let consoleCount = 0;
+if (fs.existsSync(consoleSrcDir)) {
+  const consoleDestDir = path.join(imgDir, 'console');
+  fs.mkdirSync(consoleDestDir, {recursive: true});
+  for (const file of fs.readdirSync(consoleSrcDir)) {
+    if (!/\.(png|jpg|jpeg|webp)$/i.test(file)) continue;
+    fs.copyFileSync(path.join(consoleSrcDir, file), path.join(consoleDestDir, file));
+    consoleCount += 1;
+  }
+}
+
 const openApiSrc = path.join(repoRoot, 'docs', 'openapi.yaml');
 if (!fs.existsSync(openApiSrc)) {
   throw new Error(`Missing OpenAPI specification: ${openApiSrc}`);

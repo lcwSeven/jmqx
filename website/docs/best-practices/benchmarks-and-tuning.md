@@ -1,20 +1,30 @@
 ---
-sidebar_position: 1
-title: "Performance Tuning, Capacity Planning & Benchmark Guide"
-description: "Covers JVM and Linux kernel tuning, topic and security best practices, single-node capacity sizing, and all 19 CLI flags of the built-in benchmark tool jmqx-bench."
+sidebar_position: 2
+title: "Benchmarks, Capacity Planning & OS Tuning"
+description: "Single-node and cluster capacity sizing (JDK 25 + ZGC + Compact Object Headers), Linux sysctl and ulimit tuning, real reproducible benchmark results synced with docs/BENCHMARKS.md, and all 19 jmqx-bench CLI flags."
 ---
 
-Covers JVM and Linux kernel tuning, topic and security best practices, single-node capacity sizing, and all 19 CLI flags of the built-in benchmark tool jmqx-bench.
+Capacity planning for an MQTT broker starts with real, reproducible measurements rather than synthetic marketing claims. This page provides JDK 25 + ZGC sizing tables, production Linux kernel settings, verbatim results from the repository's reproducible benchmark harness, and the complete 19-flag reference for `jmqx-bench`.
 
-## Single-Node Capacity Reference (JDK 25 + ZGC + Compact Headers) {#bp-sizing}
+## 1. Capacity Sizing Table (JDK 25 + ZGC + Compact Object Headers) {#bp-sizing}
 
-| Target Scale (Connections) | Recommended Role & Durability | CPU / Memory | Key JVM / OS Settings |
+Baseline measurements on Apple M3 / OpenJDK 26.0.1 with `-XX:+UseZGC -XX:+UseCompactObjectHeaders` record **`~36.2 KiB/conn`** of broker RSS for 10,000 idle MQTT connections (`354.0 MiB` total). Use the table below as a conservative starting point and validate with your actual payload size, TLS termination overhead, QoS mix, and rule-engine workload.
+
+| Target Scale (Connections) | Recommended Role & Durability | CPU / Memory per Node | Key JVM / OS Settings |
 | --- | --- | --- | --- |
-| 100k connections | Core or Replicant (`balanced`) | 4C / 8GB | `-Xms4g -Xmx4g -XX:+UseZGC` |
-| 300k connections | Replicant (`memory_first`) | 8C / 16GB | `-Xms8g -Xmx8g -XX:+UseZGC -XX:+UseCompactObjectHeaders` |
-| 1M+ connections | 3 Core + N Replicant cluster | 8-16C / 16-32GB per node | Enable `io_uring` / `epoll` + `nofile=2097152` |
+| 100k connections | Core or Replicant (`balanced`) | 4C / 8 GiB | `-Xms4g -Xmx4g -XX:+UseZGC -XX:+UseCompactObjectHeaders` |
+| 300k connections | Replicant (`memory_first`) | 8C / 16 GiB | `-Xms8g -Xmx8g -XX:+UseZGC -XX:+UseCompactObjectHeaders` |
+| 1M+ connections | 3 Core + N Replicant cluster | 8–16C / 16–32 GiB | Native `io_uring` / `epoll` + `nofile=2097152` + SSD on Core |
 
-## Linux Kernel Parameters & File Descriptors {#bp-linux}
+:::tip Memory headroom
+Size heap (`-Xmx`) for active subscriptions, retained cache (`jmqx.retained.maxBytes`, default `256 MiB`), offline session queues, and ZGC allocation headroom. Leave **30–40% of host RAM outside the JVM heap** for Netty direct `ByteBuf` pools, RocksDB block cache/memtables, and OS page cache.
+:::
+
+See [Cluster Topology](../domain-model/cluster-topology.md) and [Cluster Deployment](../deployment-and-ops/cluster-deployment.md) for Core vs. Replicant scaling ratios.
+
+## 2. Linux Kernel & File Descriptor Tuning {#bp-linux}
+
+Every MQTT connection consumes one TCP socket file descriptor on the broker node (and TLS/WebSocket buffers inside the kernel). Apply the following settings on Linux hosts before running high-concurrency workloads or benchmarks.
 
 ```ini title="/etc/sysctl.d/99-jmqx.conf"
 fs.file-max = 2097152
@@ -28,68 +38,143 @@ net.core.rmem_max = 16777216
 net.core.wmem_max = 16777216
 ```
 
+Apply kernel changes immediately with `sudo sysctl --system`, and raise per-user file descriptor limits:
+
 ```ini title="/etc/security/limits.d/jmqx.conf"
 * soft nofile 2097152
 * hard nofile 2097152
 ```
 
-## Production Best Practices Checklist {#bp-guidelines}
+For Kubernetes deployments, set `nofile` via container runtime / sysctl DaemonSet and verify JMQX selects `IO_URING` or `EPOLL` on startup (override via `-Djmqx.transport.type=io_uring` or `epoll`). See [Kubernetes & Helm](../deployment-and-ops/kubernetes-and-helm.md).
 
-- **Topic Design**: Prefer exact topics for fast subscription matching, and avoid root-level `#` subscriptions or deeply nested wildcards; enable MQTT 5.0 `Topic Alias` for high-frequency telemetry to reduce packet header overhead.
-- **Auth / ACL Protection**: Order auth and ACL chains from fast, high-hit local sources to slower external sources; tune in-memory auth/ACL cache TTL and capacity carefully, and always set timeouts and rate limits on external HTTP providers.
-- **Rule Engine Isolation**: Do not combine slow external targets (Webhook/JDBC) with critical Republish actions in the same rule; monitor `dropped` / `deadLetter` metrics and scale downstream consumers promptly.
-- **Retained Governance**: Always cap `maxEntries`, `maxBytes`, and `maxPayloadBytes` in production, and keep the default `evict_lru` overflow strategy to bound memory usage.
-- **Cluster State Partitioning**: Default `routeShards=4` / `sessionShards=4` can be raised to `8` based on Core CPU cores for write-heavy clusters; mount dedicated low-latency SSDs on Core nodes for persistent local storage.
+## 3. Real Reproducible Benchmark Report {#reproducible-report}
 
-## `jmqx-bench` Complete CLI Reference {#bp-bench}
+All numbers below are synced verbatim from [`docs/BENCHMARKS.md`](https://github.com/lcwSeven/jmqx/blob/master/docs/BENCHMARKS.md) and generated by [`scripts/bench/run-reproducible-bench.sh`](https://github.com/lcwSeven/jmqx/blob/master/scripts/bench/run-reproducible-bench.sh).
 
-| Flag | Default | Description |
-| --- | --- | --- |
-| `--host` | `127.0.0.1` | Target broker hostname or IP |
-| `--port` | `1883` | Target broker port |
-| `--clients` | `10000` | Total concurrent clients |
-| `--connectRate` | `2000` | Maximum CONNECT attempts per second |
-| `--connectTimeoutMs` | `5000` | TCP connect timeout (milliseconds) |
-| `--ioThreads` | `8` | Concurrent I/O threads on the benchmark client |
-| `--clientPrefix` | `bench-client` | Client ID prefix |
-| `--keepAliveSeconds` | `120` | MQTT KeepAlive interval in seconds |
-| `--cleanSession` | `true` | Whether to use Clean Session |
-| `--subscribe` | `false` | Automatically subscribe to `topicPrefix/#` after connecting |
-| `--topicPrefix` | `bench/topic` | Benchmark topic prefix |
-| `--topicShards` | `1024` | Number of publish topic shards |
-| `--publishRate` | `0` | Messages published per second (`0` for connection-only test) |
-| `--payloadBytes` | `128` | Payload size per message in bytes |
-| `--qos` | `0` | Publish QoS level (supports `0` / `1`) |
-| `--reportSeconds` | `5` | Statistics reporting interval (seconds) |
-| `--durationSeconds` | `0` | Auto-exit duration in seconds (`0` runs indefinitely; `> 0` prints `[SUMMARY]` and exits) |
-| `--measureLatency` | `false` | Embed nanosecond timestamp header (`payloadBytes >= 16`) to report P50/P95/P99/Max latency |
-| `--subscribeMode` | `wildcard` | Subscription mode: `wildcard` (`topicPrefix/#`) or `exact` (1:1 per shard) |
+### Reproduce in One Command
 
-### Common Benchmark Scenarios
+```bash
+./scripts/bench/run-reproducible-bench.sh
+```
+
+To reuse an already-built `jmqx-app.jar` and `jmqx-bench/target/bench.cp`:
+
+```bash
+SKIP_BUILD=1 ./scripts/bench/run-reproducible-bench.sh
+```
+
+The script boots an isolated single-node JMQX Fat JAR (`durability=balanced`, RocksDB + single-node Raft enabled, KQueue on macOS / `io_uring` or Epoll on Linux) on dedicated loopback ports (`11883` MQTT, `18083` WebSocket, `18181` Admin), runs all four `jmqx-bench` load scenarios with end-to-end nanosecond latency sampling, records broker RSS memory, stops the broker cleanly, and runs forked JMH `BrokerHotPathBenchmark` (`-f 1 -wi 2 -i 3`).
+
+### Test Environment
+
+| Property | Value |
+| :--- | :--- |
+| **Date (UTC)** | `2027-01-02T11:17:24Z` |
+| **Git SHA (baseline)** | `08894bb` (plus `jmqx-bench` latency/duration enhancements & `RECEIVE_MAXIMUM` interop fix) |
+| **OS / Arch** | `Darwin 25.6.0 arm64` (Netty transport: `KQUEUE`) |
+| **CPU** | `Apple M3` (8 cores) |
+| **Memory** | `16 GiB` |
+| **JDK** | `OpenJDK 26.0.1+8` (Azul Zulu, targeting `--release 25`) |
+| **Broker JVM Flags** | `-Xms1g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders` |
+| **Load Generator JVM Flags** | `-Xms512m -Xmx1g -XX:+UseZGC` |
+| **Storage Durability** | `balanced` (RocksDB unified 9-column-family engine) |
+
+:::note Methodology note
+Both the JMQX broker and the `jmqx-bench` load generator ran on the **same 8-core laptop** over `127.0.0.1` loopback, sharing CPU and memory. In Scenarios 2 and 3, connection ramp-up and `SUBACK` registration overlap with the start of the 20-second window, which explains why total `recvPublish` is slightly below `publishSuccess` (early messages published before all clients finished subscribing plus in-flight packets at the 20 s cutoff). Scenario 4 (`1:20` fan-out) connects in ~20 ms and hits an exact `20.0×` delivery ratio (`49,750 → 995,000`). Always treat single-host numbers as reproducible baselines rather than dedicated multi-host peak ceilings.
+:::
+
+### End-to-End Throughput, Latency & Memory Footprint
+
+Baseline broker RSS after startup (before clients connect): **`438.9 MiB` (`449,424 KiB`)**
+
+| Scenario | Window | Clients | Target Pub Rate | Published (avg/s) | Delivered (avg/s) | Publish Fail / Error | P50 (ms) | P95 (ms) | P99 (ms) | Max (ms) | Broker RSS After |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **1. Idle Connections Ramp-Up** | 15.02 s | 10,000 | 0 | 0 | 0 | 0 / 0 | — | — | — | — | **354.0 MiB** (~36.2 KiB/conn) |
+| **2. QoS 0 Point-to-Point (1:1 exact, 128 B)** | 20.03 s | 500 | 50,000/s | 957,510 (**47,815.7/s**) | 924,297 (**46,157.1/s**) | 0 / 0 | **9.51** | **16.47** | **20.98** | 366.49 | 945.4 MiB |
+| **3. QoS 1 Persistent `balanced` (1:1 exact, 128 B)** | 20.02 s | 500 | 15,000/s | 298,500 (**14,907.4/s**) | 296,813 (**14,823.2/s**) | 0 / 0 | **6.17** | **9.76** | **11.92** | 69.36 | 925.6 MiB |
+| **4. QoS 0 Fan-Out 1:20 (wildcard, 128 B)** | 20.02 s | 20 | 2,500/s | 49,750 (**2,484.6/s**) | 995,000 (**49,692.0/s**) | 0 / 0 | **3.87** | **8.98** | **11.23** | 25.68 | 704.0 MiB |
+
+- RSS dropped from `438.9 MiB` immediately after startup to `354.0 MiB` with 10,000 connected clients as ZGC compacted startup allocations and uncommitted heap pages.
+- End-to-end latency is measured by embedding a 16-byte magic + `System.nanoTime()` header inside each 128-byte MQTT payload (`--measureLatency=true`) and sampling publish-to-receive delta inside `LatencyTracker`.
+- QoS 1 Scenario 3 exercises the real RocksDB `cf_qos1_inflight` persistence path under `balanced` durability with zero errors and `11.92 ms` P99 latency (see [Persistence & Durability](../features/persistence-and-durability.md)).
+
+### JMH Hot-Path Microbenchmarks (Forked JVM)
+
+Command:
+
+```bash
+java -cp "jmqx-bench/target/classes:$(cat jmqx-bench/target/bench.cp)" \
+  org.openjdk.jmh.Main BrokerHotPathBenchmark -f 1 -wi 2 -i 3
+```
+
+| Benchmark | Mode | Iterations | Score | Error (±99.9%) | Units |
+| :--- | :---: | ---: | ---: | ---: | :---: |
+| `BrokerHotPathBenchmark.topicMatcherExact` | thrpt | 3 | **159.703** | ±13.198 | ops/us |
+| `BrokerHotPathBenchmark.topicMatcherWildcard` | thrpt | 3 | **37.045** | ±0.553 | ops/us |
+| `BrokerHotPathBenchmark.subscriptionRegistryExact` | thrpt | 3 | **22.503** | ±1.009 | ops/us |
+| `BrokerHotPathBenchmark.subscriptionRegistryWildcard` | thrpt | 3 | **15.848** | ±0.577 | ops/us |
+| `BrokerHotPathBenchmark.ruleSqlEvaluate` | thrpt | 3 | **4.661** | ±2.143 | ops/us |
+
+Automated JMH regression checks also run on schedule and manual dispatch in [`.github/workflows/bench.yml`](https://github.com/lcwSeven/jmqx/blob/master/.github/workflows/bench.yml).
+
+## 4. `jmqx-bench` Complete 19-Flag CLI Reference {#bp-bench}
+
+`jmqx-bench` is a Netty-based MQTT load generator bundled in the repository. All **19** flags parsed by `JmqxBenchApplication.BenchConfig` are listed below:
+
+| # | Flag | Default | Description |
+| ---: | --- | --- | --- |
+| 1 | `--host` | `127.0.0.1` | Target broker hostname or IP |
+| 2 | `--port` | `1883` | Target broker TCP port |
+| 3 | `--clients` | `30000` (`10000` in `--help`) | Total concurrent MQTT clients to open |
+| 4 | `--connectRate` | `2000` | Maximum `CONNECT` attempts per second during ramp-up |
+| 5 | `--connectTimeoutMs` | `5000` | TCP connect timeout in milliseconds |
+| 6 | `--ioThreads` | `max(CPUs, 4)` (`8` in `--help`) | Netty I/O event-loop threads inside the load generator |
+| 7 | `--clientPrefix` | `bench-client` | Prefix used to build unique client IDs (`<prefix>-<index>`) |
+| 8 | `--keepAliveSeconds` | `120` | MQTT `KeepAlive` interval in seconds |
+| 9 | `--cleanSession` | `true` | Send `cleanSession=true` on `CONNECT` |
+| 10 | `--subscribe` | `false` | Automatically subscribe after `CONNACK` succeeds |
+| 11 | `--subscribeMode` | `wildcard` | Subscription mode: `wildcard` (`<topicPrefix>/#`) or `exact` (1:1 per shard) |
+| 12 | `--topicPrefix` | `bench/topic` | Base prefix for generated publish/subscribe topics |
+| 13 | `--topicShards` | `1024` | Number of topic shards rotated when publishing |
+| 14 | `--publishRate` | `0` | Target outbound `PUBLISH` rate per second (`0` = connection-only test) |
+| 15 | `--payloadBytes` | `128` | Payload size per message in bytes (`>= 16` required for `--measureLatency`) |
+| 16 | `--qos` | `0` | Publish QoS level (`0` or `1`; any other value falls back to `0`) |
+| 17 | `--reportSeconds` | `5` | Periodic progress report interval in seconds |
+| 18 | `--durationSeconds` | `0` | Auto-exit duration in seconds (`0` runs until interrupted; `> 0` prints `[SUMMARY]` and exits) |
+| 19 | `--measureLatency` | `false` | Embed 16-byte magic + `System.nanoTime()` header to compute P50/P95/P99/Max latency |
+
+### Multi-Scenario Commands
 
 ```bash
 # Scenario 1: 10k idle connection ramp-up
 ./mvnw -pl jmqx-bench -am exec:java \
-  -Dexec.args="--host=127.0.0.1 --port=1883 --clients=10000 --connectRate=2000 --subscribe=false --publishRate=0"
+  -Dexec.args="--host=127.0.0.1 --port=1883 --clients=10000 --connectRate=2000 --subscribe=false --publishRate=0 --durationSeconds=15"
 
-# Scenario 2: QoS 0 high-throughput publish & fan-out
+# Scenario 2: QoS 0 point-to-point (1:1 exact) with latency sampling
 ./mvnw -pl jmqx-bench -am exec:java \
-  -Dexec.args="--host=127.0.0.1 --port=1883 --clients=2000 --subscribe=true --publishRate=50000 --payloadBytes=128 --qos=0"
+  -Dexec.args="--host=127.0.0.1 --port=1883 --clients=500 --connectRate=2000 --subscribe=true --subscribeMode=exact --topicShards=500 --publishRate=50000 --payloadBytes=128 --qos=0 --measureLatency=true --durationSeconds=20"
 
-# Scenario 3: QoS 1 persistent throughput
+# Scenario 3: QoS 1 persistent throughput (1:1 exact) under balanced durability
 ./mvnw -pl jmqx-bench -am exec:java \
-  -Dexec.args="--host=127.0.0.1 --port=1883 --clients=2000 --subscribe=true --publishRate=20000 --payloadBytes=256 --qos=1"
+  -Dexec.args="--host=127.0.0.1 --port=1883 --clients=500 --connectRate=2000 --subscribe=true --subscribeMode=exact --topicShards=500 --publishRate=15000 --payloadBytes=128 --qos=1 --measureLatency=true --durationSeconds=20"
 
-# Scenario 4: JMH hot-path microbenchmarks (forked JVM, matching CI bench.yml)
+# Scenario 4: QoS 0 1:20 fan-out (wildcard)
+./mvnw -pl jmqx-bench -am exec:java \
+  -Dexec.args="--host=127.0.0.1 --port=1883 --clients=20 --connectRate=2000 --subscribe=true --subscribeMode=wildcard --topicShards=20 --publishRate=2500 --payloadBytes=128 --qos=0 --measureLatency=true --durationSeconds=20"
+
+# JMH hot-path microbenchmarks (forked JVM, matching CI bench.yml)
 ./mvnw -B -pl jmqx-bench -am -DskipTests install
 ./mvnw -B -pl jmqx-bench dependency:build-classpath -Dmdep.outputFile=target/bench.cp
 java -cp "jmqx-bench/target/classes:$(cat jmqx-bench/target/bench.cp)" \
-  org.openjdk.jmh.Main BrokerHotPathBenchmark
-
-# Optional quick in-process smoke run
-./mvnw -B -pl jmqx-bench exec:java \
-  -Dexec.mainClass=org.openjdk.jmh.Main \
-  -Dexec.args="BrokerHotPathBenchmark -f 0 -wi 1 -i 1 -r 100ms -w 100ms"
+  org.openjdk.jmh.Main BrokerHotPathBenchmark -f 1 -wi 2 -i 3
 ```
 
-See [docs/BENCHMARKS.md ↗](https://github.com/lcwSeven/jmqx/blob/master/docs/BENCHMARKS.md) for the full reproducible benchmark report and client interoperability matrix (one-command runner: [scripts/bench/run-reproducible-bench.sh ↗](https://github.com/lcwSeven/jmqx/blob/master/scripts/bench/run-reproducible-bench.sh)). Automated JMH regression thresholds run on schedule and manual dispatch via [.github/workflows/bench.yml ↗](https://github.com/lcwSeven/jmqx/blob/master/.github/workflows/bench.yml).
+:::warning Troubleshooting high tail latency in loopback runs
+A single-host run sharing CPU between broker and load generator will show inflated `Max` latency during GC or OS scheduler spikes (for example, `366.49 ms` in Scenario 2). Always run load generators on **separate hosts** inside the same low-latency subnet when benchmarking production clusters.
+:::
+
+## Next Steps
+
+- Tune storage durability and async queues in [Configuration Reference](./configuration-reference.md).
+- Review client-side reconnect and QoS design in [Client Best Practices](./client-best-practices.md).
+- Monitor broker saturation and GC pauses in [Observability & Tracing](../deployment-and-ops/observability-and-tracing.md).
