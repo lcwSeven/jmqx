@@ -1,21 +1,84 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="jmqx-logo-title">
-  <title id="jmqx-logo-title">JMQX</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="jmqx-mark-title">
+  <title id="jmqx-mark-title">JMQX</title>
   <defs>
-    <linearGradient id="jmqx-em-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#00b173"/>
-      <stop offset="52%" stop-color="#00c49a"/>
-      <stop offset="100%" stop-color="#06b6d4"/>
+    <radialGradient id="jmqx-bg" cx="28%" cy="18%" r="92%">
+      <stop offset="0%" stop-color="#172844"/>
+      <stop offset="52%" stop-color="#0c1526"/>
+      <stop offset="100%" stop-color="#060b14"/>
+    </radialGradient>
+    <linearGradient id="jmqx-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.65"/>
+      <stop offset="48%" stop-color="#06b6d4" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="jmqx-glow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="jmqx-blade-emerald" x1="18%" y1="16%" x2="82%" y2="86%">
+      <stop offset="0%" stop-color="#a7f3d0"/>
+      <stop offset="35%" stop-color="#34d399"/>
+      <stop offset="72%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="jmqx-blade-cyan" x1="18%" y1="84%" x2="84%" y2="16%">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="42%" stop-color="#06b6d4"/>
+      <stop offset="82%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#cffafe"/>
+    </linearGradient>
+    <linearGradient id="jmqx-highlight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="jmqx-core" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#d1fae5"/>
+      <stop offset="100%" stop-color="#ccfbf1"/>
     </linearGradient>
+    <filter id="jmqx-shadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000000" flood-opacity="0.55"/>
+    </filter>
+    <clipPath id="jmqx-clip">
+      <rect x="4" y="4" width="120" height="120" rx="30"/>
+    </clipPath>
   </defs>
-  <path d="M32 3 57 17.5v29L32 61 7 46.5v-29L32 3Z" fill="url(#jmqx-em-grad)"/>
-  <path d="M32 9.5 51 20.5v23L32 54.5 13 43.5v-23L32 9.5Z" fill="rgba(5,12,24,0.22)" stroke="rgba(255,255,255,0.3)" stroke-width="1.5"/>
-  <circle cx="20" cy="24" r="2.8" fill="#ecfdf5"/>
-  <circle cx="44" cy="24" r="2.8" fill="#ecfdf5"/>
-  <circle cx="32" cy="46.5" r="2.8" fill="#ecfdf5"/>
-  <path d="M22.5 25.5 32 32l9.5-6.5M32 32v11.8" fill="none" stroke="rgba(209,250,229,0.85)" stroke-width="2" stroke-linecap="round"/>
-  <path d="M35.6 15.5 25 32h7.2l-3.8 15 11-18h-7.2l3.4-13.5Z" fill="url(#jmqx-core)"/>
+
+  <!-- Squircle container -->
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#jmqx-bg)"/>
+  <g clip-path="url(#jmqx-clip)">
+    <!-- Subtle inner ambient bloom -->
+    <circle cx="64" cy="64" r="46" fill="url(#jmqx-glow)"/>
+    <!-- Delicate top specular sweep -->
+    <path d="M4 4h120v46C96 34 32 34 4 50Z" fill="url(#jmqx-highlight)"/>
+    <!-- Minimal precision corner routing rails -->
+    <g stroke="#38bdf8" stroke-opacity="0.14" stroke-width="1.5" fill="none" stroke-linecap="round">
+      <path d="M18 64h10"/>
+      <path d="M100 64h10"/>
+      <path d="M64 18v10"/>
+      <path d="M64 100v10"/>
+    </g>
+  </g>
+  <rect x="5" y="5" width="118" height="118" rx="29" fill="none" stroke="url(#jmqx-rim)" stroke-width="2"/>
+
+  <!-- Sculpted X-Flux Broker Emblem -->
+  <g filter="url(#jmqx-shadow)">
+    <!-- Directional ingress/egress chevrons -->
+    <path d="M24 53.5 34.5 64 24 74.5" fill="none" stroke="#34d399" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.72"/>
+    <path d="M104 53.5 93.5 64 104 74.5" fill="none" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.72"/>
+
+    <!-- Back ribbon: Cyan (bottom-left -> top-right) -->
+    <path d="M35 84.5 79.5 31.5a6.5 6.5 0 0 1 9.1-.8l4.4 3.7a6.5 6.5 0 0 1 .8 9.1L49.3 96.5a6.5 6.5 0 0 1-9.1.8l-4.4-3.7a6.5 6.5 0 0 1-.8-9.1Z"
+          fill="url(#jmqx-blade-cyan)"/>
+
+    <!-- Crossover bevel gap for interlocking sculptural depth -->
+    <path d="M48 44 80 84" stroke="#08101e" stroke-width="24" stroke-linecap="round" opacity="0.45"/>
+
+    <!-- Front ribbon: Emerald (top-left -> bottom-right) -->
+    <path d="M35 43.5a6.5 6.5 0 0 1 .8-9.1l4.4-3.7a6.5 6.5 0 0 1 9.1.8l44.5 53a6.5 6.5 0 0 1-.8 9.1l-4.4 3.7a6.5 6.5 0 0 1-9.1-.8Z"
+          fill="url(#jmqx-blade-emerald)"/>
+
+    <!-- Central high-contrast core prism node -->
+    <path d="M64 51.5 76.5 64 64 76.5 51.5 64Z" fill="#07101e"/>
+    <path d="M64 54.8 73.2 64 64 73.2 54.8 64Z" fill="url(#jmqx-core)"/>
+  </g>
 </svg>

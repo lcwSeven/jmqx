@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="website/assets/logo.svg" alt="JMQX" width="76" />
+<img src="website/assets/logo.svg" alt="JMQX" width="84" />
 
 <h1>JMQX</h1>
 
@@ -45,23 +45,13 @@
 
 ## 架构总览
 
-```mermaid
-flowchart LR
-    Clients["物联网设备与业务端<br/>(MQTT / MQTTS / WS / WSS)"]
-    Rep["Replicant 接入节点<br/>(海量连接与消息路由)"]
-    Core["Core 管理节点<br/>(Multi-Raft 状态与压缩快照)"]
-    Store["内置持久化存储<br/>(会话 / 离线队列 / Retained / 遗嘱 / 规则)"]
-    Rules["SQL 规则引擎与数据桥接<br/>(Kafka / PostgreSQL / MySQL / Webhook / SPI)"]
-    Ops["Web 控制台与可观测性<br/>(实时日志追踪 / REST API v2 / Prometheus & Grafana)"]
-
-    Clients --> Rep
-    Rep <--> Core
-    Core --- Store
-    Rep --> Rules
-    Core --> Rules
-    Core --- Ops
-    Rep --- Ops
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-zh-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-zh-light.svg" />
+    <img src="docs/assets/architecture-zh-light.svg" alt="JMQX 云原生分布式架构" width="100%" />
+  </picture>
+</p>
 
 ## 实测性能与互通验证
 

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="website/assets/logo.svg" alt="JMQX" width="76" />
+<img src="website/assets/logo.svg" alt="JMQX" width="84" />
 
 <h1>JMQX</h1>
 
@@ -45,23 +45,13 @@ Most messaging brokers force Java teams to choose between operational familiarit
 
 ## Architecture at a Glance
 
-```mermaid
-flowchart LR
-    Clients["IoT Devices & Apps<br/>(MQTT / MQTTS / WS / WSS)"]
-    Rep["Replicant Edge Nodes<br/>(Connections & Routing)"]
-    Core["Core Nodes<br/>(Multi-Raft State & Snapshots)"]
-    Store["Built-In Persistent Store<br/>(Sessions, Queues, Retained, Will, Rules)"]
-    Rules["SQL Rule Engine & Bridges<br/>(Kafka / PostgreSQL / MySQL / Webhook / SPI)"]
-    Ops["Web Console & Observability<br/>(Live Trace, REST API v2, Prometheus / Grafana)"]
-
-    Clients --> Rep
-    Rep <--> Core
-    Core --- Store
-    Rep --> Rules
-    Core --> Rules
-    Core --- Ops
-    Rep --- Ops
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg" />
+    <img src="docs/assets/architecture-light.svg" alt="JMQX Cloud-Native Distributed Architecture" width="100%" />
+  </picture>
+</p>
 
 ## Verified Performance & Interoperability
 
