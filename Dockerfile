@@ -23,12 +23,25 @@ WORKDIR /opt/jmqx
 
 COPY --from=build /workspace/jmqx-app/target/jmqx-app.jar /opt/jmqx/jmqx-app.jar
 
-# Runs as an unprivileged user; all listeners are above 1024. State under /opt/jmqx/data belongs to
-# that user, so volumes mounted there need a matching fsGroup (the Kubernetes manifests set one).
-RUN groupadd --system --gid 1000 jmqx \
-    && useradd --system --uid 1000 --gid jmqx --home-dir /opt/jmqx --shell /usr/sbin/nologin jmqx \
-    && mkdir -p /opt/jmqx/data \
-    && chown -R jmqx:jmqx /opt/jmqx
+# Runs as the unprivileged user jmqx (uid 1000); all listeners are above 1024. State under
+# /opt/jmqx/data belongs to that user, so volumes mounted there need a matching fsGroup (the
+# Kubernetes manifests set one). The base image already ships an account with uid/gid 1000 (Ubuntu's
+# "ubuntu" user), which is adopted and renamed instead of colliding with it.
+RUN set -eu; \
+    if getent group 1000 >/dev/null; then \
+        current="$(getent group 1000 | cut -d: -f1)"; \
+        [ "$current" = "jmqx" ] || groupmod -n jmqx "$current"; \
+    else \
+        groupadd --gid 1000 jmqx; \
+    fi; \
+    if getent passwd 1000 >/dev/null; then \
+        current="$(getent passwd 1000 | cut -d: -f1)"; \
+        [ "$current" = "jmqx" ] || usermod -l jmqx -d /opt/jmqx -s /usr/sbin/nologin "$current"; \
+    else \
+        useradd --uid 1000 --gid jmqx --home-dir /opt/jmqx --shell /usr/sbin/nologin jmqx; \
+    fi; \
+    mkdir -p /opt/jmqx/data; \
+    chown -R jmqx:jmqx /opt/jmqx
 
 USER jmqx
 

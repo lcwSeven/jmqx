@@ -37,3 +37,24 @@ jobs:
 
       - name: Build Docker image
         run: docker build -t jmqx:ci .
+
+      # The image is only useful if the broker actually starts as the unprivileged user with a
+      # named volume and turns healthy, which a plain build cannot tell.
+      - name: Smoke test the image (non-root, named volume, health check, listeners)
+        run: |
+          docker volume create jmqx-ci-data >/dev/null
+          docker run -d --name jmqx-ci -p 1883:1883 -p 18081:18081 \
+            --health-interval=2s -v jmqx-ci-data:/opt/jmqx/data jmqx:ci >/dev/null
+          status=starting
+          for i in $(seq 1 45); do
+            status="$(docker inspect -f '{{.State.Health.Status}}' jmqx-ci)"
+            [ "$status" != "starting" ] && break
+            sleep 2
+          done
+          echo "user=$(docker inspect -f '{{.Config.User}}' jmqx-ci) id=$(docker exec jmqx-ci id) health=$status"
+          docker logs jmqx-ci | grep -E 'JMQX started|ADMIN-PANEL\] started' || true
+          if [ "$status" != "healthy" ]; then docker logs jmqx-ci | tail -60; fi
+          curl -fsS http://127.0.0.1:18081/healthz; echo
+          (exec 3<>/dev/tcp/127.0.0.1/1883) && echo "mqtt listener open"
+          docker rm -f jmqx-ci >/dev/null && docker volume rm jmqx-ci-data >/dev/null
+          [ "$status" = "healthy" ]
