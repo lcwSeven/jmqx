@@ -382,6 +382,66 @@
   margin: 0;
 }
 
+/* Download panel (top of the Download chapter) */
+.dl-panel {
+  margin-block: 0.25rem 1.5rem;
+  padding: 1.35rem 1.4rem 1.2rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 14px 34px -22px light-dark(rgba(15, 23, 42, 0.35), rgba(0, 0, 0, 0.7));
+}
+
+.dl-panel .dl-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  margin-block-end: 1.1rem;
+}
+
+.dl-panel .dl-version {
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.dl-panel .dl-file code {
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--ink-strong);
+}
+
+.dl-panel .dl-meta {
+  flex-basis: 100%;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.dl-panel .dl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  margin-block-end: 1rem;
+}
+
+.dl-panel .dl-actions .btn {
+  min-block-size: 2.7rem;
+  padding-inline: 1.2rem;
+  font-size: 0.94rem;
+}
+
+.dl-panel .dl-sha {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+  word-break: break-all;
+}
+
 /* Doc Tables */
 .doc-table-wrap {
   overflow-x: auto;

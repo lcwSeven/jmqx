@@ -13,6 +13,7 @@ const UI_I18N = {
     tocTitle: "On This Page",
     pagerAria: "Chapter navigation",
     resourcesTitle: "Resources & Repo",
+    resReleases: "GitHub Releases (download) ↗",
     resRepo: "GitHub Repository ↗",
     resK8s: "Kubernetes Manifests ↗",
     resMonitoring: "Prometheus & Grafana ↗",
@@ -42,6 +43,7 @@ const UI_I18N = {
     tocTitle: "本页目录",
     pagerAria: "章节翻页",
     resourcesTitle: "仓库与资源",
+    resReleases: "GitHub Releases（下载）↗",
     resRepo: "GitHub 仓库 ↗",
     resK8s: "Kubernetes 清单 ↗",
     resMonitoring: "Prometheus & Grafana ↗",
@@ -223,6 +225,7 @@ function buildSidebar() {
   extra.innerHTML = `
     <summary class="sidebar-group-title">${dict.resourcesTitle}</summary>
     <ul class="sidebar-list">
+      <li><a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">${dict.resReleases}</a></li>
       <li><a href="https://github.com/lcwSeven/jmqx" target="_blank" rel="noreferrer noopener">${dict.resRepo}</a></li>
       <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/k8s" target="_blank" rel="noreferrer noopener">${dict.resK8s}</a></li>
       <li><a href="https://github.com/lcwSeven/jmqx/tree/master/deploy/monitoring" target="_blank" rel="noreferrer noopener">${dict.resMonitoring}</a></li>

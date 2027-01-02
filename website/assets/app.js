@@ -24,6 +24,7 @@ const I18N = {
     "hero.title2": "实时消息与数据枢纽",
     "hero.lead": "JMQX 是一款开源的 Java 分布式物联网消息服务器（MQTT Broker）。帮你把汽车、工厂设备、传感器与手机 App 稳定接入云端，实时收发消息，并把数据轻松流转到数据库和业务系统。",
     "hero.ctaStart": "1 分钟快速开始",
+    "hero.ctaDownload": "下载 v1.1.0",
     "hero.ctaDocs": "阅读官方文档",
     "hero.ctaGithub": "GitHub 源码",
     "flow.title": "设备 → JMQX 消息中心 → 业务系统",
@@ -121,6 +122,7 @@ const I18N = {
     "st3.t": "查阅完整文档",
     "st3.d": "去官方文档站获取 Java / Python / JS 接入示例、集群部署、监控告警与性能调优手册。",
     "start.codeTitle": "Docker 一键启动",
+    "link.release": "下载 v1.1.0（GitHub Release）",
     "link.dl": "下载与获取",
     "link.qs": "查看完整快速开始",
     "link.sdk": "Java / Python / JS 接入示例",
@@ -134,8 +136,11 @@ const I18N = {
     "footer.c1": "了解 JMQX",
     "footer.c2": "官方文档",
     "footer.c3": "项目与社区",
+    "footer.releases": "GitHub Releases 下载",
     "footer.sub": "开源 Java 物联网消息服务器",
     "doc.download": "下载与获取",
+    "doc.changelog": "更新日志",
+    "doc.changelogHref": "https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.zh-CN.md",
     "doc.quickstart": "安装与快速启动",
     "doc.sdk": "客户端接入示例",
     "doc.features": "功能特性手册",
@@ -169,6 +174,7 @@ const I18N = {
     "hero.title2": "for Massive IoT Fleets",
     "hero.lead": "JMQX is an open-source distributed MQTT broker written in Java. Connect cars, factory machines, sensors, and mobile apps to the cloud, deliver messages in real time, and route data cleanly to your databases and backend services.",
     "hero.ctaStart": "Start in 1 Minute",
+    "hero.ctaDownload": "Download v1.1.0",
     "hero.ctaDocs": "Read the Docs",
     "hero.ctaGithub": "GitHub",
     "flow.title": "Devices → JMQX Hub → Your Business Systems",
@@ -266,6 +272,7 @@ const I18N = {
     "st3.t": "Explore the Docs",
     "st3.d": "Follow our step-by-step guides for Java/Python/JS SDKs, clustering, monitoring, and tuning.",
     "start.codeTitle": "Docker Quick Start",
+    "link.release": "Download v1.1.0 (GitHub Release)",
     "link.dl": "Download & Install",
     "link.qs": "Full Quick Start Guide",
     "link.sdk": "Java / Python / JS Examples",
@@ -279,8 +286,11 @@ const I18N = {
     "footer.c1": "Discover",
     "footer.c2": "Documentation",
     "footer.c3": "Community",
+    "footer.releases": "GitHub Releases",
     "footer.sub": "Open-source Java IoT Messaging Server",
     "doc.download": "Download JMQX",
+    "doc.changelog": "Changelog",
+    "doc.changelogHref": "https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.md",
     "doc.quickstart": "Quick Start",
     "doc.sdk": "Client SDK Examples",
     "doc.features": "Features Guide",
@@ -344,6 +354,11 @@ function applyLang(lang) {
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     const key = el.getAttribute("data-i18n");
     if (dict[key]) el.textContent = dict[key];
+  });
+  // Links whose target depends on the language (e.g. the changelog).
+  document.querySelectorAll("[data-i18n-href]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-href");
+    if (dict[key]) el.setAttribute("href", dict[key]);
   });
   document.querySelectorAll("[data-svg-i18n]").forEach((el) => {
     const key = el.getAttribute("data-svg-i18n");

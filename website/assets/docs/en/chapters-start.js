@@ -6,6 +6,22 @@ export const START_CHAPTERS = [
     breadcrumb: "Getting Started / Download",
     lead: "Get JMQX via pre-built GitHub Release archives, Docker images, source builds (JDK 25 + Maven), or Kubernetes deployment manifests.",
     html: `
+<h2 id="dl-download">Download the Latest Release</h2>
+<div class="dl-panel">
+  <div class="dl-file">
+    <span class="dl-version">v1.1.0</span>
+    <code>jmqx-v1.1.0.tar.gz</code>
+    <span class="dl-meta">about 87 MB · released 2027-01-02 · needs JDK 25+ to run the JAR, or use the Docker option below</span>
+  </div>
+  <div class="dl-actions">
+    <a class="btn btn-emerald" href="https://github.com/lcwSeven/jmqx/releases/download/v1.1.0/jmqx-v1.1.0.tar.gz"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 21h16"/></svg>Download jmqx-v1.1.0.tar.gz</a>
+    <a class="btn btn-secondary" href="https://github.com/lcwSeven/jmqx/releases/tag/v1.1.0" target="_blank" rel="noreferrer noopener">v1.1.0 release page ↗</a>
+    <a class="btn btn-secondary" href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">All releases (GitHub Releases) ↗</a>
+  </div>
+  <p class="dl-sha">SHA-256: <code>cf799208d24f556c648262e9fa29e4471f38b7f2e5b8b13942f35e36bfb6b207</code> (<a href="https://github.com/lcwSeven/jmqx/releases/download/v1.1.0/SHA256SUMS.txt" target="_blank" rel="noreferrer noopener">SHA256SUMS.txt ↗</a>)</p>
+</div>
+<p>Release archives are built and published to GitHub by the repository's automated release pipeline: whenever a <code>v*</code> tag (such as <code>v1.1.0</code>) is pushed, GitHub Actions runs the tests, packages the archive and uploads it together with its checksum file. If the newest version has not been published yet, use the Docker or source build options below.</p>
+
 <h2 id="dl-matrix">Version &amp; Platform Support</h2>
 <div class="doc-table-wrap">
   <table class="doc-table">
@@ -23,7 +39,7 @@ export const START_CHAPTERS = [
 <h2 id="dl-whats-new">What's New in 1.1.0</h2>
 <div class="callout note">
   <strong class="callout-title">v1.1.0 · 2027-01-02</strong>
-  <p>This release is about <strong>protocol conformance, reliability and console security</strong>. The full list is in the <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.md" target="_blank" rel="noreferrer noopener">CHANGELOG ↗</a>; the highlights:</p>
+  <p>This release is about <strong>protocol conformance, reliability and console security</strong>. The full list is in the <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.md" target="_blank" rel="noreferrer noopener">Changelog (English) ↗</a> / <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.zh-CN.md" target="_blank" rel="noreferrer noopener">更新日志（中文）↗</a>, and the published notes are on the <a href="https://github.com/lcwSeven/jmqx/releases/tag/v1.1.0" target="_blank" rel="noreferrer noopener">v1.1.0 release page ↗</a>. The highlights:</p>
   <ul>
     <li><strong>Stability</strong>: fixed the JVM crash on shutdown under traffic (network endpoints stop before storage is released); session takeover is serialized, so the displaced connection no longer deletes the new session or publishes the will twice; async persistence keeps per-client order and QoS 1/2 inflight and offline messages no longer vanish or "come back".</li>
     <li><strong>MQTT 5 conformance</strong>: DISCONNECT <code>0x8E</code> to the client being taken over; Receive Maximum honoured on session resume; UNSUBACK reason codes; RETAIN flag kept on retained replay; topic filters validated per spec; inbound QoS 2 and offline messages carry MQTT 5 properties and message expiry.</li>
@@ -32,15 +48,11 @@ export const START_CHAPTERS = [
     <li><strong>Authentication</strong>: passwords in JDBC / Redis tables may be pbkdf2 / salted sha256 / bcrypt hashes, all compared in constant time; the auth cache is keyed by the full credentials.</li>
     <li><strong>Packaging</strong>: fat jar down from 146 MB to 87 MB; the Docker image runs as an unprivileged user and ships a health check.</li>
   </ul>
-  <p><strong>Upgrading from 1.0.0</strong>: the console bind address, password generation, the <code>publish.noLocalEnabled</code> default, 3.1.1 persistent session expiry, <code>$SYS</code> wildcard matching and Docker data-directory ownership all changed. Read the upgrade notes at the top of the CHANGELOG first.</p>
+  <p><strong>Upgrading from 1.0.0</strong>: the console bind address, password generation, the <code>publish.noLocalEnabled</code> default, 3.1.1 persistent session expiry, <code>$SYS</code> wildcard matching and Docker data-directory ownership all changed. Read the upgrade notes at the top of the <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.md" target="_blank" rel="noreferrer noopener">Changelog</a> first.</p>
 </div>
 
 <h2 id="dl-releases">Pre-built Packages (GitHub Releases)</h2>
-<p>Download the release archive (<code>jmqx-v1.1.0.tar.gz</code>) and checksum file (<code>SHA256SUMS.txt</code>) directly from <a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">GitHub Releases ↗</a>.</p>
-<div class="callout note">
-  <strong class="callout-title">Note</strong>
-  <p>An automated release workflow runs whenever a <code>v*</code> tag (such as <code>v1.1.0</code>) is pushed, running tests and uploading the tarball plus checksums. If a pre-built release archive has not been published yet, use the Docker or source build steps below.</p>
-</div>
+<p>Get the release archive (<code>jmqx-v1.1.0.tar.gz</code>) and checksum file (<code>SHA256SUMS.txt</code>) through the download buttons at the top of this page or from <a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">GitHub Releases ↗</a>, then verify and start:</p>
 <div class="code-block">
   <div class="code-head"><span>Download, verify &amp; run (Linux / macOS)</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code># 1. Download archive and checksum (replace TAG with the latest release)

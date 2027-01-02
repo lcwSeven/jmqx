@@ -6,6 +6,22 @@ export const START_CHAPTERS = [
     breadcrumb: "入门与快速开始 / Download",
     lead: "提供 JMQX 预编译发行包（GitHub Releases）、Docker 镜像构建、源码打包以及 Kubernetes 部署清单等多种获取方式，按你的运行环境选择即可。",
     html: `
+<h2 id="dl-download">下载最新版本</h2>
+<div class="dl-panel">
+  <div class="dl-file">
+    <span class="dl-version">v1.1.0</span>
+    <code>jmqx-v1.1.0.tar.gz</code>
+    <span class="dl-meta">约 87 MB · 2027-01-02 发布 · 直接运行需 JDK 25+，也可用下方 Docker 方式</span>
+  </div>
+  <div class="dl-actions">
+    <a class="btn btn-emerald" href="https://github.com/lcwSeven/jmqx/releases/download/v1.1.0/jmqx-v1.1.0.tar.gz"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 21h16"/></svg>直接下载 jmqx-v1.1.0.tar.gz</a>
+    <a class="btn btn-secondary" href="https://github.com/lcwSeven/jmqx/releases/tag/v1.1.0" target="_blank" rel="noreferrer noopener">v1.1.0 Release 页面 ↗</a>
+    <a class="btn btn-secondary" href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">全部版本（GitHub Releases）↗</a>
+  </div>
+  <p class="dl-sha">SHA-256：<code>cf799208d24f556c648262e9fa29e4471f38b7f2e5b8b13942f35e36bfb6b207</code>（<a href="https://github.com/lcwSeven/jmqx/releases/download/v1.1.0/SHA256SUMS.txt" target="_blank" rel="noreferrer noopener">SHA256SUMS.txt ↗</a>）</p>
+</div>
+<p>发行包由仓库的自动发版流水线构建并发布到 GitHub：每当推送 <code>v*</code> 标签（如 <code>v1.1.0</code>），GitHub Actions 会自动运行测试、打包并发布对应的压缩包与校验文件。如 Releases 页面尚未生成最新版本的包，可按下方“Docker 与 Docker Compose”或“从源码构建”的方式获取。</p>
+
 <h2 id="dl-matrix">版本与平台支持</h2>
 <div class="doc-table-wrap">
   <table class="doc-table">
@@ -23,7 +39,7 @@ export const START_CHAPTERS = [
 <h2 id="dl-whats-new">1.1.0 更新内容</h2>
 <div class="callout note">
   <strong class="callout-title">v1.1.0 · 2027-01-02</strong>
-  <p>本版本聚焦<strong>协议一致性、可靠性与管理面安全</strong>，完整条目见 <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.md" target="_blank" rel="noreferrer noopener">CHANGELOG ↗</a>，要点：</p>
+  <p>本版本聚焦<strong>协议一致性、可靠性与管理面安全</strong>。完整条目见 <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.zh-CN.md" target="_blank" rel="noreferrer noopener">更新日志（中文）↗</a> / <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.md" target="_blank" rel="noreferrer noopener">Changelog (English) ↗</a>，发布说明见 <a href="https://github.com/lcwSeven/jmqx/releases/tag/v1.1.0" target="_blank" rel="noreferrer noopener">v1.1.0 Release 页面 ↗</a>。要点：</p>
   <ul>
     <li><strong>稳定性</strong>：修复带流量关机时的 JVM 崩溃（先停网络端点再释放存储）；会话接管改为串行，旧连接不再误删新会话、遗嘱不再重复发布；异步落盘按客户端保序，QoS 1/2 inflight 与离线消息不再丢失或“复活”。</li>
     <li><strong>MQTT 5 一致性</strong>：接管时向旧客户端发送 DISCONNECT <code>0x8E</code>；会话恢复遵守 Receive Maximum；UNSUBACK 带 reason code；Retained 回放保留 RETAIN 标志；主题过滤器按规范校验；入站 QoS 2 / 离线消息携带 MQTT 5 属性与消息过期。</li>
@@ -32,15 +48,11 @@ export const START_CHAPTERS = [
     <li><strong>认证</strong>：JDBC / Redis 中的密码支持 pbkdf2 / 加盐 sha256 / bcrypt 哈希格式，比较全部常量时间；认证缓存键改为完整凭据。</li>
     <li><strong>打包</strong>：fat jar 由 146 MB 缩至 87 MB；Docker 镜像以非特权用户运行并自带健康检查。</li>
   </ul>
-  <p><strong>从 1.0.0 升级</strong>：控制台默认地址、口令生成、<code>publish.noLocalEnabled</code> 默认值、3.1.1 持久会话过期、<code>$SYS</code> 通配匹配、Docker 数据目录属主等行为有变化，升级前请阅读 CHANGELOG 开头的“升级提示”。</p>
+  <p><strong>从 1.0.0 升级</strong>：控制台默认地址、口令生成、<code>publish.noLocalEnabled</code> 默认值、3.1.1 持久会话过期、<code>$SYS</code> 通配匹配、Docker 数据目录属主等行为有变化，升级前请阅读<a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.zh-CN.md" target="_blank" rel="noreferrer noopener">更新日志</a>开头的“升级提示”。</p>
 </div>
 
 <h2 id="dl-releases">预编译发行包（GitHub Releases）</h2>
-<p>推荐直接从官方 <a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">GitHub Releases 页面 ↗</a> 下载对应版本的压缩包（<code>jmqx-v1.1.0.tar.gz</code>）与校验文件（<code>SHA256SUMS.txt</code>）。</p>
-<div class="callout note">
-  <strong class="callout-title">提示</strong>
-  <p>仓库已内置自动发版流水线：每当推送 <code>v*</code> 标签（如 <code>v1.1.0</code>）时，GitHub Actions 会自动运行测试、打包并发布对应发行包。如 Releases 页面尚未生成包，可直接按下方“从源码构建”或“Docker”方式获取。</p>
-</div>
+<p>通过页面顶部的下载按钮，或 <a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">GitHub Releases 页面 ↗</a> 获取对应版本的压缩包（<code>jmqx-v1.1.0.tar.gz</code>）与校验文件（<code>SHA256SUMS.txt</code>），然后校验并启动：</p>
 <div class="code-block">
   <div class="code-head"><span>下载校验并启动（Linux / macOS）</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code># 1. 下载发行包与校验文件（替换版本号为最新 Release）
