@@ -1,0 +1,13 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: jmqx
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - jmqx:18081
+        labels:
+          cluster: standalone
+          role: core

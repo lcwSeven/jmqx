@@ -1,0 +1,24 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: jmqx-core
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - 172.28.0.11:18081
+          - 172.28.0.12:18081
+          - 172.28.0.13:18081
+        labels:
+          cluster: local-compose
+          role: core
+
+  - job_name: jmqx-replicant
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - 172.28.0.21:18081
+        labels:
+          cluster: local-compose
+          role: replicant

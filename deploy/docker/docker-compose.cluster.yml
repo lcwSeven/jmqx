@@ -1,0 +1,187 @@
+x-jmqx-common: &jmqx-common
+  image: ${JMQX_IMAGE:-jmqx:1.1.0}
+  build:
+    context: ../..
+    dockerfile: Dockerfile
+  restart: unless-stopped
+  healthcheck:
+    test:
+      [
+        "CMD",
+        "bash",
+        "-c",
+        "exec 3<>/dev/tcp/127.0.0.1/18081 && printf 'GET /healthz HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"
+      ]
+    interval: 15s
+    timeout: 5s
+    start_period: 60s
+    retries: 4
+
+services:
+  jmqx-core-1:
+    <<: *jmqx-common
+    container_name: jmqx-core-1
+    networks:
+      jmqx-cluster:
+        ipv4_address: 172.28.0.11
+    ports:
+      - "18081:18081"
+    environment:
+      JMQX_JAVA_OPTS: >-
+        -Xms512m -Xmx1g
+        -XX:+UseZGC -XX:+UseCompactObjectHeaders
+        --add-opens=java.base/java.util=ALL-UNNAMED
+        --add-opens=java.base/java.lang=ALL-UNNAMED
+        -Djmqx.node.id=core-1
+        -Djmqx.broker.host=0.0.0.0
+        -Djmqx.admin.panel.host=0.0.0.0
+        -Djmqx.cluster.role=core
+        -Djmqx.cluster.coreEndpoints=172.28.0.11:7800,172.28.0.12:7800,172.28.0.13:7800
+        -Djmqx.cluster.raft.serverId=172.28.0.11:17800
+        -Djmqx.cluster.raft.initialConf=172.28.0.11:17800,172.28.0.12:17800,172.28.0.13:17800
+        -Djmqx.cluster.raft.routeShards=4
+        -Djmqx.cluster.raft.sessionShards=4
+        -Djmqx.cluster.message.advertiseEndpoint=172.28.0.11:7900
+        -Djmqx.storage.durability=balanced
+        -Djmqx.storage.rocksdb.path=/opt/jmqx/data/jmqx-rocksdb
+        -Djmqx.cluster.raft.dataPath=/opt/jmqx/data/raft-metadata
+        ${JMQX_ADMIN_PASSWORD:+-Djmqx.admin.auth.password=${JMQX_ADMIN_PASSWORD}}
+    volumes:
+      - jmqx-core-1-data:/opt/jmqx/data
+
+  jmqx-core-2:
+    <<: *jmqx-common
+    container_name: jmqx-core-2
+    networks:
+      jmqx-cluster:
+        ipv4_address: 172.28.0.12
+    environment:
+      JMQX_JAVA_OPTS: >-
+        -Xms512m -Xmx1g
+        -XX:+UseZGC -XX:+UseCompactObjectHeaders
+        --add-opens=java.base/java.util=ALL-UNNAMED
+        --add-opens=java.base/java.lang=ALL-UNNAMED
+        -Djmqx.node.id=core-2
+        -Djmqx.broker.host=0.0.0.0
+        -Djmqx.admin.panel.host=0.0.0.0
+        -Djmqx.cluster.role=core
+        -Djmqx.cluster.coreEndpoints=172.28.0.11:7800,172.28.0.12:7800,172.28.0.13:7800
+        -Djmqx.cluster.raft.serverId=172.28.0.12:17800
+        -Djmqx.cluster.raft.initialConf=172.28.0.11:17800,172.28.0.12:17800,172.28.0.13:17800
+        -Djmqx.cluster.raft.routeShards=4
+        -Djmqx.cluster.raft.sessionShards=4
+        -Djmqx.cluster.message.advertiseEndpoint=172.28.0.12:7900
+        -Djmqx.storage.durability=balanced
+        -Djmqx.storage.rocksdb.path=/opt/jmqx/data/jmqx-rocksdb
+        -Djmqx.cluster.raft.dataPath=/opt/jmqx/data/raft-metadata
+        ${JMQX_ADMIN_PASSWORD:+-Djmqx.admin.auth.password=${JMQX_ADMIN_PASSWORD}}
+    volumes:
+      - jmqx-core-2-data:/opt/jmqx/data
+
+  jmqx-core-3:
+    <<: *jmqx-common
+    container_name: jmqx-core-3
+    networks:
+      jmqx-cluster:
+        ipv4_address: 172.28.0.13
+    environment:
+      JMQX_JAVA_OPTS: >-
+        -Xms512m -Xmx1g
+        -XX:+UseZGC -XX:+UseCompactObjectHeaders
+        --add-opens=java.base/java.util=ALL-UNNAMED
+        --add-opens=java.base/java.lang=ALL-UNNAMED
+        -Djmqx.node.id=core-3
+        -Djmqx.broker.host=0.0.0.0
+        -Djmqx.admin.panel.host=0.0.0.0
+        -Djmqx.cluster.role=core
+        -Djmqx.cluster.coreEndpoints=172.28.0.11:7800,172.28.0.12:7800,172.28.0.13:7800
+        -Djmqx.cluster.raft.serverId=172.28.0.13:17800
+        -Djmqx.cluster.raft.initialConf=172.28.0.11:17800,172.28.0.12:17800,172.28.0.13:17800
+        -Djmqx.cluster.raft.routeShards=4
+        -Djmqx.cluster.raft.sessionShards=4
+        -Djmqx.cluster.message.advertiseEndpoint=172.28.0.13:7900
+        -Djmqx.storage.durability=balanced
+        -Djmqx.storage.rocksdb.path=/opt/jmqx/data/jmqx-rocksdb
+        -Djmqx.cluster.raft.dataPath=/opt/jmqx/data/raft-metadata
+        ${JMQX_ADMIN_PASSWORD:+-Djmqx.admin.auth.password=${JMQX_ADMIN_PASSWORD}}
+    volumes:
+      - jmqx-core-3-data:/opt/jmqx/data
+
+  jmqx-rep-1:
+    <<: *jmqx-common
+    container_name: jmqx-rep-1
+    networks:
+      jmqx-cluster:
+        ipv4_address: 172.28.0.21
+    ports:
+      - "1883:1883"
+      - "8083:8083"
+    depends_on:
+      - jmqx-core-1
+      - jmqx-core-2
+      - jmqx-core-3
+    environment:
+      JMQX_JAVA_OPTS: >-
+        -Xms512m -Xmx1g
+        -XX:+UseZGC -XX:+UseCompactObjectHeaders
+        --add-opens=java.base/java.util=ALL-UNNAMED
+        --add-opens=java.base/java.lang=ALL-UNNAMED
+        -Djmqx.node.id=rep-1
+        -Djmqx.broker.host=0.0.0.0
+        -Djmqx.admin.panel.host=0.0.0.0
+        -Djmqx.cluster.role=replicant
+        -Djmqx.cluster.coreEndpoints=172.28.0.11:7800,172.28.0.12:7800,172.28.0.13:7800
+        -Djmqx.cluster.message.advertiseEndpoint=172.28.0.21:7900
+        -Djmqx.storage.durability=memory_first
+        -Djmqx.storage.rocksdb.path=/opt/jmqx/data/jmqx-rocksdb
+        ${JMQX_ADMIN_PASSWORD:+-Djmqx.admin.auth.password=${JMQX_ADMIN_PASSWORD}}
+    volumes:
+      - jmqx-rep-1-data:/opt/jmqx/data
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: jmqx-cluster-prometheus
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    networks:
+      - jmqx-cluster
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus-cluster.yml:/etc/prometheus/prometheus.yml:ro
+      - jmqx-cluster-prometheus-data:/prometheus
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    container_name: jmqx-cluster-grafana
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    networks:
+      - jmqx-cluster
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ./grafana/provisioning/datasources/prometheus.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./grafana/provisioning/dashboards/jmqx.yml:/etc/grafana/provisioning/dashboards/jmqx.yml:ro
+      - ../monitoring/grafana-dashboard.json:/var/lib/grafana/dashboards/jmqx.json:ro
+      - jmqx-cluster-grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+networks:
+  jmqx-cluster:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+
+volumes:
+  jmqx-core-1-data:
+  jmqx-core-2-data:
+  jmqx-core-3-data:
+  jmqx-rep-1-data:
+  jmqx-cluster-prometheus-data:
+  jmqx-cluster-grafana-data:

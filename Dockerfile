@@ -1,4 +1,4 @@
-FROM maven:3.9.11-eclipse-temurin-25 AS build
+FROM --platform=$BUILDPLATFORM maven:3.9.11-eclipse-temurin-25 AS build
 
 WORKDIR /workspace
 
@@ -18,6 +18,12 @@ COPY . .
 RUN mvn -pl jmqx-app -am -DskipTests package
 
 FROM eclipse-temurin:25-jre
+
+LABEL org.opencontainers.image.title="JMQX" \
+      org.opencontainers.image.description="Distributed MQTT 3.1.1 & 5.0 broker built on Java 25 and Netty 4.2" \
+      org.opencontainers.image.source="https://github.com/lcwSeven/jmqx" \
+      org.opencontainers.image.url="https://lcwseven.github.io/jmqx/" \
+      org.opencontainers.image.licenses="Apache-2.0"
 
 WORKDIR /opt/jmqx
 
