@@ -1,0 +1,41 @@
+name: Feature Request
+description: Propose a new feature, enhancement, or integration for JMQX
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: What problem or use case are you trying to solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the feature, API, configuration, or workflow you envision.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Protocol (MQTT 3.1.1 / 5.0)
+        - Clustering / Raft
+        - Storage / Persistence
+        - Rule Engine / Bridges
+        - Auth / ACL / Security
+        - Admin Console / REST API
+        - Observability / Ops / Deployment
+        - Documentation / Website
+        - Other
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any workarounds or alternative designs you considered.

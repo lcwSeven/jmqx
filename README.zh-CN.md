@@ -4,11 +4,13 @@
 
 > 基于 **Java 25 LTS + Netty 4.2 原生传输（`io_uring` / Epoll / KQueue）** 的高性能分布式 MQTT 3.1.1 & 5.0 Broker，面向海量物联网设备接入、低延迟实时消息分发与云原生弹性扩展。
 
+[![CI](https://github.com/lcwSeven/jmqx/actions/workflows/ci.yml/badge.svg)](https://github.com/lcwSeven/jmqx/actions/workflows/ci.yml)
 [![Website](https://img.shields.io/badge/Docs-lcwseven.github.io%2Fjmqx-00b173)](https://lcwseven.github.io/jmqx/?lang=zh-CN)
 [![Java](https://img.shields.io/badge/Java-25%20LTS-0284c7)](https://openjdk.org/)
 [![Netty](https://img.shields.io/badge/Netty-4.2.22-6d28d9)](https://netty.io/)
 [![Release](https://img.shields.io/github/v/release/lcwSeven/jmqx?label=Release)](https://github.com/lcwSeven/jmqx/releases)
-[![License](https://img.shields.io/badge/License-See%20LICENSE-475569)](LICENSE)
+[![GHCR](https://img.shields.io/badge/GHCR-ghcr.io%2Flcwseven%2Fjmqx-2496ed?logo=docker&logoColor=white)](https://github.com/lcwSeven/jmqx/pkgs/container/jmqx)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue)](LICENSE)
 
 ## 官方网站与完整文档
 
@@ -34,20 +36,27 @@
 
 ## 30 秒快速开始
 
-### Docker
+### Docker Compose（推荐）
 
 ```bash
-docker build -t jmqx:1.1.0 .
-docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \
-  -v jmqx-data:/opt/jmqx/data jmqx:1.1.0
+# 单机启动（本地构建；后续新版本发布后可直接拉取 ghcr.io/lcwseven/jmqx）
+docker compose up -d --build
+
+# 同时拉起 Prometheus + Grafana 监控面板（http://127.0.0.1:3000）
+docker compose --profile monitoring up -d --build
+
+# 一键拉起 3 Core + 1 Replicant 本地集群（同样支持 --profile monitoring）
+docker compose -f deploy/docker/docker-compose.cluster.yml up -d --build
 ```
 
-镜像以非特权用户 `jmqx`（uid 1000）运行，并自带基于管理端 `/healthz` 的 `HEALTHCHECK`。像上面这样使用命名卷会自动获得正确的属主；绑定挂载宿主机目录时需先让其对 uid 1000 可写（`mkdir -p data && sudo chown -R 1000:1000 data`），Kubernetes 卷需设置 `fsGroup: 1000`（清单中已设置）。控制台密码在首次启动时随机生成并在日志中打印一次，可用 `-Djmqx.admin.auth.password` 自行指定。
+发布工作流会自动为新 tag 构建并推送 `linux/amd64` + `linux/arm64` 多架构镜像到 `ghcr.io/lcwseven/jmqx`（可通过 `JMQX_IMAGE=ghcr.io/lcwseven/jmqx:<tag>` 指定镜像）。
+
+镜像以非特权用户 `jmqx`（uid 1000）运行，并自带基于管理端 `/healthz` 的 `HEALTHCHECK`。命名卷会自动获得正确的属主；绑定挂载宿主机目录时需先让其对 uid 1000 可写（`mkdir -p data && sudo chown -R 1000:1000 data`），Kubernetes 卷需设置 `fsGroup: 1000`（清单中已设置）。控制台密码在首次启动时随机生成并在日志中打印一次，可通过 `JMQX_ADMIN_PASSWORD`（Compose）或 `-Djmqx.admin.auth.password`（JAR）自行指定。
 
 ### JDK 25 Fat JAR
 
 ```bash
-mvn -B -pl jmqx-app -am -DskipTests package
+./mvnw -B -pl jmqx-app -am -DskipTests package
 java -XX:+UseZGC -XX:+UseCompactObjectHeaders \
   --add-opens=java.base/java.util=ALL-UNNAMED \
   --add-opens=java.base/java.lang=ALL-UNNAMED \
@@ -65,6 +74,12 @@ Fat jar 只打包 glibc Linux（amd64/aarch64）、macOS 与 Windows 的原生�
 - `website/`：官方网站与文档站源码（由 [.github/workflows/pages.yml](.github/workflows/pages.yml) 自动发布至 GitHub Pages）
 - `docs/`：设计文档与开发者向架构说明（见 [docs/README.md](docs/README.md)）
 
+## 参与贡献与安全披露
+
+- **参与贡献**：参见 [CONTRIBUTING.md](CONTRIBUTING.md)（包含 `./mvnw -B test`、Checkstyle、JaCoCo 覆盖率与 PR 规范）。
+- **安全漏洞上报**：请勿在公开 Issue 披露，按 [SECURITY.md](SECURITY.md) 通过 GitHub Security Advisories 私密提交。
+- **行为准则**：见 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。
+
 ## 许可证
 
-见 [LICENSE](LICENSE)。
+Apache License 2.0 — 见 [LICENSE](LICENSE)。

@@ -4,11 +4,13 @@
 
 > A high-performance distributed MQTT 3.1.1 & 5.0 broker built on **Java 25 LTS + Netty 4.2 native transport (`io_uring` / Epoll / KQueue)** — engineered for massive IoT connectivity, low latency, and effortless Java team adoption.
 
+[![CI](https://github.com/lcwSeven/jmqx/actions/workflows/ci.yml/badge.svg)](https://github.com/lcwSeven/jmqx/actions/workflows/ci.yml)
 [![Website](https://img.shields.io/badge/Docs-lcwseven.github.io%2Fjmqx-00b173)](https://lcwseven.github.io/jmqx/)
 [![Java](https://img.shields.io/badge/Java-25%20LTS-0284c7)](https://openjdk.org/)
 [![Netty](https://img.shields.io/badge/Netty-4.2.22-6d28d9)](https://netty.io/)
 [![Release](https://img.shields.io/github/v/release/lcwSeven/jmqx?label=Release)](https://github.com/lcwSeven/jmqx/releases)
-[![License](https://img.shields.io/badge/License-See%20LICENSE-475569)](LICENSE)
+[![GHCR](https://img.shields.io/badge/GHCR-ghcr.io%2Flcwseven%2Fjmqx-2496ed?logo=docker&logoColor=white)](https://github.com/lcwSeven/jmqx/pkgs/container/jmqx)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue)](LICENSE)
 
 ## Official Website & Documentation
 
@@ -34,20 +36,27 @@ All guides, deployment playbooks, tuning best practices, and configuration refer
 
 ## 30-Second Quick Start
 
-### Docker
+### Docker Compose (Recommended)
 
 ```bash
-docker build -t jmqx:1.1.0 .
-docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \
-  -v jmqx-data:/opt/jmqx/data jmqx:1.1.0
+# Standalone broker (builds locally if ghcr.io/lcwseven/jmqx:1.1.0 is not yet published)
+docker compose up -d --build
+
+# With Prometheus + Grafana dashboard (http://127.0.0.1:3000)
+docker compose --profile monitoring up -d --build
+
+# Local 3-Core + 1-Replicant cluster (+ optional --profile monitoring)
+docker compose -f deploy/docker/docker-compose.cluster.yml up -d --build
 ```
 
-The image runs as the unprivileged user `jmqx` (uid 1000) and has a `HEALTHCHECK` on the admin `/healthz` endpoint. A named volume (as above) picks up the right ownership automatically; a bind-mounted data directory must be writable by uid 1000 first (`mkdir -p data && sudo chown -R 1000:1000 data`), and Kubernetes volumes need `fsGroup: 1000` (the manifests set it). The console password is generated on first start and printed once in the log; set `-Djmqx.admin.auth.password` to choose your own.
+Multi-architecture images (`linux/amd64`, `linux/arm64`) are published automatically to `ghcr.io/lcwseven/jmqx` by the release workflow for new tags (e.g. `JMQX_IMAGE=ghcr.io/lcwseven/jmqx:1.1.0`).
+
+The image runs as the unprivileged user `jmqx` (uid 1000) and has a `HEALTHCHECK` on the admin `/healthz` endpoint. Named volumes pick up the right ownership automatically; a bind-mounted data directory must be writable by uid 1000 first (`mkdir -p data && sudo chown -R 1000:1000 data`), and Kubernetes volumes need `fsGroup: 1000` (the manifests set it). The console password is generated on first start and printed once in the log; set `JMQX_ADMIN_PASSWORD` (Compose) or `-Djmqx.admin.auth.password` (JAR) to choose your own.
 
 ### JDK 25 Fat JAR
 
 ```bash
-mvn -B -pl jmqx-app -am -DskipTests package
+./mvnw -B -pl jmqx-app -am -DskipTests package
 java -XX:+UseZGC -XX:+UseCompactObjectHeaders \
   --add-opens=java.base/java.util=ALL-UNNAMED \
   --add-opens=java.base/java.lang=ALL-UNNAMED \
@@ -65,6 +74,12 @@ Once started, open the web console at `http://127.0.0.1:18081/admin/` (the admin
 - `website/`: Official website & bilingual docs portal source (auto-deployed to GitHub Pages via [.github/workflows/pages.yml](.github/workflows/pages.yml))
 - `docs/`: Design specifications and contributor architecture notes (see [docs/README.md](docs/README.md))
 
+## Contributing & Security
+
+- **Contributing**: See [CONTRIBUTING.md](CONTRIBUTING.md) for local build instructions (`./mvnw -B test`), Checkstyle, JaCoCo coverage, and PR guidelines.
+- **Security**: Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+- **Code of Conduct**: Participation is governed by [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
 ## License
 
-See [LICENSE](LICENSE).
+Apache License 2.0 — see [LICENSE](LICENSE).
