@@ -30,6 +30,27 @@ class LocalSubscriptionRegistryTest {
     }
 
     @Test
+    void shouldNotMatchLeadingWildcardsAgainstDollarPrefixedTopics() {
+        LocalSubscriptionRegistry registry = new LocalSubscriptionRegistry();
+        registry.subscribeAndCheckFirst("hash", "#", 0);
+        registry.subscribeAndCheckFirst("plus", "+/status", 0);
+        registry.subscribeAndCheckFirst("sys", "$SYS/#", 0);
+
+        // MQTT-4.7.2-1: the leading wildcards skip the reserved tree, the explicit filter does not.
+        Set<String> direct = new LinkedHashSet<>();
+        Map<String, Set<String>> shared = new HashMap<>();
+        registry.collectSubscriptionMatch("$SYS/broker/status", direct, shared);
+        assertEquals(Set.of("sys"), direct);
+        Set<String> ordinary = new LinkedHashSet<>();
+        registry.collectSubscriptionMatch("device/status", ordinary, shared);
+        assertEquals(Set.of("hash", "plus"), ordinary);
+
+        registry.unsubscribeAndCheckLast("hash", "#");
+        assertFalse(registry.hasMatch("$OTHER/status"), "'+' at the first level must not match $-topics");
+        assertTrue(registry.hasMatch("$SYS/broker/x"));
+    }
+
+    @Test
     void shouldTrackFirstAndLastSubscriptionForBatchUnsubscribe() {
         LocalSubscriptionRegistry registry = new LocalSubscriptionRegistry();
 

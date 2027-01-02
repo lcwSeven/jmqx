@@ -1,5 +1,7 @@
 package com.jmqx.session;
 
+import io.netty.channel.Channel;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -38,5 +40,12 @@ public class LocalSessionRegistry implements SessionRegistry {
     @Override
     public void remove(String clientId) {
         sessions.remove(clientId);
+    }
+
+    @Override
+    public boolean remove(String clientId, Channel channel) {
+        ClientSession current = sessions.get(clientId);
+        // Compare-and-remove on the exact instance: a session registered in between must survive.
+        return current != null && current.channel() == channel && sessions.remove(clientId, current);
     }
 }

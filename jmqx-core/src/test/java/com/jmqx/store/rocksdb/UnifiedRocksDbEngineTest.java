@@ -60,6 +60,18 @@ class UnifiedRocksDbEngineTest {
                 qos2Store.saveInbound("c1", Qos2InboundInflightMessage.waitingPubRel(12, "t/in", new byte[]{3}, true));
                 assertEquals(99, qos2Store.maxOutboundPacketId("c1"));
                 assertTrue(qos2Store.getInbound("c1", 12).isPresent());
+                // A record without the later expiry/properties fields decodes with defaults.
+                assertEquals(0L, qos2Store.getInbound("c1", 12).orElseThrow().expireAtMs());
+                io.netty.handler.codec.mqtt.MqttProperties inboundProperties = new io.netty.handler.codec.mqtt.MqttProperties();
+                inboundProperties.add(new io.netty.handler.codec.mqtt.MqttProperties.StringProperty(
+                        io.netty.handler.codec.mqtt.MqttProperties.RESPONSE_TOPIC, "reply/to"));
+                long inboundExpiry = System.currentTimeMillis() + 60_000L;
+                qos2Store.saveInbound("c1", Qos2InboundInflightMessage.waitingPubRel(13, "t/in2", new byte[]{4}, false,
+                        inboundExpiry, inboundProperties));
+                Qos2InboundInflightMessage reread = qos2Store.getInbound("c1", 13).orElseThrow();
+                assertEquals(inboundExpiry, reread.expireAtMs());
+                assertEquals("reply/to", ((io.netty.handler.codec.mqtt.MqttProperties.StringProperty)
+                        reread.mqtt5Properties().getProperty(io.netty.handler.codec.mqtt.MqttProperties.RESPONSE_TOPIC)).value());
 
                 willStore.save("c1", new WillMessage("will/c1", "bye".getBytes(StandardCharsets.UTF_8), 1, true, 15L, 60L));
                 WillMessage will = willStore.get("c1").orElseThrow();

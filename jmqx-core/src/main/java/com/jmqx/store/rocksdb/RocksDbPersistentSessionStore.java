@@ -42,6 +42,7 @@ public final class RocksDbPersistentSessionStore implements PersistentSessionSto
         try {
             engine.put(columnFamily, key(session.clientId()), encode(session));
         } catch (RocksDBException exception) {
+            RocksDbWriteFailures.record("SESSION", "save", exception);
             LOG.log(Level.WARNING, "[SESSION][STORE] save failed clientId=" + session.clientId()
                     + ", error=" + exception.getMessage(), exception);
         }
@@ -82,6 +83,7 @@ public final class RocksDbPersistentSessionStore implements PersistentSessionSto
         try {
             engine.delete(columnFamily, key(clientId));
         } catch (RocksDBException exception) {
+            RocksDbWriteFailures.record("SESSION", "delete", exception);
             LOG.log(Level.WARNING, "[SESSION][STORE] delete failed clientId=" + clientId
                     + ", error=" + exception.getMessage(), exception);
         }

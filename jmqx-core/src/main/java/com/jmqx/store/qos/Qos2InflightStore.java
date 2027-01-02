@@ -77,6 +77,14 @@ public interface Qos2InflightStore extends AutoCloseable {
 
     List<Qos2InboundInflightMessage> listInbound(String clientId);
 
+    /**
+     * Runs {@code task} once every write submitted for {@code clientId} before the call has been
+     * executed. Synchronous stores have no pending writes and run it at once.
+     */
+    default void runAfterPendingWrites(String clientId, Runnable task) {
+        task.run();
+    }
+
     @Override
     default void close() {
     }

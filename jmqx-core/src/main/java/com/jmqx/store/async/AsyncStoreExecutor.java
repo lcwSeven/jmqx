@@ -6,11 +6,17 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 
 /**
  * Asynchronous storage executor.
- * Uses a bounded queue with fixed worker threads for storage writes to avoid blocking protocol threads on disk I/O.
+ * Uses bounded queues with fixed worker threads for storage writes to avoid blocking protocol threads on disk I/O.
+ *
+ * <p>Writes submitted with a key are routed to the worker that owns that key (hash based), so all writes of
+ * one client are executed by a single thread in submission order. Without that affinity a PUBACK's remove
+ * could overtake the save it completes (or vice versa) on another worker, resurrecting acknowledged
+ * inflight records or dropping them early. Unkeyed tasks are spread round-robin.</p>
  *
  * @author liucaiwen
  * @date 2026/4/13
@@ -19,28 +25,53 @@ final class AsyncStoreExecutor implements AutoCloseable {
     private static final Logger LOG = Logger.getLogger(AsyncStoreExecutor.class.getName());
     private static final int MAX_DRAIN_BATCH = 256;
 
-    private final BlockingQueue<Runnable> queue;
+    private final List<BlockingQueue<Runnable>> queues;
     private final long enqueueTimeoutMs;
     private final List<Thread> workers;
     private final AtomicBoolean running = new AtomicBoolean(true);
+    private final AtomicInteger roundRobin = new AtomicInteger();
     private final ThreadLocal<List<Runnable>> drainBufferHolder = ThreadLocal.withInitial(
-        () -> new ArrayList<>(MAX_DRAIN_BATCH)
+            () -> new ArrayList<>(MAX_DRAIN_BATCH)
     );
 
     AsyncStoreExecutor(String workerNamePrefix, int queueCapacity, int workerCount, long enqueueTimeoutMs) {
-        this.queue = new ArrayBlockingQueue<>(Math.max(1024, queueCapacity));
         this.enqueueTimeoutMs = Math.max(0L, enqueueTimeoutMs);
-        this.workers = new ArrayList<>(Math.max(1, workerCount));
         int normalizedWorkers = Math.max(1, workerCount);
+        int capacityPerWorker = Math.max(1024, queueCapacity);
+        this.queues = new ArrayList<>(normalizedWorkers);
+        this.workers = new ArrayList<>(normalizedWorkers);
         for (int i = 0; i < normalizedWorkers; i++) {
-            Thread worker = new Thread(this::runLoop, workerNamePrefix + "-" + i);
+            BlockingQueue<Runnable> queue = new ArrayBlockingQueue<>(capacityPerWorker);
+            queues.add(queue);
+            Thread worker = new Thread(() -> runLoop(queue), workerNamePrefix + "-" + i);
             worker.setDaemon(true);
             worker.start();
             workers.add(worker);
         }
     }
 
+    /** Submits a task without affinity; it is spread round-robin over the workers. */
     boolean submit(Runnable runnable) {
+        if (queues.size() == 1) {
+            return submitTo(queues.get(0), runnable);
+        }
+        int strip = Math.floorMod(roundRobin.getAndIncrement(), queues.size());
+        return submitTo(queues.get(strip), runnable);
+    }
+
+    /**
+     * Submits a task bound to {@code key}: every task with the same key runs on the same worker, in
+     * submission order. Returns false only when the queue is full (or the executor is closed).
+     */
+    boolean submit(String key, Runnable runnable) {
+        if (key == null || queues.size() == 1) {
+            return submit(runnable);
+        }
+        int strip = Math.floorMod(key.hashCode(), queues.size());
+        return submitTo(queues.get(strip), runnable);
+    }
+
+    private boolean submitTo(BlockingQueue<Runnable> queue, Runnable runnable) {
         if (runnable == null || !running.get()) {
             return false;
         }
@@ -79,13 +110,16 @@ final class AsyncStoreExecutor implements AutoCloseable {
                 break;
             }
         }
-        Runnable task;
-        while ((task = queue.poll()) != null) {
-            runTask(task);
+        // Drain every queue in order so that keyed writes keep their relative order.
+        for (BlockingQueue<Runnable> queue : queues) {
+            Runnable task;
+            while ((task = queue.poll()) != null) {
+                runTask(task);
+            }
         }
     }
 
-    private void runLoop() {
+    private void runLoop(BlockingQueue<Runnable> queue) {
         while (running.get()) {
             try {
                 Runnable task = queue.poll(500, TimeUnit.MILLISECONDS);

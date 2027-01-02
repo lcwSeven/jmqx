@@ -6,6 +6,7 @@ import com.jmqx.router.SharedSubscriptionManager;
 import com.jmqx.router.global.DefaultGlobalSubscriptionRegistry;
 import com.jmqx.session.ClientSession;
 import com.jmqx.session.LocalSessionRegistry;
+import com.jmqx.store.retained.RetainedMessage;
 import com.jmqx.store.qos.Qos1InflightStore;
 import com.jmqx.store.qos.Qos2InflightStore;
 import io.netty.buffer.ByteBuf;
@@ -165,6 +166,39 @@ class PublishRouterTest {
         } finally {
             ch1.finishAndReleaseAll();
             ch2.finishAndReleaseAll();
+        }
+    }
+
+    @Test
+    void shouldReplayARetainedMessageAtTheGrantedQosWithRetainSet() {
+        LocalSessionRegistry sessions = new LocalSessionRegistry();
+        LocalSubscriptionRegistry subs = new LocalSubscriptionRegistry();
+        BrokerInflightManager inflightManager = new BrokerInflightManager(Qos1InflightStore.NOOP, Qos2InflightStore.NOOP, LOG);
+        PublishRouter router = new PublishRouter(
+            sessions, subs, new DefaultGlobalSubscriptionRegistry(), new SharedSubscriptionManager(), inflightManager,
+            (topic, payload, publishQos, targetPlans) -> {
+            }, "node-1", 2, false, LOG
+        );
+        EmbeddedChannel subscriber = new EmbeddedChannel(MqttEncoder.INSTANCE);
+        try {
+            sessions.register(session("sub-5", subscriber, MqttVersion.MQTT_5));
+            subs.subscribeAndCheckFirst("sub-5", "retained/#", 1);
+
+            // MQTT-3.8.3-4: min(publication QoS 2, granted QoS 1) and RETAIN = 1 on a retained replay.
+            router.replayRetained("sub-5", new RetainedMessage("retained/a", "x".getBytes(StandardCharsets.UTF_8), 2, true));
+            router.replayRetained("sub-5", new RetainedMessage("retained/b", "y".getBytes(StandardCharsets.UTF_8), 0, true));
+
+            MqttPublishMessage qos1 = decodeSinglePublish(subscriber.readOutbound(), MqttVersion.MQTT_3_1_1);
+            assertEquals(MqttQoS.AT_LEAST_ONCE, qos1.fixedHeader().qosLevel());
+            assertTrue(qos1.fixedHeader().isRetain());
+            assertEquals("retained/a", qos1.variableHeader().topicName());
+            MqttPublishMessage qos0 = decodeSinglePublish(subscriber.readOutbound(), MqttVersion.MQTT_3_1_1);
+            assertEquals(MqttQoS.AT_MOST_ONCE, qos0.fixedHeader().qosLevel());
+            assertTrue(qos0.fixedHeader().isRetain());
+            assertNull(subscriber.readOutbound());
+        } finally {
+            subscriber.close();
+            inflightManager.close();
         }
     }
 

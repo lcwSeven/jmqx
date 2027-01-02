@@ -231,6 +231,30 @@ public final class SessionStateManager {
         return item;
     }
 
+    /**
+     * Like {@link #pollQueued(String)} but leaves the persisted copy of the returned message in place;
+     * the caller deletes it via {@link #deleteQueued(String, long)} once the message is known to be
+     * durable elsewhere (e.g. persisted as inflight). Expired messages are still dropped right away.
+     */
+    public QueuedPublish pollQueuedDeferred(String clientId) {
+        SessionState state = states.get(clientId);
+        if (state == null) {
+            return null;
+        }
+        OfflineMQueueStore store = this.offlineMQueueStore;
+        return state.mqueue().pollValid(System.currentTimeMillis(), expired -> {
+            if (expired != null && expired.storageSeq() > 0L) {
+                store.delete(clientId, expired.storageSeq());
+            }
+        });
+    }
+
+    public void deleteQueued(String clientId, long storageSeq) {
+        if (storageSeq > 0L) {
+            offlineMQueueStore.delete(clientId, storageSeq);
+        }
+    }
+
     public void remove(String clientId) {
         if (clientId == null) {
             return;

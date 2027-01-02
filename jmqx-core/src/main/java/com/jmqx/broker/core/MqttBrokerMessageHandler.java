@@ -17,6 +17,7 @@ import com.jmqx.bridge.MessageBridge;
 import com.jmqx.cluster.MetadataCommand;
 import com.jmqx.cluster.MetadataCommandGateway;
 import com.jmqx.common.SharedSubscription;
+import com.jmqx.common.TopicFilterValidator;
 import com.jmqx.common.TopicMatcher;
 import com.jmqx.protocol.BrokerMessageHandler;
 import com.jmqx.protocol.AuthDecision;
@@ -50,10 +51,12 @@ import io.netty.handler.codec.mqtt.MqttConnectReturnCode;
 import io.netty.handler.codec.mqtt.MqttMessage;
 import io.netty.handler.codec.mqtt.MqttMessageBuilders;
 import io.netty.handler.codec.mqtt.MqttFixedHeader;
+import io.netty.handler.codec.mqtt.MqttMessageIdVariableHeader;
+import io.netty.handler.codec.mqtt.MqttSubAckMessage;
+import io.netty.handler.codec.mqtt.MqttSubAckPayload;
 import io.netty.handler.codec.mqtt.MqttMessageType;
 import io.netty.handler.codec.mqtt.MqttProperties;
 import io.netty.handler.codec.mqtt.MqttPublishMessage;
-import io.netty.handler.codec.mqtt.MqttPubAckMessage;
 import io.netty.handler.codec.mqtt.MqttQoS;
 import io.netty.handler.codec.mqtt.MqttReasonCodeAndPropertiesVariableHeader;
 import io.netty.handler.codec.mqtt.MqttSubscribeMessage;
@@ -77,7 +80,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executors;
@@ -117,8 +119,20 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
 
     private static final int DEFAULT_TOPIC_ALIAS_MAXIMUM = 64;
     private static final byte DISCONNECT_WITH_WILL_REASON_CODE = 0x04;
+    /** MQTT 5.0 reason code "Packet Identifier not found" for PUBCOMP. */
+    private static final byte PACKET_IDENTIFIER_NOT_FOUND = (byte) 0x92;
+    /** MQTT 5.0 reason code "Protocol Error". */
+    private static final byte PROTOCOL_ERROR = (byte) 0x82;
+    /** MQTT 5.0 reason code "Session taken over" sent to the connection a new CONNECT displaces. */
+    private static final byte SESSION_TAKEN_OVER = (byte) 0x8E;
+    /** MQTT 5.0 SUBACK reason code "Topic Filter invalid". */
+    private static final int SUBACK_TOPIC_FILTER_INVALID = 0x8F;
+    /** MQTT 5.0 SUBACK reason code for a subscription option that cannot be combined ("Shared Subscriptions not supported"). */
+    private static final int SUBACK_SHARED_NOT_SUPPORTED = 0x9E;
 
     private static final String DASHBOARD_TOPIC_PREFIX = "$SYS/dashboard/";
+    /** Client id prefix reserved for the admin console's live-data connection ("admin-<random>"). */
+    private static final String DASHBOARD_CLIENT_ID_PREFIX = "admin-";
     private static final String SUBSCRIPTION_NAMESPACE = "route.subscription";
     private static final String SESSION_NAMESPACE = "session.client";
     private static final String OP_REGISTER = "register";
@@ -126,7 +140,12 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
     private static final String OP_ONLINE = "online";
     private static final String OP_AUTH_CACHE_EVICT = "auth_cache_evict";
     private static final long SESSION_EXPIRY_IMMEDIATE = 0L;
-    private static final long SESSION_EXPIRY_PERSISTENT = Long.MAX_VALUE;
+    /**
+     * Session expiry applied to MQTT 3.1.1 persistent sessions, which have no way to state one. The former
+     * default (never) made offline sessions and their queues grow without bound; 0 restores it. MQTT 5
+     * clients keep the interval they asked for.
+     */
+    private volatile long persistentSessionExpirySeconds = 604800L;
     private static final long RETAINED_RETRY_INTERVAL_MS = 2000L;
     private static final long ADMIN_SUBSCRIPTIONS_SYNC_DEBOUNCE_MS = 300L;
 
@@ -167,6 +186,12 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
     // Flipped by shutdown(); afterwards protocol callbacks are ignored instead of reaching
     // executors, stores or the RocksDB engine that the shutdown sequence is releasing.
     private final AtomicBoolean closed = new AtomicBoolean(false);
+    // Striped per-client locks that serialize a session's teardown (onDisconnect, session expiry)
+    // against the set-up of its successor. A client id can be taken over by a new connection while
+    // the previous connection's cleanup is still running on another event loop; without the lock that
+    // cleanup could remove the new session from the registry and tear down its freshly built state.
+    private static final int SESSION_LOCK_STRIPES = 64;
+    private final Object[] sessionLifecycleLocks = newSessionLifecycleLocks();
     private final SecurityPipelineMetrics securityPipelineMetrics;
     private final ConcurrentMap<String, Long> adminSubscriptionsSyncDeadlineByClient = new ConcurrentHashMap<>();
 
@@ -239,17 +264,7 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             this.sessionStateManager,
             LOG
         );
-        this.inflightManager.setInflightSlotFreedListener(clientId -> {
-            if (!this.sessionStateManager.hasQueuedMessages(clientId)) {
-                return;
-            }
-            this.sessionRegistry.get(clientId).ifPresent(session -> {
-                Channel ch = session.channel();
-                if (ch != null && ch.isActive()) {
-                    ch.eventLoop().execute(() -> this.publishRouter.drainQueuedMessages(clientId, ch));
-                }
-            });
-        });
+        this.inflightManager.setInflightSlotFreedListener(this::drainQueuedMessagesLater);
         this.eventPublisher = new BrokerEventPublisher(
             this.publishRouter,
             resolvedClusterId,
@@ -423,6 +438,31 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
     }
 
     @Override
+    public void onWritabilityChanged(Channel channel) {
+        if (!channel.isWritable() || closed.get()) {
+            return;
+        }
+        String clientId = channel.attr(CLIENT_ID).get();
+        if (clientId == null || clientId.isBlank()) {
+            return;
+        }
+        // Messages held back while the socket buffer was full are sent once it drained.
+        drainQueuedMessagesLater(clientId);
+    }
+
+    private void drainQueuedMessagesLater(String clientId) {
+        if (!this.sessionStateManager.hasQueuedMessages(clientId)) {
+            return;
+        }
+        this.sessionRegistry.get(clientId).ifPresent(session -> {
+            Channel ch = session.channel();
+            if (ch != null && ch.isActive()) {
+                ch.eventLoop().execute(() -> this.publishRouter.drainQueuedMessages(clientId, ch));
+            }
+        });
+    }
+
+    @Override
     public void onDisconnect(Channel channel) {
         String clientId = channel.attr(CLIENT_ID).get();
         if (clientId == null || clientId.isBlank()) {
@@ -442,10 +482,19 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             return;
         }
 
+        synchronized (sessionLifecycleLock(clientId)) {
+            disconnectSession(channel, clientId);
+        }
+    }
+
+    private void disconnectSession(Channel channel, String clientId) {
         ClientSession session = sessionRegistry.get(clientId).orElse(null);
-        if (session != null && session.channel() != channel) {
-            LOG.fine(() -> "[SESSION] ignoring stale channel disconnect clientId=" + clientId);
-            return;
+        if (session != null) {
+            // Another connection has taken the client id over: its session owns the state now.
+            if (session.channel() != channel || !sessionRegistry.remove(clientId, channel)) {
+                LOG.fine(() -> "[SESSION] ignoring stale channel disconnect clientId=" + clientId);
+                return;
+            }
         }
         String username = session == null ? null : session.username();
         String connectionType = session == null ? null : session.connectionType();
@@ -456,12 +505,14 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         long sessionExpirySeconds = session == null ? SESSION_EXPIRY_IMMEDIATE : session.sessionExpiryIntervalSeconds();
         boolean gracefulDisconnect = Optional.ofNullable(channel.attr(GRACEFUL_DISCONNECT).get()).orElse(false);
         WillMessage willToPublish = gracefulDisconnect ? null : resolveWillMessage(channel, clientId);
+        // The will is consumed by this disconnect whatever happens below; the attribute must not hand it
+        // out a second time (e.g. to a late channelInactive after a takeover).
+        channel.attr(WILL_MESSAGE).set(null);
         long willDelaySeconds = willToPublish == null ? 0L : willToPublish.willDelayIntervalSeconds();
 
         clientAuthenticator.evictCache(clientId, username);
         applyGlobalClientAuthCacheEvictAfterDisconnect(clientId, username);
         adminReporter.removeClientSession(clientId);
-        sessionRegistry.remove(clientId);
         inflightManager.removeRuntimeState(clientId);
 
         boolean hasWill = willToPublish != null;
@@ -489,14 +540,13 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             willMessageStore.remove(clientId);
         };
         Runnable onSessionExpire = () -> {
-            if (shouldClearSessionState(cleanStart, sessionExpirySeconds) || sessionStateManager.get(clientId) == null) {
-                inflightManager.clearPersistentState(clientId);
-                sharedSubscriptionManager.removeClient(clientId);
-                Set<String> removedLastTopics = subscriptionRegistry.removeClientAndCollectLastTopics(clientId);
-                removedLastTopics.forEach(this::applyGlobalUnregisterAfterLocal);
+            synchronized (sessionLifecycleLock(clientId)) {
+                // The client reconnected before the session expired: the new session owns the state.
+                if (sessionRegistry.get(clientId).isPresent()) {
+                    return;
+                }
+                expireSessionState(clientId, cleanStart, sessionExpirySeconds);
             }
-            persistentSessionStore.delete(clientId);
-            willMessageStore.remove(clientId);
         };
 
         boolean retainedOffline = sessionStateManager.onDisconnect(
@@ -536,8 +586,100 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             + ", retainedOffline=" + retainedOffline);
     }
 
+    /** MQTT 5 learns the reason (0x82) before the connection is closed; MQTT 3.1.1 is just closed. */
+    private void rejectProtocolError(ChannelHandlerContext ctx, String clientId) {
+        if (clientId != null && isMqtt5Session(clientId)) {
+            ctx.writeAndFlush(MqttPacketFactory.buildMqtt5Disconnect(PROTOCOL_ERROR))
+                .addListener(future -> ctx.close());
+            return;
+        }
+        ctx.close();
+    }
+
+    private boolean isMqtt5Session(String clientId) {
+        return sessionRegistry.get(clientId).map(session -> session.protocolVersion() == MqttVersion.MQTT_5).orElse(false);
+    }
+
+    /**
+     * MQTT-3.1.4-2/3: a client id already in use is taken over. The displaced connection is told why (MQTT 5),
+     * then its session is torn down exactly like a disconnect that was not graceful: will message (subject
+     * to its delay and to the new connection arriving), disconnect event, cache eviction. Its own
+     * channelInactive runs later and finds nothing left to do.
+     */
+    private void supersedePreviousSession(String clientId) {
+        ClientSession previous = sessionRegistry.get(clientId).orElse(null);
+        if (previous == null) {
+            return;
+        }
+        Channel previousChannel = previous.channel();
+        boolean connected = previousChannel != null && previousChannel.isActive();
+        if (connected && previous.protocolVersion() == MqttVersion.MQTT_5) {
+            previousChannel.writeAndFlush(MqttPacketFactory.buildMqtt5Disconnect(SESSION_TAKEN_OVER));
+        }
+        // The teardown runs here, before the client id is reused. The displaced channel's own
+        // channelInactive (fired by the close below) must not run it a second time.
+        if (previousChannel != null) {
+            previousChannel.attr(DISCONNECT_HANDLED).setIfAbsent(new AtomicBoolean(true));
+        }
+        disconnectSession(previousChannel, clientId);
+        if (connected) {
+            previousChannel.close();
+        }
+    }
+
+    public PublishRouter publishRouter() {
+        return publishRouter;
+    }
+
+    public BrokerInflightManager inflightManager() {
+        return inflightManager;
+    }
+
+    public void setPersistentSessionExpirySeconds(long seconds) {
+        this.persistentSessionExpirySeconds = Math.max(0L, seconds);
+    }
+
+    /** 0 means "never expire". */
+    private static long persistentSessionExpiry(long configuredSeconds) {
+        return configuredSeconds <= 0L ? Long.MAX_VALUE : configuredSeconds;
+    }
+
+    private void expireSessionState(String clientId, boolean cleanStart, long sessionExpirySeconds) {
+        if (shouldClearSessionState(cleanStart, sessionExpirySeconds) || sessionStateManager.get(clientId) == null) {
+            inflightManager.clearPersistentState(clientId);
+            sharedSubscriptionManager.removeClient(clientId);
+            Set<String> removedLastTopics = subscriptionRegistry.removeClientAndCollectLastTopics(clientId);
+            removedLastTopics.forEach(this::applyGlobalUnregisterAfterLocal);
+        }
+        persistentSessionStore.delete(clientId);
+        willMessageStore.remove(clientId);
+    }
+
+    private Object sessionLifecycleLock(String clientId) {
+        return sessionLifecycleLocks[Math.floorMod(clientId.hashCode(), sessionLifecycleLocks.length)];
+    }
+
+    private static Object[] newSessionLifecycleLocks() {
+        Object[] locks = new Object[SESSION_LOCK_STRIPES];
+        for (int i = 0; i < locks.length; i++) {
+            locks[i] = new Object();
+        }
+        return locks;
+    }
+
     private void handleConnect(ChannelHandlerContext ctx, MqttConnectMessage message) {
         if (rejectDuplicateConnectWhilePending(ctx)) {
+            return;
+        }
+        if (ctx.channel().attr(CLIENT_ID).get() != null) {
+            // MQTT-3.1.0-2: a second CONNECT on an established connection is a protocol violation. Running
+            // the connect flow again would make the channel take over its own session and close itself.
+            LOG.warning(() -> "[CONNECT] second CONNECT on an established connection, closing remote="
+                + ctx.channel().remoteAddress());
+            if (resolveMqttVersion(message) == MqttVersion.MQTT_5) {
+                ctx.writeAndFlush(MqttPacketFactory.buildMqtt5Disconnect(PROTOCOL_ERROR));
+            }
+            ctx.close();
             return;
         }
         MqttVersion mqttVersion = validateConnectVersion(ctx, message);
@@ -666,7 +808,9 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             cleanStart,
             mqtt5
                 ? resolveSessionExpiryIntervalSeconds(message)
-                : (cleanStart ? SESSION_EXPIRY_IMMEDIATE : SESSION_EXPIRY_PERSISTENT),
+                : (cleanStart
+                    ? SESSION_EXPIRY_IMMEDIATE
+                    : persistentSessionExpiry(persistentSessionExpirySeconds)),
             Math.max(message.variableHeader().keepAliveTimeSeconds(), 0),
             receiveMaximum,
             maxPacketSize,
@@ -789,7 +933,9 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
                 continue;
             }
             if (superuser) {
-                decisions[i] = AclDecision.ALLOW;
+                decisions[i] = isDashboardSession(clientId, true) && !isDashboardFeedTopic(topicFilter)
+                    ? AclDecision.DENY
+                    : AclDecision.ALLOW;
                 continue;
             }
             String normalizedFilter = SharedSubscription.normalizeTopicFilter(topicFilter);
@@ -859,6 +1005,26 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             MqttTopicSubscription subscription = topicSubscriptions.get(i);
             String topicFilter = subscription.topicFilter();
             String normalizedFilter = SharedSubscription.normalizeTopicFilter(topicFilter);
+            // MQTT-4.7.3 / MQTT-4.8.2: a malformed filter is refused, not stored as a literal topic name.
+            TopicFilterValidator.Result validity = TopicFilterValidator.validateSubscriptionFilter(topicFilter);
+            if (validity != TopicFilterValidator.Result.OK) {
+                grantedQos.add(SUBACK_TOPIC_FILTER_INVALID);
+                if (isTracingEnabled()) {
+                    traceEvent("WARN", "mqtt_subscribe_denied", clientId, traceClientIp, traceUsername,
+                        topicFilter, 0, false, null, "reason=invalid_topic_filter_" + validity.name());
+                }
+                LOG.warning(() -> "[SUBSCRIBE] refused invalid topic filter clientId=" + clientId
+                    + ", topicFilter=" + topicFilter + ", reason=" + validity);
+                continue;
+            }
+            // MQTT-3.8.3-4: No Local is not defined for shared subscriptions.
+            boolean isShared = SharedSubscription.parse(topicFilter) != null;
+            if (isShared && subscription.option() != null && subscription.option().isNoLocal()) {
+                grantedQos.add(SUBACK_SHARED_NOT_SUPPORTED);
+                LOG.warning(() -> "[SUBSCRIBE] refused No Local on a shared subscription clientId=" + clientId
+                    + ", topicFilter=" + topicFilter);
+                continue;
+            }
             boolean isExisting = existingSubscriptions.containsKey(topicFilter) || packetNewSubscriptions.contains(topicFilter);
             if (!isExisting && projectedSubscriptionCount >= maxSubscriptionsPerClient) {
                 grantedQos.add(MqttQoS.FAILURE.value());
@@ -931,14 +1097,12 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
                     + ", retainHandling=" + retainHandling + ", subId=" + subscriptionId);
         }
 
-        MqttMessageBuilders.SubAckBuilder subAckBuilder = MqttMessageBuilders.subAck()
-                .packetId(messageId);
-
-        grantedQos.forEach(qos -> {
-            MqttQoS mqttQoS = MqttQoS.valueOf(qos);
-            subAckBuilder.addGrantedQos(mqttQoS);
-        });
-        ctx.write(subAckBuilder.build());
+        // Built by hand: Netty's builder only knows QoS values and the generic 0x80 failure.
+        ctx.write(new MqttSubAckMessage(
+            new MqttFixedHeader(MqttMessageType.SUBACK, false, MqttQoS.AT_MOST_ONCE, false, 0),
+            MqttMessageIdVariableHeader.from(messageId),
+            new MqttSubAckPayload(grantedQos)
+        ));
         if (retainedEnabled && !retainedReplayFilters.isEmpty()) {
             replayRetainedBatch(ctx.channel(), retainedReplayFilters);
         }
@@ -966,7 +1130,17 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         });
         Set<String> lastLocalTopics = subscriptionRegistry.unsubscribeBatchAndCollectLast(clientId, topics);
         lastLocalTopics.forEach(this::applyGlobalUnregisterAfterLocal);
-        ctx.writeAndFlush(MqttMessageBuilders.unsubAck().packetId(message.variableHeader().messageId()).build());
+        // MQTT-3.10.4: an MQTT 5 UNSUBACK carries one reason code per unsubscribed filter.
+        if (isMqtt5Session(clientId)) {
+            MqttMessageBuilders.UnsubAckBuilder unsubAck = MqttMessageBuilders.unsubAck()
+                .packetId(message.variableHeader().messageId());
+            for (int i = 0; i < topics.size(); i++) {
+                unsubAck.addReasonCode((short) 0x00);
+            }
+            ctx.writeAndFlush(unsubAck.build());
+        } else {
+            ctx.writeAndFlush(MqttMessageBuilders.unsubAck().packetId(message.variableHeader().messageId()).build());
+        }
         SessionState unsubState = sessionStateManager.get(clientId);
         if (unsubState != null && unsubState.isPersistent()) {
             persistSessionSnapshot(clientId, unsubState.sessionExpiryIntervalSeconds(), 0L);
@@ -1053,9 +1227,11 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         String topic,
         byte[] payload,
         int packetId,
-        boolean retain
+        boolean retain,
+        long expireAtMs,
+        MqttProperties mqtt5Properties
     ) {
-        inflightManager.saveInboundQos2(clientId, packetId, topic, payload, retain);
+        inflightManager.saveInboundQos2(clientId, packetId, topic, payload, retain, expireAtMs, mqtt5Properties);
         ctx.writeAndFlush(MqttPacketFactory.buildPubRecMessage(packetId));
     }
 
@@ -1095,10 +1271,12 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         boolean needBytes = (retain && retainedEnabled) || shouldBridgeTopic(topic) || ruleActive;
         byte[] materialized = needBytes ? payload.toBytes() : null;
         if (retain && retainedEnabled) {
+            // The retained command is what applies the message on every node (this one included) and
+            // keeps its expiry; the direct write covers the standalone case when replication is off.
             if (expireAtMs > 0L && materialized != null) {
                 retainedMessageStore.saveOrRemove(new RetainedMessage(topic, materialized, qos, true, expireAtMs));
             }
-            retainedCommandReplicator.submitRetainedWithClusterSync(topic, materialized, qos);
+            retainedCommandReplicator.submitRetainedWithClusterSync(topic, materialized, qos, expireAtMs);
         }
         publishRouter.routeMessage(clientId, topic, payload, qos, retain, expireAtMs, mqtt5Properties);
         if (ruleActive) {
@@ -1171,6 +1349,12 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
                     .addListener(future -> ctx.close());
                 return null;
             }
+        }
+        if (topic.isEmpty()) {
+            // MQTT-3.3.2-1: a topic name is at least one character long; only an unbound alias yields "".
+            LOG.warning(() -> "[PUBLISH] empty topic name, closing clientId=" + clientId);
+            rejectProtocolError(ctx, clientId);
+            return null;
         }
         int qos = normalizeQos(message.fixedHeader().qosLevel().value());
         int packetId = message.variableHeader().packetId();
@@ -1263,17 +1447,26 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             // QoS2 application publish
             RoutablePayload routablePayload = RoutablePayload.fromBytes(publish.payload());
             try {
+                // The message keeps the expiry and MQTT 5 properties it arrived with.
                 processApplicationPublish(
                     clientId,
                     publish.topic(),
                     routablePayload,
                     capByMaxQos(MqttQoS.EXACTLY_ONCE.value()),
-                    publish.retain()
+                    publish.retain(),
+                    publish.expireAtMs(),
+                    publish.mqtt5Properties()
                 );
             } finally {
                 routablePayload.release();
             }
             inflightManager.markInboundQos2Completed(clientId, packetId);
+        }
+        boolean mqtt5 = isMqtt5Session(clientId);
+        if (decision.isMissing() && mqtt5) {
+            // MQTT-4.3.3-6: a PUBREL for an unknown packet id is answered with reason 0x92, not 0x00.
+            ctx.writeAndFlush(MqttPacketFactory.buildMqtt5PubComp(packetId, PACKET_IDENTIFIER_NOT_FOUND));
+            return;
         }
         ChannelFuture future = ctx.writeAndFlush(MqttPacketFactory.buildPubCompMessage(packetId));
         if (decision.shouldCleanupAfterAck()) {
@@ -1423,12 +1616,9 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             }
             List<RetainedMessage> retainedMessages = retainedMessageStore.findByTopicFilter(topicFilter);
             for (RetainedMessage retained : retainedMessages) {
-                channel.write(MqttMessageBuilders.publish()
-                        .topicName(retained.topic())
-                        .retained(true)
-                        .qos(MqttQoS.AT_MOST_ONCE)
-                        .payload(Unpooled.wrappedBuffer(retained.payload()))
-                        .build());
+                // MQTT-3.8.3-4: QoS is min(publication QoS, granted QoS); the router also applies Receive
+                // Maximum and Maximum Packet Size, and keeps the RETAIN flag for a retained replay.
+                publishRouter.replayRetained(currentClientId(channel), retained);
             }
         }
     }
@@ -1703,6 +1893,27 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         return filters.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(filters);
     }
 
+    /**
+     * Re-announces every topic filter that still has a local subscriber to the cluster route table.
+     * Called after a metadata RESET: the Core's snapshot may predate this node's own subscriptions
+     * (after a Core restart, or after this node's routes were cleaned up while it was unreachable),
+     * and persistent-session clients do not re-SUBSCRIBE, so nobody else would restore them.
+     * Registration is idempotent; the coalescing submitter bounds the traffic.
+     */
+    public void reregisterGlobalRoutes() {
+        if (closed.get()) {
+            return;
+        }
+        Set<String> topicFilters = subscriptionRegistry.topicFilters();
+        for (String topicFilter : topicFilters) {
+            applyGlobalRegisterAfterLocal(topicFilter);
+        }
+        if (!topicFilters.isEmpty()) {
+            int count = topicFilters.size();
+            LOG.info(() -> "[CLUSTER] re-announced " + count + " local topic filter(s) after metadata reset");
+        }
+    }
+
     private void applyGlobalRegisterAfterLocal(String topicFilter) {
         if (globalSubscriptionRegistry == null || topicFilter == null || topicFilter.isBlank()) {
             return;
@@ -1829,7 +2040,7 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
     }
 
     private AclDecision tryAuthorizePublishFast(ClientSession session, PublishContext publishContext) {
-        if (isClientPublishForbidden(publishContext.topic())) {
+        if (isClientPublishForbidden(publishContext.topic()) || isDashboardSession(session.clientId(), session.superuser())) {
             return AclDecision.DENY;
         }
         if (session.superuser()) {
@@ -1844,7 +2055,7 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
     }
 
     private CompletableFuture<AclDecision> authorizePublishAsync(ClientSession session, PublishContext publishContext) {
-        if (isClientPublishForbidden(publishContext.topic())) {
+        if (isClientPublishForbidden(publishContext.topic()) || isDashboardSession(session.clientId(), session.superuser())) {
             return CompletableFuture.completedFuture(AclDecision.DENY);
         }
         if (session.superuser()) {
@@ -1857,6 +2068,19 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             AclAction.PUBLISH
         );
         return authorizeAclAsync(request);
+    }
+
+    /**
+     * The admin console's live-data connection authenticates with a scoped token and connects as
+     * {@code admin-<random>}. Its superuser powers are limited to the dashboard feed: it may subscribe
+     * below {@code $SYS/dashboard/} and nothing else, and it never publishes.
+     */
+    private static boolean isDashboardSession(String clientId, boolean superuser) {
+        return superuser && clientId != null && clientId.startsWith(DASHBOARD_CLIENT_ID_PREFIX);
+    }
+
+    private static boolean isDashboardFeedTopic(String topic) {
+        return topic != null && topic.startsWith(DASHBOARD_TOPIC_PREFIX);
     }
 
     /**
@@ -2056,7 +2280,20 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         AuthResult authResult,
         long authDurationNanos
     ) {
+        synchronized (sessionLifecycleLock(connectContext.clientId())) {
+            finalizeSuccessfulConnectLocked(ctx, connectContext, authResult, authDurationNanos);
+        }
+    }
+
+    /** Must be called with the client's lifecycle lock held; see {@link #onDisconnect(Channel)}. */
+    private void finalizeSuccessfulConnectLocked(
+        ChannelHandlerContext ctx,
+        PendingConnectContext connectContext,
+        AuthResult authResult,
+        long authDurationNanos
+    ) {
         securityPipelineMetrics.recordConnectAuthSuccess(authDurationNanos, connectContext.clientId());
+        supersedePreviousSession(connectContext.clientId());
         Optional<PersistentSessionStore.PersistedSession> persistedSession = Optional.empty();
         if (connectContext.cleanStart()) {
             persistentSessionStore.delete(connectContext.clientId());
@@ -2080,7 +2317,10 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         prepareConnectedChannel(ctx.channel(), connectContext);
         updateChannelIdleStateHandler(ctx, connectContext.keepAliveSeconds());
         writeSuccessfulConnAck(ctx, connectContext, sessionPresent);
-        inflightManager.restoreInflightState(connectContext.clientId(), sessionPresent, ctx.channel());
+        // Messages resumed from the previous session count toward the new Receive Maximum (MQTT-4.9.0-1).
+        inflightManager.restoreInflightState(
+            connectContext.clientId(), sessionPresent, ctx.channel(), sessionStateManager.receiveMaximum(connectContext.clientId())
+        );
         Instant connectedAt = Instant.now();
         registerConnectedSession(ctx.channel(), connectContext, authResult, connectedAt);
         if (sessionPresent) {
@@ -2314,7 +2554,9 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
                 publishContext.topic(),
                 publishContext.payload().toBytes(),
                 publishContext.packetId(),
-                publishContext.retain()
+                publishContext.retain(),
+                publishContext.expireAtMs(),
+                publishContext.mqtt5Properties()
             );
             return;
         }

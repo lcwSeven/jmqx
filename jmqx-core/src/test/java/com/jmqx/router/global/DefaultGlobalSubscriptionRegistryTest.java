@@ -11,6 +11,31 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DefaultGlobalSubscriptionRegistryTest {
 
     @Test
+    void shouldKeepShareNamesContainingTheSeparatorApart() {
+        DefaultGlobalSubscriptionRegistry registry = new DefaultGlobalSubscriptionRegistry();
+        registry.apply(GlobalSubscriptionEvent.register(1L, "node-1", "c", "a|b"));
+        registry.apply(GlobalSubscriptionEvent.register(2L, "node-2", "b|c", "a"));
+
+        assertEquals(Set.of("node-1"), registry.match("c").sharedGroupToNodes().get("a|b"));
+        assertEquals(Set.of("node-2"), registry.match("b|c").sharedGroupToNodes().get("a"));
+        assertEquals(1, registry.match("c").sharedGroupToNodes().size());
+        assertEquals(1, registry.match("b|c").sharedGroupToNodes().size());
+    }
+
+    @Test
+    void shouldNotMatchLeadingWildcardsAgainstDollarPrefixedTopics() {
+        DefaultGlobalSubscriptionRegistry registry = new DefaultGlobalSubscriptionRegistry();
+        registry.apply(GlobalSubscriptionEvent.register(1L, "hash", "#", null));
+        registry.apply(GlobalSubscriptionEvent.register(2L, "plus", "+/status", null));
+        registry.apply(GlobalSubscriptionEvent.register(3L, "sys", "$SYS/#", null));
+
+        // MQTT-4.7.2-1
+        assertEquals(Set.of("sys"), registry.match("$SYS/broker/status").normalNodes());
+        assertEquals(Set.of("hash", "plus"), registry.match("device/status").normalNodes());
+        assertEquals(Set.of("hash"), registry.match("device/a/status").normalNodes());
+    }
+
+    @Test
     void shouldSupportExactFastPathAndSinglePassWildcardMatchingForNormalAndSharedGroups() {
         DefaultGlobalSubscriptionRegistry registry = new DefaultGlobalSubscriptionRegistry();
 

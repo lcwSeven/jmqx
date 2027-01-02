@@ -1,6 +1,8 @@
 package com.jmqx.store.rocksdb;
 
+import com.jmqx.store.codec.MqttPropertiesCodec;
 import com.jmqx.store.qos.Qos2InboundInflightMessage;
+import io.netty.handler.codec.mqtt.MqttProperties;
 import com.jmqx.store.qos.Qos2InflightStore;
 import com.jmqx.store.qos.Qos2OutboundInflightMessage;
 
@@ -82,6 +84,7 @@ public class RocksDbQos2InflightStore implements Qos2InflightStore {
         try {
             rawPut(buildKey(KEY_KIND_OUTBOUND, clientId, message.packetId()), encodeOutbound(message));
         } catch (RocksDBException exception) {
+            RocksDbWriteFailures.record("QOS2", "save", exception);
             LOG.log(Level.WARNING, "[QOS2][STORE] save outbound failed clientId=" + clientId
                 + ", packetId=" + message.packetId() + ", error=" + exception.getMessage(), exception);
         }
@@ -151,6 +154,7 @@ public class RocksDbQos2InflightStore implements Qos2InflightStore {
         try {
             rawPut(buildKey(KEY_KIND_INBOUND, clientId, message.packetId()), encodeInbound(message));
         } catch (RocksDBException exception) {
+            RocksDbWriteFailures.record("QOS2", "save", exception);
             LOG.log(Level.WARNING, "[QOS2][STORE] save inbound failed clientId=" + clientId
                 + ", packetId=" + message.packetId() + ", error=" + exception.getMessage(), exception);
         }
@@ -375,7 +379,10 @@ public class RocksDbQos2InflightStore implements Qos2InflightStore {
     private static byte[] encodeInbound(Qos2InboundInflightMessage message) {
         byte[] topicBytes = message.topic() == null ? new byte[0] : message.topic().getBytes(StandardCharsets.UTF_8);
         byte[] payloadBytes = message.payload() == null ? new byte[0] : message.payload();
-        ByteBuffer buffer = ByteBuffer.allocate(1 + 4 + 1 + 1 + 4 + topicBytes.length + 4 + payloadBytes.length);
+        byte[] properties = MqttPropertiesCodec.encode(message.mqtt5Properties());
+        ByteBuffer buffer = ByteBuffer.allocate(
+            1 + 4 + 1 + 1 + 4 + topicBytes.length + 4 + payloadBytes.length + 8 + 4 + (properties == null ? 0 : properties.length)
+        );
         buffer.put(VALUE_INBOUND);
         buffer.putInt(message.packetId());
         buffer.put((byte) (message.retain() ? 1 : 0));
@@ -384,6 +391,12 @@ public class RocksDbQos2InflightStore implements Qos2InflightStore {
         buffer.put(topicBytes);
         buffer.putInt(payloadBytes.length);
         buffer.put(payloadBytes);
+        // Appended later than the original layout: records without these bytes decode with defaults.
+        buffer.putLong(message.expireAtMs());
+        buffer.putInt(properties == null ? 0 : properties.length);
+        if (properties != null) {
+            buffer.put(properties);
+        }
         return buffer.array();
     }
 
@@ -425,12 +438,29 @@ public class RocksDbQos2InflightStore implements Qos2InflightStore {
             }
             byte[] payloadBytes = new byte[payloadLen];
             buffer.get(payloadBytes);
+            long expireAtMs = 0L;
+            MqttProperties mqtt5Properties = MqttProperties.NO_PROPERTIES;
+            if (buffer.remaining() >= 12) {
+                expireAtMs = buffer.getLong();
+                int propertiesLen = buffer.getInt();
+                if (propertiesLen < 0 || propertiesLen > buffer.remaining()) {
+                    return null;
+                }
+                if (propertiesLen > 0) {
+                    byte[] encodedProperties = new byte[propertiesLen];
+                    buffer.get(encodedProperties);
+                    MqttProperties decoded = MqttPropertiesCodec.decode(encodedProperties);
+                    mqtt5Properties = decoded == null ? MqttProperties.NO_PROPERTIES : decoded;
+                }
+            }
             return new Qos2InboundInflightMessage(
                 packetId,
                 new String(topicBytes, StandardCharsets.UTF_8),
                 payloadBytes,
                 retain,
-                state
+                state,
+                expireAtMs,
+                mqtt5Properties
             );
         } catch (Exception ignored) {
             return null;

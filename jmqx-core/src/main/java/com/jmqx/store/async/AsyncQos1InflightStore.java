@@ -55,7 +55,7 @@ public class AsyncQos1InflightStore implements Qos1InflightStore {
         if (dropBecauseClosed("save")) {
             return;
         }
-        boolean accepted = executor.submit(() -> delegate.save(clientId, message));
+        boolean accepted = executor.submit(clientId, () -> delegate.save(clientId, message));
         if (accepted) {
             return;
         }
@@ -68,7 +68,7 @@ public class AsyncQos1InflightStore implements Qos1InflightStore {
         if (dropBecauseClosed("remove")) {
             return;
         }
-        boolean accepted = executor.submit(() -> delegate.remove(clientId, packetId));
+        boolean accepted = executor.submit(clientId, () -> delegate.remove(clientId, packetId));
         if (accepted) {
             return;
         }
@@ -81,12 +81,28 @@ public class AsyncQos1InflightStore implements Qos1InflightStore {
         if (dropBecauseClosed("removeClient")) {
             return;
         }
-        boolean accepted = executor.submit(() -> delegate.removeClient(clientId));
+        boolean accepted = executor.submit(clientId, () -> delegate.removeClient(clientId));
         if (accepted) {
             return;
         }
         LOG.warning("[QOS1][ASYNC] enqueue failed, fallback sync removeClient");
         delegate.removeClient(clientId);
+    }
+
+    /**
+     * Follow-up work (such as deleting the message's offline-queue copy) is queued on the client's own
+     * strip, behind the inflight save, so it can never run ahead of it.
+     */
+    @Override
+    public void runAfterPendingWrites(String clientId, Runnable task) {
+        if (executor.isClosed()) {
+            return;
+        }
+        boolean accepted = executor.submit(clientId, task);
+        if (!accepted) {
+            LOG.warning("[QOS1][ASYNC] enqueue failed, fallback sync follow-up task");
+            task.run();
+        }
     }
 
     @Override

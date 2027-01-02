@@ -145,9 +145,13 @@ public class TopicTrie<V> {
         if (node == null) {
             return;
         }
-        V hashValue = node.getHashValue();
-        if (hashValue != null) {
-            consumer.accept(hashValue);
+        // MQTT-4.7.2-1: at the root, '#' and '+' never match a topic level that starts with '$'.
+        boolean reservedRootLevel = startIndex == 0 && com.jmqx.common.TopicMatcher.startsWithDollar(topic);
+        if (!reservedRootLevel) {
+            V hashValue = node.getHashValue();
+            if (hashValue != null) {
+                consumer.accept(hashValue);
+            }
         }
         int len = topic.length();
         if (startIndex > len) {
@@ -167,7 +171,7 @@ public class TopicTrie<V> {
                 collect(literalChild, topic, nextStart, consumer);
             }
         }
-        GenericTopicTrieNode<V> wildcardChild = node.getWildcardChild();
+        GenericTopicTrieNode<V> wildcardChild = reservedRootLevel ? null : node.getWildcardChild();
         if (wildcardChild != null) {
             collect(wildcardChild, topic, nextStart, consumer);
         }

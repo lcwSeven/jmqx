@@ -35,6 +35,13 @@ public class SharedAsyncStoreExecutor implements AutoCloseable {
     }
 
     /**
+     * Submits a task bound to {@code key}; see {@link AsyncStoreExecutor#submit(String, Runnable)}.
+     */
+    boolean submit(String key, Runnable runnable) {
+        return delegate.submit(key, runnable);
+    }
+
+    /**
      * Returns true once {@link #close()} has started; see {@link AsyncStoreExecutor#isClosed()}.
      */
     boolean isClosed() {

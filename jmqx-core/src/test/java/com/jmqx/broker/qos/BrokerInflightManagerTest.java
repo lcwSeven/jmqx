@@ -1,6 +1,12 @@
 package com.jmqx.broker.qos;
 
 import com.jmqx.router.LocalSubscriptionRegistry;
+import com.jmqx.session.ClientSession;
+import com.jmqx.session.LocalSessionRegistry;
+import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.handler.codec.mqtt.MqttEncoder;
+import io.netty.handler.codec.mqtt.MqttProperties;
+import io.netty.handler.codec.mqtt.MqttVersion;
 import com.jmqx.store.qos.Qos1InflightMessage;
 import com.jmqx.store.qos.Qos1InflightStore;
 import com.jmqx.store.qos.Qos2InboundInflightMessage;
@@ -8,6 +14,7 @@ import com.jmqx.store.qos.Qos2InflightStore;
 import com.jmqx.store.qos.Qos2OutboundInflightMessage;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -95,6 +102,63 @@ class BrokerInflightManagerTest {
 
         qos2Store.saveInbound("client-1", Qos2InboundInflightMessage.waitingPubRel(3, "sensor/temp", new byte[]{3}, false));
         assertTrue(manager.hasPersistedSessionState("client-1", registry));
+    }
+
+    @Test
+    void shouldSendOnlyReceiveMaximumResumedMessagesAndReleaseTheRestOnAcknowledgement() {
+        InMemoryQos1InflightStore qos1Store = new InMemoryQos1InflightStore();
+        BrokerInflightManager manager = new BrokerInflightManager(qos1Store, new InMemoryQos2InflightStore(), Logger.getAnonymousLogger());
+        LocalSessionRegistry sessions = new LocalSessionRegistry();
+        manager.bindSessionRegistry(sessions);
+        EmbeddedChannel channel = new EmbeddedChannel(MqttEncoder.INSTANCE);
+        sessions.register(new ClientSession("c1", channel, "mqtt", false, 3600L, "u", "127.0.0.1", 60, false,
+            Instant.now(), MqttVersion.MQTT_5));
+        for (int i = 1; i <= 5; i++) {
+            qos1Store.save("c1", new Qos1InflightMessage(i, "t/" + i, new byte[]{(byte) i}, 0L, 0));
+        }
+        try {
+            // MQTT-4.9.0-1: resumed messages count toward the new connection's Receive Maximum.
+            manager.restoreInflightState("c1", true, channel, 2);
+            assertEquals(2, drainFrames(channel));
+            assertEquals(5, manager.outboundInflightCount("c1"));
+            assertEquals(3, manager.deferredInflightCount("c1"));
+
+            manager.onPubAck("c1", 1);
+            assertEquals(1, drainFrames(channel), "one deferred message per freed slot");
+            manager.onPubAck("c1", 2);
+            assertEquals(1, drainFrames(channel));
+            assertEquals(1, manager.deferredInflightCount("c1"));
+            assertEquals(3, manager.outboundInflightCount("c1"));
+        } finally {
+            manager.close();
+            channel.close();
+        }
+    }
+
+    @Test
+    void shouldKeepExpiryAndMqtt5PropertiesOnInboundQos2UntilPubRel() {
+        BrokerInflightManager manager = new BrokerInflightManager(
+            new InMemoryQos1InflightStore(), new InMemoryQos2InflightStore(), Logger.getAnonymousLogger());
+        MqttProperties properties = new MqttProperties();
+        properties.add(new MqttProperties.StringProperty(MqttProperties.CONTENT_TYPE, "application/json"));
+        properties.add(new MqttProperties.UserProperty("k", "v"));
+
+        manager.saveInboundQos2("c2", 7, "t", new byte[]{1}, false, 123456789L, properties);
+        BrokerInflightManager.InboundQos2ReleaseDecision decision = manager.onPubRel("c2", 7);
+
+        assertEquals(123456789L, decision.publish().expireAtMs());
+        assertEquals("application/json",
+            ((MqttProperties.StringProperty) decision.publish().mqtt5Properties().getProperty(MqttProperties.CONTENT_TYPE)).value());
+        assertEquals(1, decision.publish().mqtt5Properties().getProperties(MqttProperties.USER_PROPERTY).size());
+        manager.close();
+    }
+
+    private static int drainFrames(EmbeddedChannel channel) {
+        int frames = 0;
+        while (channel.readOutbound() != null) {
+            frames++;
+        }
+        return frames;
     }
 
     @Test

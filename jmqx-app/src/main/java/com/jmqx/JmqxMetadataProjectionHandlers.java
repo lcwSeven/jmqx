@@ -235,7 +235,15 @@ public class JmqxMetadataProjectionHandlers {
             return;
         }
         int qos = (int) parseLong(value.substring(0, split), 0L);
-        String base64Payload = value.substring(split + 1);
+        String rest = value.substring(split + 1);
+        int secondSplit = rest.indexOf('|');
+        long expireAtMs = 0L;
+        if (secondSplit > 0) {
+            // Newer producers add the expiry between the QoS and the payload; base64 never contains '|'.
+            expireAtMs = parseLong(rest.substring(0, secondSplit), 0L);
+            rest = rest.substring(secondSplit + 1);
+        }
+        String base64Payload = rest;
         byte[] payload;
         try {
             payload = Base64.getDecoder().decode(base64Payload);
@@ -243,7 +251,7 @@ public class JmqxMetadataProjectionHandlers {
             LOG.warning("[CLUSTER] retained payload decode failed topic=" + topic + ", error=" + exception.getMessage());
             return;
         }
-        retainedMessageStore.saveOrRemove(new RetainedMessage(topic, payload, qos, true));
+        retainedMessageStore.saveOrRemove(new RetainedMessage(topic, payload, qos, true, expireAtMs));
     }
 
     public void applyAdminSecurityConfigCommand(String localNodeId, MetadataCommand command) {

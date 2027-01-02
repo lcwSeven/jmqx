@@ -81,6 +81,7 @@ public class RocksDbQos1InflightStore implements Qos1InflightStore {
                 unifiedEngine.put(columnFamily, key, value);
             }
         } catch (RocksDBException exception) {
+            RocksDbWriteFailures.record("QOS1", "save", exception);
             LOG.log(Level.WARNING, "[QOS1][STORE] save failed clientId=" + clientId
                 + ", packetId=" + message.packetId() + ", error=" + exception.getMessage(), exception);
         }
@@ -99,6 +100,7 @@ public class RocksDbQos1InflightStore implements Qos1InflightStore {
                 unifiedEngine.delete(columnFamily, key);
             }
         } catch (RocksDBException exception) {
+            RocksDbWriteFailures.record("QOS1", "remove", exception);
             LOG.log(Level.WARNING, "[QOS1][STORE] remove failed clientId=" + clientId
                 + ", packetId=" + packetId + ", error=" + exception.getMessage(), exception);
         }
@@ -137,6 +139,7 @@ public class RocksDbQos1InflightStore implements Qos1InflightStore {
                 unifiedEngine.write(batch);
             }
         } catch (RocksDBException exception) {
+            RocksDbWriteFailures.record("QOS1", "remove", exception);
             LOG.log(Level.WARNING, "[QOS1][STORE] remove client batch failed clientId=" + clientId, exception);
         }
     }

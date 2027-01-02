@@ -12,6 +12,20 @@ public final class TopicMatcher {
     private TopicMatcher() {
     }
 
+    /** True for the filters {@code #} and {@code +/...}: those must not match {@code $}-prefixed topics. */
+    public static boolean startsWithLeadingWildcard(String topicFilter) {
+        if (topicFilter == null || topicFilter.isEmpty()) {
+            return false;
+        }
+        char first = topicFilter.charAt(0);
+        return (first == '#' || first == '+') && (topicFilter.length() == 1 || topicFilter.charAt(1) == '/');
+    }
+
+    /** True for topic names reserved by the server, e.g. {@code $SYS/...} (MQTT-4.7.2-1). */
+    public static boolean startsWithDollar(String topic) {
+        return topic != null && !topic.isEmpty() && topic.charAt(0) == '$';
+    }
+
     public static boolean hasWildcard(String topicFilter) {
         return topicFilter != null && (topicFilter.indexOf('+') >= 0 || topicFilter.indexOf('#') >= 0);
     }
@@ -22,6 +36,10 @@ public final class TopicMatcher {
 
         if (!hasWildcard(filter)) {
             return filter.equals(topic);
+        }
+        // MQTT-4.7.2-1: a wildcard at the first level (# or +) never matches a topic that starts with '$'.
+        if (startsWithDollar(topic) && startsWithLeadingWildcard(filter)) {
+            return false;
         }
 
         int fLen = filter.length();

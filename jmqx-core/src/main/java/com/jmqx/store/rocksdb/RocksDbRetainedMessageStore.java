@@ -150,6 +150,15 @@ public class RocksDbRetainedMessageStore implements RetainedMessageStore {
                     message.expireAtMs()
             );
             byte[] encoded = encode(stored);
+            // The caps also bound what is kept on disk, not only the hot cache.
+            if (!ensurePersistedCapacity(topic, old == null, estimatePersistedSize(topic, encoded),
+                    old == null ? 0L : estimatePersistedSize(topic, old))) {
+                rejectedCapacityCount.incrementAndGet();
+                LOG.warning("[RETAINED][ROCKSDB] reject: capacity reached topic=" + topic
+                        + ", entries=" + persistedEntries.get() + ", bytes=" + persistedBytes.get()
+                        + ", strategy=" + properties.getOverflowStrategy());
+                return;
+            }
             rawPut(topicKey, encoded);
 
             if (old == null) {
@@ -161,6 +170,7 @@ public class RocksDbRetainedMessageStore implements RetainedMessageStore {
             topicIndex.add(topic);
             putToCache(stored);
         } catch (RocksDBException e) {
+            RocksDbWriteFailures.record("RETAINED", "write", e);
             LOG.log(Level.WARNING, "[RETAINED][ROCKSDB] write failed topic=" + topic + ", error=" + e.getMessage(), e);
         }
     }
@@ -364,6 +374,77 @@ public class RocksDbRetainedMessageStore implements RetainedMessageStore {
                 return false;
             }
         }
+        return true;
+    }
+
+    /**
+     * Keeps the persisted set within maxPersistedEntries / maxPersistedBytes. {@code REJECT_NEW} refuses the
+     * message; {@code EVICT_LRU} deletes the least recently used retained messages (cache order) from disk
+     * until it fits, and refuses when nothing evictable is left.
+     */
+    private boolean ensurePersistedCapacity(String topic, boolean newTopic, long incomingSize, long replacedSize)
+            throws RocksDBException {
+        if (!isOverPersistedCapacity(newTopic, incomingSize, replacedSize)) {
+            return true;
+        }
+        if (properties.getOverflowStrategy() == RetainedOverflowStrategy.REJECT_NEW) {
+            return false;
+        }
+        while (isOverPersistedCapacity(newTopic, incomingSize, replacedSize)) {
+            if (!evictPersistedEldest(topic)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isOverPersistedCapacity(boolean newTopic, long incomingSize, long replacedSize) {
+        long maxEntries = properties.getMaxPersistedEntries();
+        long maxBytes = properties.getMaxPersistedBytes();
+        boolean overEntries = newTopic && maxEntries > 0 && persistedEntries.get() >= maxEntries;
+        boolean overBytes = maxBytes > 0 && persistedBytes.get() - replacedSize + incomingSize > maxBytes;
+        return overEntries || overBytes;
+    }
+
+    /**
+     * Deletes the least recently used cached retained message from cache and disk (never the topic being
+     * written); once the hot cache is exhausted it falls back to key order on disk. False when nothing else
+     * is persisted.
+     */
+    private boolean evictPersistedEldest(String excludeTopic) throws RocksDBException {
+        String victim = null;
+        synchronized (cache) {
+            for (String cachedTopic : cache.keySet()) {
+                if (!cachedTopic.equals(excludeTopic)) {
+                    victim = cachedTopic;
+                    break;
+                }
+            }
+        }
+        if (victim == null) {
+            try (RocksIterator iterator = rawNewIterator()) {
+                for (iterator.seekToFirst(); iterator.isValid(); iterator.next()) {
+                    String topic = new String(iterator.key(), StandardCharsets.UTF_8);
+                    if (!topic.equals(excludeTopic)) {
+                        victim = topic;
+                        break;
+                    }
+                }
+            }
+        }
+        if (victim == null) {
+            return false;
+        }
+        byte[] victimKey = victim.getBytes(StandardCharsets.UTF_8);
+        byte[] old = rawGet(victimKey);
+        if (old != null) {
+            rawDelete(victimKey);
+            persistedEntries.decrementAndGet();
+            persistedBytes.addAndGet(-estimatePersistedSize(victim, old));
+        }
+        removeFromCache(victim);
+        topicIndex.remove(victim);
+        evictedCount.incrementAndGet();
         return true;
     }
 

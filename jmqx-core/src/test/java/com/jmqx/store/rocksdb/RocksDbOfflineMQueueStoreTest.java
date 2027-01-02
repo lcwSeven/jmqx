@@ -41,6 +41,14 @@ class RocksDbOfflineMQueueStoreTest {
                     OfflineMessageQueue.EnqueueResult.ENQUEUED,
                     manager.enqueue("client-a", new QueuedPublish("sensors/2", "m2".getBytes(StandardCharsets.UTF_8), 2, true, futureExpiry, MqttProperties.NO_PROPERTIES, 9))
             );
+            // MQTT 5 properties survive the round trip through RocksDB (record version 2).
+            MqttProperties properties = new MqttProperties();
+            properties.add(new MqttProperties.StringProperty(MqttProperties.CONTENT_TYPE, "text/plain"));
+            properties.add(new MqttProperties.UserProperty("k", "v"));
+            assertEquals(
+                    OfflineMessageQueue.EnqueueResult.ENQUEUED,
+                    manager.enqueue("client-a", new QueuedPublish("sensors/3", "m3".getBytes(StandardCharsets.UTF_8), 1, false, 0L, properties, 0))
+            );
             // Insert an already-expired record directly into RocksDB to verify loadAll skips and cleans it up.
             long expiredSeq = store.append("client-a", new QueuedPublish("sensors/old", "expired".getBytes(StandardCharsets.UTF_8), 1, false, pastExpiry, MqttProperties.NO_PROPERTIES));
             assertTrue(expiredSeq > 0L);
@@ -66,6 +74,12 @@ class RocksDbOfflineMQueueStoreTest {
             assertEquals(2, second.qos());
             assertEquals(true, second.retain());
             assertEquals(9, second.subscriptionId());
+
+            QueuedPublish third = manager.pollQueued("client-a");
+            assertNotNull(third);
+            assertEquals("sensors/3", third.topic());
+            assertEquals("text/plain",
+                    ((MqttProperties.StringProperty) third.properties().getProperty(MqttProperties.CONTENT_TYPE)).value());
 
             assertNull(manager.pollQueued("client-a"));
             assertTrue(store.loadAll("client-a").isEmpty());

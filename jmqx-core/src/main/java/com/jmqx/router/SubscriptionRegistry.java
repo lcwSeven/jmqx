@@ -29,6 +29,14 @@ public interface SubscriptionRegistry {
     boolean unsubscribeAndCheckLast(String clientId, String topicFilter);
 
     /**
+     * Every topic filter that currently has at least one local subscriber, in the form the clients
+     * subscribed with (shared subscriptions keep their {@code $share/...} prefix).
+     */
+    default Set<String> topicFilters() {
+        return Collections.emptySet();
+    }
+
+    /**
      * Unsubscribes in batch and returns the topicFilters whose local ref count dropped to 0.
      * Default implementation delegates one by one; subclasses may override for single-lock batching.
      */

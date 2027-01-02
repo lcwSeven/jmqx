@@ -76,6 +76,7 @@ public class RocksDbWillMessageStore implements WillMessageStore {
                 unifiedEngine.put(columnFamily, k, v);
             }
         } catch (RocksDBException exception) {
+            RocksDbWriteFailures.record("WILL", "save", exception);
             LOG.log(Level.WARNING, "[WILL][STORE] save failed clientId=" + clientId
                 + ", error=" + exception.getMessage(), exception);
         }
@@ -108,6 +109,7 @@ public class RocksDbWillMessageStore implements WillMessageStore {
                 unifiedEngine.delete(columnFamily, key(clientId));
             }
         } catch (RocksDBException exception) {
+            RocksDbWriteFailures.record("WILL", "remove", exception);
             LOG.log(Level.WARNING, "[WILL][STORE] remove failed clientId=" + clientId
                 + ", error=" + exception.getMessage(), exception);
         }

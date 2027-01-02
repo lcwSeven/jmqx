@@ -5,6 +5,7 @@ import com.jmqx.broker.protocol.MqttPacketFactory;
 import com.jmqx.router.SubscriptionRegistry;
 import com.jmqx.session.ClientSession;
 import com.jmqx.session.SessionRegistry;
+import com.jmqx.session.SessionState;
 import com.jmqx.store.qos.Qos1InflightMessage;
 import com.jmqx.store.qos.Qos1InflightStore;
 import com.jmqx.store.qos.Qos2InboundInflightMessage;
@@ -12,10 +13,13 @@ import com.jmqx.store.qos.Qos2InboundState;
 import com.jmqx.store.qos.Qos2InflightStore;
 import com.jmqx.store.qos.Qos2OutboundInflightMessage;
 import io.netty.channel.Channel;
+import io.netty.handler.codec.mqtt.MqttProperties;
 import io.netty.handler.codec.mqtt.MqttQoS;
 import io.netty.util.Timeout;
 
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -39,6 +43,11 @@ public class BrokerInflightManager {
     private final Qos1InflightStore qos1InflightStore;
     private final Qos2InflightStore qos2InflightStore;
     private final Logger logger;
+    /** Inflight messages abandoned because the subscriber never acknowledged them despite retries. */
+    private final java.util.concurrent.atomic.LongAdder inflightAbandonedAfterRetries =
+        new java.util.concurrent.atomic.LongAdder();
+    /** Packet ids of resumed messages waiting for a Receive Maximum slot, per client, in send order. */
+    private final ConcurrentMap<String, Deque<Integer>> deferredOutboundByClient = new ConcurrentHashMap<>();
     private final BrokerTimerWheel timerWheel;
     private final boolean ownsTimerWheel;
 
@@ -85,6 +94,10 @@ public class BrokerInflightManager {
         this.inflightSlotFreedListener = listener;
     }
 
+    public long inflightAbandonedAfterRetries() {
+        return inflightAbandonedAfterRetries.sum();
+    }
+
     public int outboundInflightCount(String clientId) {
         if (clientId == null || clientId.isBlank()) {
             return 0;
@@ -106,6 +119,7 @@ public class BrokerInflightManager {
         }
         cancelAllRetryTimeouts(clientId);
         outboundInflightByClient.remove(clientId);
+        deferredOutboundByClient.remove(clientId);
         inboundQos2ByClient.remove(clientId);
         outboundPacketIdByClient.remove(clientId);
     }
@@ -134,6 +148,20 @@ public class BrokerInflightManager {
         return fallback > 0 ? fallback : 1;
     }
 
+    /**
+     * Runs {@code task} after the QoS 1 inflight record of {@code clientId} submitted just before has
+     * been written; used to delete the offline-queue copy of a message only once its inflight copy is
+     * durable, closing a window in which a crash lost the message from both places.
+     */
+    public void runAfterQos1Persist(String clientId, Runnable task) {
+        qos1InflightStore.runAfterPendingWrites(clientId, task);
+    }
+
+    /** Same contract as {@link #runAfterQos1Persist(String, Runnable)} for the QoS 2 outbound record. */
+    public void runAfterQos2Persist(String clientId, Runnable task) {
+        qos2InflightStore.runAfterPendingWrites(clientId, task);
+    }
+
     public void trackInflightQos1(String clientId, int packetId, String topic, byte[] payload) {
         byte[] copy = payload == null ? new byte[0] : payload.clone();
         OutboundInflightMessage inflightMessage = OutboundInflightMessage.qos1(topic, copy, System.currentTimeMillis(), 0);
@@ -150,6 +178,19 @@ public class BrokerInflightManager {
     }
 
     public void saveInboundQos2(String clientId, int packetId, String topic, byte[] payload, boolean retain) {
+        saveInboundQos2(clientId, packetId, topic, payload, retain, 0L, MqttProperties.NO_PROPERTIES);
+    }
+
+    /** The expiry and MQTT 5 properties are kept with the message until PUBREL releases it. */
+    public void saveInboundQos2(
+        String clientId,
+        int packetId,
+        String topic,
+        byte[] payload,
+        boolean retain,
+        long expireAtMs,
+        MqttProperties mqtt5Properties
+    ) {
         if (clientId == null || clientId.isBlank() || packetId <= 0) {
             return;
         }
@@ -169,7 +210,9 @@ public class BrokerInflightManager {
                 packetId,
                 topic,
                 payload == null ? new byte[0] : payload.clone(),
-                retain
+                retain,
+                expireAtMs,
+                mqtt5Properties
         );
         pending.put(packetId, message);
         qos2InflightStore.saveInbound(clientId, message);
@@ -223,7 +266,9 @@ public class BrokerInflightManager {
         return InboundQos2ReleaseDecision.process(new InboundQos2Publish(
                 inbound.topic(),
                 inbound.payload() == null ? new byte[0] : inbound.payload().clone(),
-                inbound.retain()
+                inbound.retain(),
+                inbound.expireAtMs(),
+                inbound.mqtt5Properties()
         ));
     }
 
@@ -283,6 +328,15 @@ public class BrokerInflightManager {
     }
 
     public void restoreInflightState(String clientId, boolean sessionPresent, Channel channel) {
+        restoreInflightState(clientId, sessionPresent, channel, SessionState.DEFAULT_RECEIVE_MAXIMUM);
+    }
+
+    /**
+     * @param receiveMaximum the Receive Maximum of the new connection: resumed messages count toward it
+     *                       (MQTT-4.9.0-1), so only that many are sent now and the rest as acknowledgements
+     *                       free slots
+     */
+    public void restoreInflightState(String clientId, boolean sessionPresent, Channel channel, int receiveMaximum) {
         if (clientId == null || clientId.isBlank()) {
             return;
         }
@@ -292,7 +346,13 @@ public class BrokerInflightManager {
             return;
         }
         restoreInboundQos2State(clientId);
-        restoreOutboundInflightState(clientId, channel);
+        restoreOutboundInflightState(clientId, channel, receiveMaximum > 0 ? receiveMaximum : SessionState.DEFAULT_RECEIVE_MAXIMUM);
+    }
+
+    /** Number of resumed messages still waiting for a free Receive Maximum slot. */
+    public int deferredInflightCount(String clientId) {
+        Deque<Integer> deferred = deferredOutboundByClient.get(clientId);
+        return deferred == null ? 0 : deferred.size();
     }
 
     public boolean hasPersistedSessionState(String clientId, SubscriptionRegistry subscriptionRegistry) {
@@ -351,6 +411,12 @@ public class BrokerInflightManager {
             return;
         }
         if (reachRetryLimit(entry)) {
+            // The subscriber never acknowledged: the message is abandoned. This is a delivery failure and
+            // must be visible; it used to disappear without a trace.
+            inflightAbandonedAfterRetries.increment();
+            logger.warning(() -> "[INFLIGHT] " + (entry.qos() == MqttQoS.EXACTLY_ONCE.value() ? "QoS2" : "QoS1")
+                + " message abandoned after " + entry.retryCount() + " retries, clientId=" + clientId
+                + ", packetId=" + packetId + ", topic=" + entry.topic());
             removeOutboundInflight(clientId, packetId, entry.qos(), inflight);
             if (inflight.isEmpty()) {
                 outboundInflightByClient.remove(clientId, inflight);
@@ -358,25 +424,55 @@ public class BrokerInflightManager {
             notifySlotFreed(clientId);
             return;
         }
+    }
+
+    /**
+     * (Re)sends one inflight message. Returns false without touching anything when the channel is not
+     * writable, so the caller can retry later instead of growing the subscriber's buffer.
+     */
+    private boolean sendInflightEntry(
+        String clientId,
+        OutboundInflightMessage entry,
+        int packetId,
+        Channel channel,
+        ConcurrentMap<Integer, OutboundInflightMessage> inflight,
+        long now
+    ) {
+        if (channel == null || !channel.isActive()) {
+            return false;
+        }
         if (entry.qos() == MqttQoS.AT_LEAST_ONCE.value()) {
+            if (!channel.isWritable()) {
+                return false;
+            }
             channel.writeAndFlush(MqttPacketFactory.buildQos1PublishMessage(entry.topic(), entry.payload(), packetId, true));
             putOutboundInflight(clientId, packetId, entry.nextQos1Retry(now), inflight);
-        } else if (entry.qos() == MqttQoS.EXACTLY_ONCE.value()) {
+            return true;
+        }
+        if (entry.qos() == MqttQoS.EXACTLY_ONCE.value()) {
             if (entry.qos2State() == Qos2State.WAIT_PUBCOMP) {
                 channel.writeAndFlush(MqttPacketFactory.buildPubRelMessage(packetId));
             } else {
+                if (!channel.isWritable()) {
+                    return false;
+                }
                 channel.writeAndFlush(MqttPacketFactory.buildQos2PublishMessage(entry.topic(), entry.payload(), packetId, true));
             }
             putOutboundInflight(clientId, packetId, entry.nextQos2Retry(now), inflight);
+            return true;
         }
+        return false;
     }
 
-    private void restoreOutboundInflightState(String clientId, Channel channel) {
+    private void restoreOutboundInflightState(String clientId, Channel channel, int receiveMaximum) {
         cancelAllRetryTimeouts(clientId);
+        deferredOutboundByClient.remove(clientId);
         ConcurrentMap<Integer, OutboundInflightMessage> inflight = new ConcurrentHashMap<>();
         outboundInflightByClient.put(clientId, inflight);
         int maxPacketId = 0;
         long now = System.currentTimeMillis();
+        int[] budget = {receiveMaximum};
+        Deque<Integer> deferred = new ArrayDeque<>();
         for (Qos1InflightMessage message : qos1InflightStore.listByClient(clientId)) {
             if (message == null || message.packetId() <= 0 || message.topic() == null || message.topic().isBlank()) {
                 continue;
@@ -384,10 +480,14 @@ public class BrokerInflightManager {
             byte[] payload = message.payload() == null ? new byte[0] : message.payload().clone();
             OutboundInflightMessage restored = OutboundInflightMessage.qos1(
                     message.topic(), payload, now, Math.max(0, message.retryCount()));
-            putOutboundInflight(clientId, message.packetId(), restored, inflight);
+            inflight.put(message.packetId(), restored);
             maxPacketId = Math.max(maxPacketId, message.packetId());
-            if (channel != null && channel.isActive()) {
+            if (budget[0] > 0 && channel != null && channel.isActive()) {
+                budget[0]--;
+                putOutboundInflight(clientId, message.packetId(), restored, inflight);
                 channel.writeAndFlush(MqttPacketFactory.buildQos1PublishMessage(restored.topic(), restored.payload(), message.packetId(), true));
+            } else {
+                deferred.addLast(message.packetId());
             }
         }
         for (Qos2OutboundInflightMessage message : qos2InflightStore.listOutbound(clientId)) {
@@ -397,20 +497,27 @@ public class BrokerInflightManager {
             Qos2State state = Qos2State.fromCode(message.state());
             byte[] payload = message.payload() == null ? new byte[0] : message.payload().clone();
             OutboundInflightMessage restored = OutboundInflightMessage.qos2(message.topic(), payload, state, now);
-            putOutboundInflight(clientId, message.packetId(), restored, inflight);
+            inflight.put(message.packetId(), restored);
             maxPacketId = Math.max(maxPacketId, message.packetId());
-            if (channel != null && channel.isActive()) {
+            if (budget[0] > 0 && channel != null && channel.isActive()) {
+                budget[0]--;
+                putOutboundInflight(clientId, message.packetId(), restored, inflight);
                 if (state == Qos2State.WAIT_PUBREC) {
                     channel.writeAndFlush(MqttPacketFactory.buildQos2PublishMessage(restored.topic(), restored.payload(), message.packetId(), true));
                 } else {
                     channel.writeAndFlush(MqttPacketFactory.buildPubRelMessage(message.packetId()));
                 }
+            } else {
+                deferred.addLast(message.packetId());
             }
         }
         if (inflight.isEmpty()) {
             outboundPacketIdByClient.remove(clientId);
             outboundInflightByClient.remove(clientId, inflight);
             return;
+        }
+        if (!deferred.isEmpty() && channel != null && channel.isActive()) {
+            deferredOutboundByClient.put(clientId, deferred);
         }
         if (maxPacketId > 0) {
             int restoredMaxPacketId = maxPacketId;
@@ -502,6 +609,41 @@ public class BrokerInflightManager {
         }
     }
 
+    /** Each acknowledgement frees exactly one Receive Maximum slot, so exactly one deferred message goes out. */
+    private void sendOneDeferredInflight(String clientId) {
+        Deque<Integer> deferred = deferredOutboundByClient.get(clientId);
+        if (deferred == null) {
+            return;
+        }
+        ConcurrentMap<Integer, OutboundInflightMessage> inflight = outboundInflightByClient.get(clientId);
+        if (inflight == null) {
+            deferredOutboundByClient.remove(clientId, deferred);
+            return;
+        }
+        Integer packetId = deferred.pollFirst();
+        if (packetId == null) {
+            deferredOutboundByClient.remove(clientId, deferred);
+            return;
+        }
+        if (deferred.isEmpty()) {
+            deferredOutboundByClient.remove(clientId, deferred);
+        }
+        OutboundInflightMessage entry = inflight.get(packetId);
+        if (entry == null) {
+            return;
+        }
+        SessionRegistry registry = this.sessionRegistry;
+        ClientSession session = registry == null ? null : registry.get(clientId).orElse(null);
+        Channel channel = session == null ? null : session.channel();
+        if (channel == null || !channel.isActive()) {
+            return;
+        }
+        if (!sendInflightEntry(clientId, entry, packetId, channel, inflight, System.currentTimeMillis())) {
+            // Buffer full: it is sent again by the regular retry once it drains.
+            putOutboundInflight(clientId, packetId, entry, inflight);
+        }
+    }
+
     private void scheduleRetry(String clientId, int packetId, OutboundInflightMessage message) {
         if (clientId == null || clientId.isBlank() || packetId <= 0 || message == null) {
             return;
@@ -549,6 +691,7 @@ public class BrokerInflightManager {
     }
 
     private void notifySlotFreed(String clientId) {
+        sendOneDeferredInflight(clientId);
         Consumer<String> listener = this.inflightSlotFreedListener;
         if (listener != null) {
             listener.accept(clientId);
@@ -587,6 +730,11 @@ public class BrokerInflightManager {
 
         public boolean shouldProcess() {
             return publish != null;
+        }
+
+        /** True when no inbound QoS 2 state exists for the packet id at all. */
+        public boolean isMissing() {
+            return publish == null && !alreadyCompleted;
         }
 
         public boolean shouldCleanupAfterAck() {

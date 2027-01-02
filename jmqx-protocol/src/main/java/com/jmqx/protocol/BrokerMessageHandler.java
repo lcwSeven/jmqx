@@ -21,4 +21,12 @@ public interface BrokerMessageHandler {
      * @param channel channel
      */
     void onDisconnect(Channel channel);
+
+    /**
+     * Reports that {@link Channel#isWritable()} changed for a connection, i.e. the pending write buffer
+     * crossed a watermark of the channel's {@code WRITE_BUFFER_WATER_MARK}.
+     * @param channel channel
+     */
+    default void onWritabilityChanged(Channel channel) {
+    }
 }

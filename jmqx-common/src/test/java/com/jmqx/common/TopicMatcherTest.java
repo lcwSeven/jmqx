@@ -17,6 +17,25 @@ class TopicMatcherTest {
     }
 
     @Test
+    void shouldNotMatchLeadingWildcardsAgainstDollarPrefixedTopics() {
+        // MQTT-4.7.2-1
+        assertFalse(TopicMatcher.matches("#", "$SYS/broker/uptime"));
+        assertFalse(TopicMatcher.matches("+/broker/uptime", "$SYS/broker/uptime"));
+        assertFalse(TopicMatcher.matches("+/#", "$SYS/broker/uptime"));
+        assertFalse(TopicMatcher.matches("#", "$"));
+
+        // Explicit filters on the reserved tree keep working ...
+        assertTrue(TopicMatcher.matches("$SYS/#", "$SYS/broker/uptime"));
+        assertTrue(TopicMatcher.matches("$SYS/+/uptime", "$SYS/broker/uptime"));
+        assertTrue(TopicMatcher.matches("$SYS/#", "$SYS"));
+        // ... as do wildcards below the first level and ordinary topics.
+        assertTrue(TopicMatcher.matches("a/+/c", "a/$b/c"));
+        assertTrue(TopicMatcher.matches("a/#", "a/$b"));
+        assertTrue(TopicMatcher.matches("#", "sensor/temp"));
+        assertTrue(TopicMatcher.matches("+/broker/uptime", "sensor/broker/uptime"));
+    }
+
+    @Test
     void shouldMatchExactTopic() {
         assertTrue(TopicMatcher.matches("sensor/temp", "sensor/temp"));
         assertFalse(TopicMatcher.matches("sensor/temp", "sensor/humidity"));

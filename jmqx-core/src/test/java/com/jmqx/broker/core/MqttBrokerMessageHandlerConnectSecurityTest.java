@@ -8,7 +8,6 @@ import com.jmqx.acl.AllowAllAclAuthorizer;
 import com.jmqx.admin.AdminReporter;
 import com.jmqx.bridge.MessageBridge;
 import com.jmqx.broker.ratelimit.BrokerRateLimitConfig;
-import com.jmqx.cluster.MetadataCommandGateway;
 import com.jmqx.protocol.AuthResult;
 import com.jmqx.protocol.ClientAuthenticator;
 import com.jmqx.protocol.ClientBlacklist;
@@ -33,6 +32,7 @@ import io.netty.handler.codec.mqtt.MqttMessageBuilders;
 import io.netty.handler.codec.mqtt.MqttMessageType;
 import io.netty.handler.codec.mqtt.MqttProperties;
 import io.netty.handler.codec.mqtt.MqttPublishMessage;
+import io.netty.handler.codec.mqtt.MqttSubAckMessage;
 import io.netty.handler.codec.mqtt.MqttQoS;
 import io.netty.handler.codec.mqtt.MqttVersion;
 import org.junit.jupiter.api.Test;
@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -76,6 +77,46 @@ class MqttBrokerMessageHandlerConnectSecurityTest {
         MqttConnAckMessage secondAck = (MqttConnAckMessage) second.readOutbound();
         assertEquals(MqttConnectReturnCode.CONNECTION_ACCEPTED, secondAck.variableHeader().connectReturnCode());
         assertTrue(secondAck.variableHeader().isSessionPresent(), "session with expiry 0xFFFFFFFF must not be dropped");
+    }
+
+    @Test
+    void shouldExpireMqtt311PersistentSessionsAfterTheConfiguredInterval() throws Exception {
+        MqttBrokerMessageHandler handler = newHandler(new AllowAllAclAuthorizer());
+        // MQTT 3.1.1 has no Session Expiry Interval: a cleanSession=false session lives as long as the
+        // broker setting says instead of forever.
+        handler.setPersistentSessionExpirySeconds(1);
+
+        EmbeddedChannel first = newChannel(handler);
+        handler.onMessage(first.pipeline().firstContext(), connectMqtt311Persistent("exp-v311"));
+        assertFalse(((MqttConnAckMessage) first.readOutbound()).variableHeader().isSessionPresent());
+        handler.onMessage(first.pipeline().firstContext(), MqttMessageBuilders.subscribe()
+            .messageId(1)
+            .addSubscription(MqttQoS.AT_LEAST_ONCE, "env/temp")
+            .build());
+        assertEquals(MqttMessageType.SUBACK, ((MqttMessage) first.readOutbound()).fixedHeader().messageType());
+        handler.onDisconnect(first);
+
+        // Still inside the interval: the session is presented again.
+        EmbeddedChannel second = newChannel(handler);
+        handler.onMessage(second.pipeline().firstContext(), connectMqtt311Persistent("exp-v311"));
+        assertTrue(((MqttConnAckMessage) second.readOutbound()).variableHeader().isSessionPresent());
+        handler.onDisconnect(second);
+
+        Thread.sleep(1500L);
+
+        EmbeddedChannel third = newChannel(handler);
+        handler.onMessage(third.pipeline().firstContext(), connectMqtt311Persistent("exp-v311"));
+        assertFalse(((MqttConnAckMessage) third.readOutbound()).variableHeader().isSessionPresent(),
+            "the v3.1.1 persistent session must be gone once the configured expiry elapsed");
+        handler.onDisconnect(third);
+    }
+
+    private static MqttConnectMessage connectMqtt311Persistent(String clientId) {
+        return MqttMessageBuilders.connect()
+            .protocolVersion(MqttVersion.MQTT_3_1_1)
+            .clientId(clientId)
+            .cleanSession(false)
+            .build();
     }
 
     @Test
@@ -156,17 +197,53 @@ class MqttBrokerMessageHandlerConnectSecurityTest {
                 .build());
         }
 
-        // The forged server-owned topics never reach subscribers; only the ordinary topic does.
-        // (Broker-generated $SYS lifecycle events are a separate concern and may well show up here.)
+        // The forged server-owned topics never reach subscribers; only the ordinary topic does. Broker
+        // lifecycle events on $SYS/... are not matched by a leading '#' either (MQTT-4.7.2-1).
         List<String> deliveredTopics = new java.util.ArrayList<>();
         Object outbound;
         while ((outbound = subscriber.readOutbound()) != null) {
             assertTrue(outbound instanceof MqttPublishMessage, "unexpected outbound: " + outbound);
             deliveredTopics.add(((MqttPublishMessage) outbound).variableHeader().topicName());
         }
-        assertTrue(deliveredTopics.remove("env/temp"), "ordinary topic must be delivered: " + deliveredTopics);
-        assertFalse(deliveredTopics.contains("$SYS/dashboard/default/cluster/overview"), deliveredTopics.toString());
-        assertFalse(deliveredTopics.contains("$share/group/env/temp"), deliveredTopics.toString());
+        assertEquals(List.of("env/temp"), deliveredTopics);
+    }
+
+    @Test
+    void shouldLimitDashboardSessionToTheDashboardFeed() {
+        MqttBrokerMessageHandler handler = newHandler(new AllowAllAclAuthorizer(), true);
+
+        // An ordinary superuser (client id outside the reserved prefix) keeps full access: it receives
+        // everything published to factory/#.
+        EmbeddedChannel superuser = newChannel(handler);
+        handler.onMessage(superuser.pipeline().firstContext(), connectPacket("ops-tool-1"));
+        assertNotNull(superuser.readOutbound());
+        handler.onMessage(superuser.pipeline().firstContext(), MqttMessageBuilders.subscribe()
+            .messageId(1)
+            .addSubscription(MqttQoS.AT_MOST_ONCE, "factory/#")
+            .build());
+        assertEquals(List.of(0), ((MqttSubAckMessage) superuser.readOutbound()).payload().grantedQoSLevels());
+
+        // The console's live-data connection (client id "admin-<random>", superuser) may only subscribe
+        // below $SYS/dashboard/ ...
+        EmbeddedChannel dashboard = newChannel(handler);
+        handler.onMessage(dashboard.pipeline().firstContext(), connectPacket("admin-7f3a9c"));
+        assertEquals(MqttConnectReturnCode.CONNECTION_ACCEPTED,
+            ((MqttConnAckMessage) dashboard.readOutbound()).variableHeader().connectReturnCode());
+        handler.onMessage(dashboard.pipeline().firstContext(), MqttMessageBuilders.subscribe()
+            .messageId(1)
+            .addSubscription(MqttQoS.AT_MOST_ONCE, "$SYS/dashboard/default/#")
+            .addSubscription(MqttQoS.AT_MOST_ONCE, "factory/secret/#")
+            .build());
+        assertEquals(List.of(0, MqttQoS.FAILURE.value()),
+            ((MqttSubAckMessage) dashboard.readOutbound()).payload().grantedQoSLevels());
+
+        // ... and never publishes, not even to ordinary topics.
+        handler.onMessage(dashboard.pipeline().firstContext(), MqttMessageBuilders.publish()
+            .topicName("factory/line1")
+            .qos(MqttQoS.AT_MOST_ONCE)
+            .payload(Unpooled.copiedBuffer("x", StandardCharsets.UTF_8))
+            .build());
+        assertNull(superuser.readOutbound(), "a dashboard session must not be able to publish");
     }
 
     private static MqttConnectMessage connectNeverExpiring(String clientId) {

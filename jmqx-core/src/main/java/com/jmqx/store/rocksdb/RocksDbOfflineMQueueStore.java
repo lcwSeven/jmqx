@@ -1,6 +1,7 @@
 package com.jmqx.store.rocksdb;
 
 import com.jmqx.session.QueuedPublish;
+import com.jmqx.store.codec.MqttPropertiesCodec;
 import com.jmqx.store.mqueue.OfflineMQueueStore;
 import io.netty.handler.codec.mqtt.MqttProperties;
 import org.rocksdb.ColumnFamilyHandle;
@@ -24,6 +25,8 @@ import java.util.logging.Logger;
 public final class RocksDbOfflineMQueueStore implements OfflineMQueueStore {
     private static final Logger LOG = Logger.getLogger(RocksDbOfflineMQueueStore.class.getName());
     private static final byte RECORD_V1 = 1;
+    /** V2 appends the MQTT 5 properties of the message. */
+    private static final byte RECORD_V2 = 2;
     private static final byte KEY_SEPARATOR = 0;
 
     private final UnifiedRocksDbEngine engine;
@@ -48,6 +51,7 @@ public final class RocksDbOfflineMQueueStore implements OfflineMQueueStore {
             engine.put(columnFamily, buildKey(clientId, seq), encode(publish));
             return seq;
         } catch (RocksDBException exception) {
+            RocksDbWriteFailures.record("MQUEUE", "append", exception);
             LOG.log(Level.WARNING, "[MQUEUE][STORE] append failed clientId=" + clientId
                     + ", error=" + exception.getMessage(), exception);
             return 0L;
@@ -89,6 +93,7 @@ public final class RocksDbOfflineMQueueStore implements OfflineMQueueStore {
                 }
                 engine.write(batch);
             } catch (RocksDBException exception) {
+                RocksDbWriteFailures.record("MQUEUE", "cleanup", exception);
                 LOG.log(Level.WARNING, "[MQUEUE][STORE] cleanup expired failed clientId=" + clientId
                         + ", error=" + exception.getMessage(), exception);
             }
@@ -104,6 +109,7 @@ public final class RocksDbOfflineMQueueStore implements OfflineMQueueStore {
         try {
             engine.delete(columnFamily, buildKey(clientId, seq));
         } catch (RocksDBException exception) {
+            RocksDbWriteFailures.record("MQUEUE", "delete", exception);
             LOG.log(Level.WARNING, "[MQUEUE][STORE] delete failed clientId=" + clientId
                     + ", seq=" + seq + ", error=" + exception.getMessage(), exception);
         }
@@ -134,6 +140,7 @@ public final class RocksDbOfflineMQueueStore implements OfflineMQueueStore {
             }
             engine.write(batch);
         } catch (RocksDBException exception) {
+            RocksDbWriteFailures.record("MQUEUE", "removeClient", exception);
             LOG.log(Level.WARNING, "[MQUEUE][STORE] removeClient failed clientId=" + clientId
                     + ", error=" + exception.getMessage(), exception);
         }
@@ -177,9 +184,14 @@ public final class RocksDbOfflineMQueueStore implements OfflineMQueueStore {
                 + Byte.BYTES
                 + Byte.BYTES
                 + Long.BYTES
+                + Integer.BYTES
                 + Integer.BYTES;
+        byte[] properties = MqttPropertiesCodec.encode(publish.properties());
+        if (properties != null) {
+            totalSize += properties.length;
+        }
         ByteBuffer buffer = ByteBuffer.allocate(totalSize);
-        buffer.put(RECORD_V1);
+        buffer.put(properties == null ? RECORD_V1 : RECORD_V2);
         buffer.putInt(topicBytes.length);
         buffer.put(topicBytes);
         buffer.putInt(payloadBytes.length);
@@ -188,6 +200,10 @@ public final class RocksDbOfflineMQueueStore implements OfflineMQueueStore {
         buffer.put((byte) (publish.retain() ? 1 : 0));
         buffer.putLong(publish.expireAtMs());
         buffer.putInt(publish.subscriptionId());
+        if (properties != null) {
+            buffer.putInt(properties.length);
+            buffer.put(properties);
+        }
         return buffer.array();
     }
 
@@ -197,7 +213,7 @@ public final class RocksDbOfflineMQueueStore implements OfflineMQueueStore {
         }
         ByteBuffer buffer = ByteBuffer.wrap(raw);
         byte version = buffer.get();
-        if (version != RECORD_V1) {
+        if (version != RECORD_V1 && version != RECORD_V2) {
             return null;
         }
         int topicLen = buffer.getInt();
@@ -216,8 +232,21 @@ public final class RocksDbOfflineMQueueStore implements OfflineMQueueStore {
         boolean retain = buffer.get() != 0;
         long expireAtMs = buffer.getLong();
         int subscriptionId = buffer.getInt();
+        MqttProperties properties = MqttProperties.NO_PROPERTIES;
+        if (version == RECORD_V2) {
+            int propertiesLen = buffer.getInt();
+            if (propertiesLen < 0 || propertiesLen > buffer.remaining()) {
+                return null;
+            }
+            if (propertiesLen > 0) {
+                byte[] encodedProperties = new byte[propertiesLen];
+                buffer.get(encodedProperties);
+                MqttProperties decoded = MqttPropertiesCodec.decode(encodedProperties);
+                properties = decoded == null ? MqttProperties.NO_PROPERTIES : decoded;
+            }
+        }
         String topic = new String(topicBytes, StandardCharsets.UTF_8);
-        return new QueuedPublish(topic, payloadBytes, qos, retain, expireAtMs, MqttProperties.NO_PROPERTIES, subscriptionId, 0L);
+        return new QueuedPublish(topic, payloadBytes, qos, retain, expireAtMs, properties, subscriptionId, 0L);
     }
 
     private static boolean isBlank(String value) {

@@ -55,7 +55,7 @@ public class AsyncWillMessageStore implements WillMessageStore {
         if (dropBecauseClosed("save")) {
             return;
         }
-        boolean accepted = executor.submit(() -> delegate.save(clientId, willMessage));
+        boolean accepted = executor.submit(clientId, () -> delegate.save(clientId, willMessage));
         if (accepted) {
             return;
         }
@@ -73,7 +73,7 @@ public class AsyncWillMessageStore implements WillMessageStore {
         if (dropBecauseClosed("remove")) {
             return;
         }
-        boolean accepted = executor.submit(() -> delegate.remove(clientId));
+        boolean accepted = executor.submit(clientId, () -> delegate.remove(clientId));
         if (accepted) {
             return;
         }

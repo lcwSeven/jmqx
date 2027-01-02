@@ -45,7 +45,11 @@ public class RetainedCommandReplicator {
     }
 
     public void submitRetainedWithClusterSync(String topic, byte[] payload, int qos) {
-        MetadataCommand command = buildRetainedCommand(topic, payload, qos);
+        submitRetainedWithClusterSync(topic, payload, qos, 0L);
+    }
+
+    public void submitRetainedWithClusterSync(String topic, byte[] payload, int qos, long expireAtMs) {
+        MetadataCommand command = buildRetainedCommand(topic, payload, qos, expireAtMs);
         if (command == null) {
             return;
         }
@@ -76,15 +80,16 @@ public class RetainedCommandReplicator {
         });
     }
 
-    private MetadataCommand buildRetainedCommand(String topic, byte[] payload, int qos) {
+    private MetadataCommand buildRetainedCommand(String topic, byte[] payload, int qos, long expireAtMs) {
         if (topic == null || topic.isBlank()) {
             return null;
         }
         byte[] safePayload = payload == null ? new byte[0] : payload;
         String operation = safePayload.length == 0 ? OP_RETAINED_REMOVE : OP_RETAINED_UPSERT;
+        // "qos|expireAtMs|base64" (the middle field was absent in earlier versions and parses as 0)
         String value = safePayload.length == 0
                 ? null
-                : qos + "|" + Base64.getEncoder().encodeToString(safePayload);
+                : qos + "|" + Math.max(0L, expireAtMs) + "|" + Base64.getEncoder().encodeToString(safePayload);
         return new MetadataCommand(
                 RETAINED_NAMESPACE,
                 operation,

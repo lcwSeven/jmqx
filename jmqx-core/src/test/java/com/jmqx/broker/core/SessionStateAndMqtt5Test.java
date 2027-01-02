@@ -138,6 +138,12 @@ class SessionStateAndMqtt5Test {
             MqttPublishMessage replayed = chSub.readOutbound();
             assertNotNull(replayed);
             assertEquals("env/temp", replayed.variableHeader().topicName());
+            // MQTT-3.8.3-4: min(retained QoS 1, granted QoS 1), RETAIN set. Being QoS 1 it occupies the
+            // Receive Maximum window of 1 until acknowledged.
+            assertEquals(MqttQoS.AT_LEAST_ONCE, replayed.fixedHeader().qosLevel());
+            assertTrue(replayed.fixedHeader().isRetain());
+            handler.onMessage(chSub.pipeline().firstContext(), MqttMessageBuilders.pubAck()
+                .packetId(replayed.variableHeader().packetId()).build());
 
             // 3. Re-subscribe with RetainHandling=SEND_AT_SUBSCRIBE_IF_NOT_EXISTS should NOT replay retained again
             handler.onMessage(chSub.pipeline().firstContext(), MqttMessageBuilders.subscribe()

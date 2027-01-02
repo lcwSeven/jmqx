@@ -12,6 +12,7 @@ import com.jmqx.session.ClientSession;
 import com.jmqx.session.QueuedPublish;
 import com.jmqx.session.SessionRegistry;
 import com.jmqx.session.SessionStateManager;
+import com.jmqx.store.retained.RetainedMessage;
 import com.jmqx.trace.LogTraceManager;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -36,6 +37,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.logging.Logger;
 
 /**
@@ -60,6 +62,9 @@ public final class PublishRouter {
     private final boolean publishNoLocalEnabled;
     private final SessionStateManager sessionStateManager;
     private final Logger logger;
+    /** QoS 0 messages dropped because the subscriber's socket buffer was above the high watermark. */
+    private final LongAdder qos0DroppedNotWritable = new LongAdder();
+    private final AtomicLong lastNotWritableLogCount = new AtomicLong();
     private volatile LogTraceManager logTraceManager;
 
     private final ConcurrentMap<String, AtomicLong> sharedGroupNodeRoundRobin = new ConcurrentHashMap<>();
@@ -189,6 +194,11 @@ public final class PublishRouter {
 
     /**
      * Drains queued offline or Receive-Maximum-backpressured messages for {@code clientId}.
+     *
+     * <p>The persisted queue copy of a message is removed only once the message is known to survive a crash:
+     * after it has been sent for QoS 0, after the synchronous QoS 2 inflight save, and for QoS 1 (whose
+     * inflight save is asynchronous) after that save has been executed. Deleting it up front opened a window
+     * in which a crash lost the message from both the queue and the inflight store.</p>
      */
     public void drainQueuedMessages(String clientId, Channel channel) {
         if (sessionStateManager == null || clientId == null || clientId.isBlank()
@@ -201,21 +211,29 @@ public final class PublishRouter {
         int maxPacketSize = sessionStateManager.maxPacketSize(clientId);
         boolean flushedAny = false;
         while (channel.isActive()) {
+            // Stop before refilling a buffer that is already above the high watermark; the rest is
+            // drained by the writability-changed notification.
+            if (!channel.isWritable()) {
+                break;
+            }
             if (!inflightManager.canSendOutbound(clientId, receiveMax)) {
                 break;
             }
-            QueuedPublish queued = sessionStateManager.pollQueued(clientId);
+            QueuedPublish queued = sessionStateManager.pollQueuedDeferred(clientId);
             if (queued == null) {
                 break;
             }
+            long storageSeq = queued.storageSeq();
             byte[] payloadBytes = queued.payload() == null ? new byte[0] : queued.payload();
             if (exceedsMaxPacketSize(maxPacketSize, queued.topic(), payloadBytes.length)) {
+                sessionStateManager.deleteQueued(clientId, storageSeq);
                 continue;
             }
             MqttProperties outProps = mqtt5
                 ? buildOutboundProperties(queued.properties(), queued.subscriptionId(), queued.expireAtMs())
                 : MqttProperties.NO_PROPERTIES;
             if (outProps == null) {
+                sessionStateManager.deleteQueued(clientId, storageSeq);
                 continue;
             }
             int qos = resolveOutboundQos(queued.qos());
@@ -223,6 +241,7 @@ public final class PublishRouter {
                 channel.write(MqttPacketFactory.buildQos0PublishMessage(
                     queued.topic(), Unpooled.wrappedBuffer(payloadBytes), queued.retain(), outProps
                 ));
+                sessionStateManager.deleteQueued(clientId, storageSeq);
                 flushedAny = true;
                 continue;
             }
@@ -232,6 +251,8 @@ public final class PublishRouter {
                 channel.write(MqttPacketFactory.buildQos1PublishMessage(
                     queued.topic(), Unpooled.wrappedBuffer(payloadBytes), packetId, false, queued.retain(), outProps
                 ));
+                // Queued on the client's storage strip, behind the inflight save submitted just now.
+                inflightManager.runAfterQos1Persist(clientId, () -> sessionStateManager.deleteQueued(clientId, storageSeq));
                 flushedAny = true;
                 continue;
             }
@@ -239,10 +260,42 @@ public final class PublishRouter {
             channel.write(MqttPacketFactory.buildQos2PublishMessage(
                 queued.topic(), Unpooled.wrappedBuffer(payloadBytes), packetId, false, queued.retain(), outProps
             ));
+            inflightManager.runAfterQos2Persist(clientId, () -> sessionStateManager.deleteQueued(clientId, storageSeq));
             flushedAny = true;
         }
         if (flushedAny && channel.isActive()) {
             channel.flush();
+        }
+    }
+
+    /**
+     * Sends one retained message to a single subscriber as part of a new subscription. Goes through the
+     * normal delivery path so the granted QoS, Receive Maximum, Maximum Packet Size and the state of the
+     * socket buffer all apply; the RETAIN flag stays set as required for a retained replay.
+     */
+    public void replayRetained(String clientId, RetainedMessage retained) {
+        if (clientId == null || clientId.isBlank() || retained == null) {
+            return;
+        }
+        if (retained.isExpired(System.currentTimeMillis())) {
+            return;
+        }
+        byte[] payload = retained.payload() == null ? new byte[0] : retained.payload();
+        RoutablePayload routable = RoutablePayload.fromBytes(payload);
+        try {
+            deliverToLocalSubscribers(
+                null,
+                retained.topic(),
+                routable,
+                Collections.singleton(clientId),
+                retained.qos(),
+                true,
+                retained.expireAtMs(),
+                MqttProperties.NO_PROPERTIES,
+                true
+            );
+        } finally {
+            routable.release();
         }
     }
 
@@ -342,6 +395,25 @@ public final class PublishRouter {
         long expireAtMs,
         MqttProperties mqtt5Properties
     ) {
+        deliverToLocalSubscribers(sourceClientId, topic, payload, subscribers, publishQos, publishRetain, expireAtMs,
+            mqtt5Properties, false);
+    }
+
+    /**
+     * @param retainedReplay true for a retained message sent because of a subscription: its RETAIN flag is
+     *                       set whatever Retain As Published says (MQTT-3.3.1-9)
+     */
+    private void deliverToLocalSubscribers(
+        String sourceClientId,
+        String topic,
+        RoutablePayload payload,
+        Set<String> subscribers,
+        int publishQos,
+        boolean publishRetain,
+        long expireAtMs,
+        MqttProperties mqtt5Properties,
+        boolean retainedReplay
+    ) {
         if (subscribers.isEmpty()) {
             return;
         }
@@ -361,11 +433,14 @@ public final class PublishRouter {
                     continue;
                 }
                 SubscriptionOptions subOptions = subscriptionRegistry.findMatchingSubscriptionOptions(subscriber, topic);
+                // MQTT-3.8.3-2: No Local is an MQTT 5 per-subscription option and is always honored for that
+                // subscription; without it (and on MQTT 3.1.1) a client receives its own publications.
                 if (subOptions != null && subOptions.noLocal() && sourceClientId != null && sourceClientId.equals(subscriber)) {
                     continue;
                 }
                 int effectiveQos = subOptions == null ? outboundQos : Math.min(outboundQos, subOptions.qos());
-                boolean outRetain = subOptions != null && subOptions.retainAsPublished() && publishRetain;
+                boolean outRetain = retainedReplay
+                    || (subOptions != null && subOptions.retainAsPublished() && publishRetain);
                 int subscriptionId = subOptions == null ? 0 : subOptions.subscriptionId();
 
                 ClientSession session = resolveActiveSubscriberSession(subscriber);
@@ -392,6 +467,19 @@ public final class PublishRouter {
                 }
 
                 Channel channel = session.channel();
+                if (!channel.isWritable() && sessionStateManager != null) {
+                    // Slow consumer: the socket buffer is above the high watermark. QoS 0 is expendable;
+                    // QoS 1/2 wait in the session queue (drained when the buffer is writable again) rather
+                    // than inflating the buffer further.
+                    if (effectiveQos == MqttQoS.AT_MOST_ONCE.value()) {
+                        recordQos0DroppedNotWritable(subscriber);
+                    } else {
+                        sessionStateManager.enqueue(subscriber, new QueuedPublish(
+                            topic, payload.toBytes().clone(), effectiveQos, outRetain, expireAtMs, mqtt5Properties, subscriptionId
+                        ));
+                    }
+                    continue;
+                }
                 boolean isMqtt5 = session.protocolVersion() == MqttVersion.MQTT_5;
                 boolean canUseFastRawFrame = effectiveQos == MqttQoS.AT_MOST_ONCE.value()
                     && !outRetain
@@ -459,6 +547,24 @@ public final class PublishRouter {
             ReferenceCountUtil.safeRelease(preEncodedV5);
             channelsToFlush.clear();
         }
+    }
+
+    /** Number of QoS 0 messages dropped so far because a subscriber's socket buffer was full. */
+    public long qos0DroppedNotWritable() {
+        return qos0DroppedNotWritable.sum();
+    }
+
+    private void recordQos0DroppedNotWritable(String subscriber) {
+        long dropped = qos0DroppedNotWritable.sum() + 1L;
+        qos0DroppedNotWritable.increment();
+        long previous = lastNotWritableLogCount.get();
+        // On the first drop and then every 10_000th: one log line per burst of a sustained slow consumer.
+        if ((dropped == 1L || dropped - previous >= 10_000L)
+            && lastNotWritableLogCount.compareAndSet(previous, dropped)) {
+            logger.warning("[ROUTE][BACKPRESSURE] dropped QoS 0 message for slow consumer clientId=" + subscriber
+                + ", droppedSoFar=" + dropped);
+        }
+        logger.fine(() -> "[ROUTE][BACKPRESSURE] dropped QoS 0 message, clientId=" + subscriber);
     }
 
     private void emitDeliveryTrace(
@@ -557,6 +663,11 @@ public final class PublishRouter {
         return channel != null && channel.pipeline().context(MqttEncoder.class) != null;
     }
 
+    /**
+     * Broker-wide loopback suppression ({@code jmqx.broker.publish.noLocalEnabled}), off by default because
+     * it is not MQTT behavior: it hides a client's own publications from it even when it did not ask for
+     * No Local.
+     */
     private boolean shouldSkipLoopbackDelivery(String sourceClientId, String subscriber) {
         if (!publishNoLocalEnabled) {
             return false;

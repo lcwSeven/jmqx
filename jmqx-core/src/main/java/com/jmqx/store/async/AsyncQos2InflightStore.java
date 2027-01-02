@@ -57,7 +57,7 @@ public class AsyncQos2InflightStore implements Qos2InflightStore {
         if (dropBecauseClosed("saveOutbound")) {
             return;
         }
-        boolean accepted = executor.submit(() -> delegate.saveOutbound(clientId, message));
+        boolean accepted = executor.submit(clientId, () -> delegate.saveOutbound(clientId, message));
         if (accepted) {
             return;
         }
@@ -70,7 +70,7 @@ public class AsyncQos2InflightStore implements Qos2InflightStore {
         if (dropBecauseClosed("removeOutbound")) {
             return;
         }
-        boolean accepted = executor.submit(() -> delegate.removeOutbound(clientId, packetId));
+        boolean accepted = executor.submit(clientId, () -> delegate.removeOutbound(clientId, packetId));
         if (accepted) {
             return;
         }
@@ -83,12 +83,24 @@ public class AsyncQos2InflightStore implements Qos2InflightStore {
         if (dropBecauseClosed("removeOutboundClient")) {
             return;
         }
-        boolean accepted = executor.submit(() -> delegate.removeOutboundClient(clientId));
+        boolean accepted = executor.submit(clientId, () -> delegate.removeOutboundClient(clientId));
         if (accepted) {
             return;
         }
         LOG.warning("[QOS2][ASYNC] enqueue failed, fallback sync removeOutboundClient");
         delegate.removeOutboundClient(clientId);
+    }
+
+    /** Same strip as the client's other writes, so the task lands behind them; see {@link Qos2InflightStore#runAfterPendingWrites}. */
+    @Override
+    public void runAfterPendingWrites(String clientId, Runnable task) {
+        if (executor.isClosed()) {
+            return;
+        }
+        if (!executor.submit(clientId, task)) {
+            LOG.warning("[QOS2][ASYNC] enqueue failed, fallback sync follow-up task");
+            task.run();
+        }
     }
 
     @Override
@@ -106,7 +118,7 @@ public class AsyncQos2InflightStore implements Qos2InflightStore {
         if (dropBecauseClosed("saveInbound")) {
             return;
         }
-        boolean accepted = executor.submit(() -> delegate.saveInbound(clientId, message));
+        boolean accepted = executor.submit(clientId, () -> delegate.saveInbound(clientId, message));
         if (accepted) {
             return;
         }
@@ -119,7 +131,7 @@ public class AsyncQos2InflightStore implements Qos2InflightStore {
         if (dropBecauseClosed("removeInbound")) {
             return;
         }
-        boolean accepted = executor.submit(() -> delegate.removeInbound(clientId, packetId));
+        boolean accepted = executor.submit(clientId, () -> delegate.removeInbound(clientId, packetId));
         if (accepted) {
             return;
         }
@@ -132,7 +144,7 @@ public class AsyncQos2InflightStore implements Qos2InflightStore {
         if (dropBecauseClosed("removeInboundClient")) {
             return;
         }
-        boolean accepted = executor.submit(() -> delegate.removeInboundClient(clientId));
+        boolean accepted = executor.submit(clientId, () -> delegate.removeInboundClient(clientId));
         if (accepted) {
             return;
         }

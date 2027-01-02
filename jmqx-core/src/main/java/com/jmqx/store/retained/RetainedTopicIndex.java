@@ -116,20 +116,25 @@ public final class RetainedTopicIndex {
             return;
         }
         String seg = filterSegments[index];
-        if ("#".equals(seg)) {
+        if ("#".equals(seg) && index > 0) {
             collectAll(node, out);
             return;
         }
         if (node.children == null) {
             return;
         }
-        if ("+".equals(seg)) {
-            boolean nextIsHash = index + 1 < filterSegments.length && "#".equals(filterSegments[index + 1]);
-            for (Node child : node.children.values()) {
-                if (nextIsHash) {
-                    collectAll(child, out);
+        boolean nextIsHash = index + 1 < filterSegments.length && "#".equals(filterSegments[index + 1]);
+        if ("#".equals(seg) || "+".equals(seg)) {
+            boolean reservedRootLevel = index == 0;
+            for (Map.Entry<String, Node> entry : node.children.entrySet()) {
+                // MQTT-4.7.2-1: a leading '#' or '+' never matches a topic that starts with '$'.
+                if (reservedRootLevel && entry.getKey().startsWith("$")) {
+                    continue;
+                }
+                if ("#".equals(seg) || nextIsHash) {
+                    collectAll(entry.getValue(), out);
                 } else {
-                    collectMatching(child, filterSegments, index + 1, out);
+                    collectMatching(entry.getValue(), filterSegments, index + 1, out);
                 }
             }
             return;

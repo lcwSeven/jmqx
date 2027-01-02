@@ -14,7 +14,11 @@ public class BrokerProperties {
     private int workerThreads = 0;
     private int readerIdleSeconds = 120;
     private int maxQos = 2;
-    private boolean publishNoLocalEnabled = true;
+    // Off by default: hiding a client's own publications from it regardless of its subscription options
+    // violates MQTT (No Local is an opt-in per-subscription option in MQTT 5, unknown in 3.1.1).
+    private boolean publishNoLocalEnabled = false;
+    /** Expiry of MQTT 3.1.1 persistent sessions (seconds); 0 = never. */
+    private long persistentSessionExpirySeconds = 604800L;
     private int maxWillPayloadBytes = 1024 * 1024;
     private int maxSubscriptionsPerClient = 1000;
     private boolean websocketEnabled = true;
@@ -311,4 +315,13 @@ public class BrokerProperties {
     public void setRateLimitIdleSeconds(int rateLimitIdleSeconds) {
         this.rateLimitIdleSeconds = rateLimitIdleSeconds;
     }
+
+    public long getPersistentSessionExpirySeconds() {
+        return persistentSessionExpirySeconds;
+    }
+
+    public void setPersistentSessionExpirySeconds(long persistentSessionExpirySeconds) {
+        this.persistentSessionExpirySeconds = persistentSessionExpirySeconds;
+    }
 }
+

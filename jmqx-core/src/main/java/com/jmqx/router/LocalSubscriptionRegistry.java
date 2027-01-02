@@ -312,6 +312,13 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
     }
 
     @Override
+    public Set<String> topicFilters() {
+        // topicRefCount holds exactly the filters with at least one local subscriber; entries are
+        // removed as soon as the count drops to zero.
+        return Set.copyOf(topicRefCount.keySet());
+    }
+
+    @Override
     public SubscriptionOptions findSubscriptionOptions(String clientId, String topicFilter) {
         ClientSubscriptions subscriptions = subscriptionsByClient.get(clientId);
         if (subscriptions == null || topicFilter == null) {
@@ -454,7 +461,11 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
         if (node == null) {
             return;
         }
-        node.collectHash(directSubscribers, sharedSubscribersByGroup);
+        // MQTT-4.7.2-1: at the root, '#' and '+' never match a topic level that starts with '$'.
+        boolean reservedRootLevel = startIndex == 0 && TopicMatcher.startsWithDollar(topic);
+        if (!reservedRootLevel) {
+            node.collectHash(directSubscribers, sharedSubscribersByGroup);
+        }
         int len = topic.length();
         if (startIndex > len) {
             node.collectTerminal(directSubscribers, sharedSubscribersByGroup);
@@ -470,7 +481,7 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
                 collectWildcardMatches(literalChild, topic, nextStart, directSubscribers, sharedSubscribersByGroup);
             }
         }
-        TopicTrieNode wildcardChild = node.getWildcardChild();
+        TopicTrieNode wildcardChild = reservedRootLevel ? null : node.getWildcardChild();
         if (wildcardChild != null) {
             collectWildcardMatches(wildcardChild, topic, nextStart, directSubscribers, sharedSubscribersByGroup);
         }
@@ -480,7 +491,8 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
         if (node == null) {
             return false;
         }
-        if (node.hasHashMatch()) {
+        boolean reservedRootLevel = startIndex == 0 && TopicMatcher.startsWithDollar(topic);
+        if (!reservedRootLevel && node.hasHashMatch()) {
             return true;
         }
         int len = topic.length();
@@ -497,7 +509,7 @@ public class LocalSubscriptionRegistry implements SubscriptionRegistry {
                 return true;
             }
         }
-        TopicTrieNode wildcardChild = node.getWildcardChild();
+        TopicTrieNode wildcardChild = reservedRootLevel ? null : node.getWildcardChild();
         return wildcardChild != null && hasWildcardMatch(wildcardChild, topic, nextStart);
     }
 

@@ -192,8 +192,10 @@ public class DefaultGlobalSubscriptionRegistry implements GlobalSubscriptionRegi
     }
 
     private static final class GlobalTopicBucket {
-        private Set<String> normalNodes;
-        private Map<String, Set<String>> sharedGroupToNodes;
+        // Volatile references to concurrent collections: match() reads them on the optimistic path,
+        // without the lock, while apply() may be mutating them.
+        private volatile Set<String> normalNodes;
+        private volatile Map<String, Set<String>> sharedGroupToNodes;
 
         void add(String nodeId, String sharedGroup) {
             if (sharedGroup == null || sharedGroup.isBlank()) {
@@ -203,8 +205,9 @@ public class DefaultGlobalSubscriptionRegistry implements GlobalSubscriptionRegi
                 normalNodes.add(nodeId);
                 return;
             }
+            // Concurrent map: the match() fast path iterates this without holding the write lock.
             if (sharedGroupToNodes == null) {
-                sharedGroupToNodes = new HashMap<>(4);
+                sharedGroupToNodes = new ConcurrentHashMap<>(4);
             }
             sharedGroupToNodes.computeIfAbsent(sharedGroup, ignored -> ConcurrentHashMap.newKeySet(4)).add(nodeId);
         }
@@ -273,7 +276,9 @@ public class DefaultGlobalSubscriptionRegistry implements GlobalSubscriptionRegi
             if (sharedGroup == null || sharedGroup.isBlank()) {
                 return new TopicKey(NORMAL_PREFIX + topicFilter, topicFilter, null);
             }
-            return new TopicKey(SHARED_PREFIX + sharedGroup + "|" + topicFilter, topicFilter, sharedGroup);
+            // Length-prefixed group: '|' is legal inside a share name, so "a|b" + "c" must not collide
+            // with "a" + "b|c".
+            return new TopicKey(SHARED_PREFIX + sharedGroup.length() + ":" + sharedGroup + topicFilter, topicFilter, sharedGroup);
         }
     }
 }

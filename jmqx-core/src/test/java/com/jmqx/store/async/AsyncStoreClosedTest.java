@@ -45,6 +45,11 @@ class AsyncStoreClosedTest {
             boolean submit(Runnable runnable) {
                 return false;
             }
+
+            @Override
+            boolean submit(String key, Runnable runnable) {
+                return false;
+            }
         };
         AsyncQos1InflightStore store = new AsyncQos1InflightStore(delegate, executor);
 

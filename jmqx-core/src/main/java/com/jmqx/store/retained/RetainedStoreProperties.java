@@ -19,6 +19,9 @@ public class RetainedStoreProperties {
     private int maxPayloadBytes = 1024 * 1024;
     // Overflow strategy (default: EVICT_LRU)
     private RetainedOverflowStrategy overflowStrategy = RetainedOverflowStrategy.EVICT_LRU;
+    /** Caps of what is kept in RocksDB (the maxEntries/maxBytes above only bound the hot cache). */
+    private long maxPersistedEntries = 1_000_000L;
+    private long maxPersistedBytes = 1024L * 1024 * 1024;
 
     public String getRocksdbPath() {
         return rocksdbPath;
@@ -67,4 +70,21 @@ public class RetainedStoreProperties {
     public void setRetainedEnabled(boolean retainedEnabled) {
         this.retainedEnabled = retainedEnabled;
     }
+
+    public long getMaxPersistedEntries() {
+        return maxPersistedEntries;
+    }
+
+    public void setMaxPersistedEntries(long maxPersistedEntries) {
+        this.maxPersistedEntries = maxPersistedEntries;
+    }
+
+    public long getMaxPersistedBytes() {
+        return maxPersistedBytes;
+    }
+
+    public void setMaxPersistedBytes(long maxPersistedBytes) {
+        this.maxPersistedBytes = maxPersistedBytes;
+    }
 }
+
