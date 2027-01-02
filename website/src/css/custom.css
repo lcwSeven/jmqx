@@ -158,6 +158,12 @@
   font-size: 0.92rem;
 }
 
+.navbar__search-input:focus {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 0;
+  box-shadow: 0 0 0 4px var(--jmqx-brand-soft);
+}
+
 .navbar__items--right .navbar__item {
   margin-left: 0.2rem;
 }

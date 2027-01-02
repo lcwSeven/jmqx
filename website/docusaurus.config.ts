@@ -12,6 +12,7 @@ const config: Config = {
   organizationName: 'lcwSeven',
   projectName: 'jmqx',
   trailingSlash: false,
+  clientModules: ['./src/clientModules/searchShortcut.ts'],
 
   onBrokenLinks: 'throw',
 
