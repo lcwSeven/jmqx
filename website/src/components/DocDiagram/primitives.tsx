@@ -1,4 +1,5 @@
 import React, {createContext, useContext, useId, type ReactNode} from 'react';
+import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import styles from './DocDiagram.module.css';
 
 export type Tone = 'emerald' | 'sky' | 'violet' | 'amber' | 'rose' | 'neutral';
@@ -85,6 +86,8 @@ export function DiagramFrame({
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const titleId = `title-${uid}`;
+  const {i18n} = useDocusaurusContext();
+  const isZh = i18n.currentLocale === 'zh-Hans';
 
   // Precompute legend positions right-to-left using CJK-safe width estimates + generous gaps.
   const legendLayout = (() => {
@@ -105,94 +108,103 @@ export function DiagramFrame({
 
   return (
     <figure className={styles.wrapper} role="group" aria-labelledby={titleId}>
-      <DiagramUidContext.Provider value={uid}>
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width={width}
-          height={height}
-          viewBox={`0 0 ${width} ${height}`}
-          role="img"
-          aria-labelledby={titleId}
-          aria-label={ariaLabel}
-          className={styles.svg}>
-          <title id={titleId}>{ariaLabel ?? title}</title>
-          <defs>
-            {(Object.keys(TONE_COLOR) as Tone[]).map((tone) => (
-              <marker
-                key={tone}
-                id={`arr-${tone}-${uid}`}
-                viewBox="0 0 10 10"
-                refX="8.5"
-                refY="5"
-                markerWidth="5.5"
-                markerHeight="5.5"
-                orient="auto-start-reverse">
-                <path d="M0 1.6L8.8 5L0 8.4z" fill={TONE_COLOR[tone].main} />
-              </marker>
-            ))}
-          </defs>
+      <div className={styles.swipeHint} aria-hidden="true">
+        {isZh ? '← 左右滑动查看完整图示 →' : '← Swipe horizontally to view full diagram →'}
+      </div>
+      <div
+        className={styles.scrollArea}
+        tabIndex={0}
+        role="region"
+        aria-label={ariaLabel ?? title}>
+        <DiagramUidContext.Provider value={uid}>
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width={width}
+            height={height}
+            viewBox={`0 0 ${width} ${height}`}
+            role="img"
+            aria-labelledby={titleId}
+            aria-label={ariaLabel}
+            className={styles.svg}>
+            <title id={titleId}>{ariaLabel ?? title}</title>
+            <defs>
+              {(Object.keys(TONE_COLOR) as Tone[]).map((tone) => (
+                <marker
+                  key={tone}
+                  id={`arr-${tone}-${uid}`}
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="5.5"
+                  markerHeight="5.5"
+                  orient="auto-start-reverse">
+                  <path d="M0 1.6L8.8 5L0 8.4z" fill={TONE_COLOR[tone].main} />
+                </marker>
+              ))}
+            </defs>
 
-          <rect x="0" y="0" width={width} height={height} fill="var(--diag-bg)" />
+            <rect x="0" y="0" width={width} height={height} fill="var(--diag-bg)" />
 
-          {/* Minimalist Header */}
-          <text
-            x="28"
-            y="34"
-            fontFamily={FONT_SANS}
-            fontSize="15.5"
-            fontWeight="700"
-            letterSpacing="-0.2"
-            fill="var(--diag-text)">
-            {title}
-          </text>
-          {subtitle && (
+            {/* Minimalist Header */}
             <text
               x="28"
-              y="52"
+              y="34"
               fontFamily={FONT_SANS}
-              fontSize="11"
-              fontWeight="400"
-              fill="var(--diag-text-subtle)">
-              {subtitle}
+              fontSize="15.5"
+              fontWeight="700"
+              letterSpacing="-0.2"
+              fill="var(--diag-text)">
+              {title}
             </text>
-          )}
-
-          {legendLayout.map(({item, x}, i) => (
-            <g key={i} transform={`translate(${x}, 35)`}>
-              <line
-                x1="0"
-                y1="-4"
-                x2="18"
-                y2="-4"
-                stroke={TONE_COLOR[item.tone].main}
-                strokeWidth="2"
-                strokeDasharray={item.dashed ? '4 3' : undefined}
-                strokeLinecap="round"
-              />
+            {subtitle && (
               <text
-                x="24"
-                y="0"
+                x="28"
+                y="52"
                 fontFamily={FONT_SANS}
-                fontSize="10.8"
-                fontWeight="500"
-                fill="var(--diag-text-muted)">
-                {item.label}
+                fontSize="11"
+                fontWeight="400"
+                fill="var(--diag-text-subtle)">
+                {subtitle}
               </text>
-            </g>
-          ))}
+            )}
 
-          <line
-            x1="28"
-            y1="66"
-            x2={width - 28}
-            y2="66"
-            stroke="var(--diag-divider)"
-            strokeWidth="1"
-          />
+            {legendLayout.map(({item, x}, i) => (
+              <g key={i} transform={`translate(${x}, 35)`}>
+                <line
+                  x1="0"
+                  y1="-4"
+                  x2="18"
+                  y2="-4"
+                  stroke={TONE_COLOR[item.tone].main}
+                  strokeWidth="2"
+                  strokeDasharray={item.dashed ? '4 3' : undefined}
+                  strokeLinecap="round"
+                />
+                <text
+                  x="24"
+                  y="0"
+                  fontFamily={FONT_SANS}
+                  fontSize="10.8"
+                  fontWeight="500"
+                  fill="var(--diag-text-muted)">
+                  {item.label}
+                </text>
+              </g>
+            ))}
 
-          {children}
-        </svg>
-      </DiagramUidContext.Provider>
+            <line
+              x1="28"
+              y1="66"
+              x2={width - 28}
+              y2="66"
+              stroke="var(--diag-divider)"
+              strokeWidth="1"
+            />
+
+            {children}
+          </svg>
+        </DiagramUidContext.Provider>
+      </div>
       {caption && <figcaption className={styles.caption}>{caption}</figcaption>}
     </figure>
   );

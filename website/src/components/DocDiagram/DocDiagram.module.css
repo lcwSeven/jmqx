@@ -1,10 +1,24 @@
 .wrapper {
   margin: 1.5rem 0;
   border-radius: 12px;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: hidden;
   border: 1px solid var(--diag-border);
   background: var(--diag-bg);
+}
+
+.swipeHint {
+  display: none;
+}
+
+.scrollArea {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+.scrollArea:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: -2px;
 }
 
 .svg {
@@ -27,7 +41,23 @@
 
 @media (max-width: 760px) {
   .svg {
-    min-width: 640px;
+    min-width: 560px;
+  }
+  .caption {
+    font-size: 0.78rem;
+    padding: 0.5rem 0.75rem;
+  }
+}
+
+@media (max-width: 680px) {
+  .swipeHint {
+    display: block;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.74rem;
+    text-align: center;
+    color: var(--diag-text-subtle);
+    border-bottom: 1px solid var(--diag-divider);
+    background: var(--diag-card);
   }
 }
 

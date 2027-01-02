@@ -96,10 +96,20 @@
   overflow-x: auto;
 }
 
-.svg {
+.svgDesktop {
   display: block;
   width: 100%;
   min-width: 680px;
+  height: auto;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', Helvetica, Arial, sans-serif;
+}
+
+.svgMobile {
+  display: none;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
   height: auto;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei', Helvetica, Arial, sans-serif;
@@ -192,6 +202,49 @@
   }
 }
 
+@media (max-width: 720px) {
+  .svgDesktop {
+    display: none;
+  }
+  .svgMobile {
+    display: block;
+  }
+  .stage {
+    padding: 0.9rem 0.5rem 0.7rem;
+    overflow-x: hidden;
+  }
+  .toolbar {
+    padding: 0.65rem 0.8rem;
+    gap: 0.55rem;
+  }
+  .tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.35rem;
+  }
+  .tab {
+    padding: 0.45rem 0.4rem;
+    font-size: 0.8rem;
+    text-align: center;
+    min-height: 36px;
+  }
+  .controls {
+    width: 100%;
+    justify-content: space-between;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--diag-divider);
+  }
+  .playBtn {
+    min-height: 34px;
+    padding: 0.32rem 0.8rem;
+  }
+  .stripItem {
+    padding: 0.7rem 0.75rem;
+    font-size: 0.8rem;
+  }
+}
+
 @media (max-width: 760px) {
   .strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -202,6 +255,13 @@
   }
   .stripItem:nth-child(4) {
     border-top: 1px solid var(--diag-divider);
+  }
+}
+
+@media (pointer: coarse) {
+  .tab,
+  .playBtn {
+    min-height: 40px;
   }
 }
 
