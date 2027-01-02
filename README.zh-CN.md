@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="website/assets/logo.svg" alt="JMQX" width="84" />
-
-<h1>JMQX</h1>
+<p><img src="website/assets/logo.svg" alt="JMQX" width="96" /></p>
 
 <p><strong>面向 Java 与云原生团队的分布式 MQTT 3.1.1 &amp; 5.0 Broker（Java 25 LTS + Netty 4.2 原生传输）</strong><br />
 低延迟原生网络 · 零外部依赖持久化 · Multi-Raft 存算分离集群 · SQL 规则引擎 / 控制台 / SPI 一体化</p>

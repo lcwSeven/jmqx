@@ -370,15 +370,18 @@ body {
 }
 
 .sidebar-logo-img {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    object-fit: cover;
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    object-fit: contain;
     flex: 0 0 auto;
 }
 
 .sidebar-brand-text {
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
 }
 
 .sidebar-brand-title {

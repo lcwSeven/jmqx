@@ -189,8 +189,9 @@ a:hover {
 }
 
 .site-logo img {
-  inline-size: 2rem;
-  block-size: 2rem;
+  inline-size: 2.125rem;
+  block-size: 2.125rem;
+  display: block;
 }
 
 .version-badge {
@@ -1290,8 +1291,9 @@ a.announcement-pill:hover {
 }
 
 .footer-brand img {
-  inline-size: 2rem;
-  block-size: 2rem;
+  inline-size: 2.375rem;
+  block-size: 2.375rem;
+  display: block;
 }
 
 .footer-col h3 {

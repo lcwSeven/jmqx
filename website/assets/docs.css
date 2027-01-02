@@ -850,7 +850,196 @@ details.sidebar-group > summary.sidebar-group-title:hover {
   .sidebar-list a[aria-current="page"],
   .callout,
   .doc-diagram,
-  .role-card {
+  .role-card,
+  .doc-version-select,
+  .doc-version-banner,
+  .doc-version-banner-cta {
     border-color: Highlight;
   }
+}
+
+/* Brand Group & Version Switcher */
+.docs-brand-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.doc-version-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.doc-version-select {
+  inline-size: fit-content;
+  min-inline-size: 6.8rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-border);
+  border-radius: 999px;
+  padding: 0.34rem 0.72rem;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.doc-version-select:hover {
+  border-color: var(--brand);
+}
+
+.doc-version-select:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.doc-version-select[data-version-status="archived"] {
+  color: light-dark(#b45309, #fbbf24);
+  background: light-dark(rgba(217, 119, 6, 0.1), rgba(245, 158, 11, 0.16));
+  border-color: light-dark(rgba(217, 119, 6, 0.38), rgba(251, 191, 36, 0.42));
+}
+
+.doc-version-select[data-version-status="archived"]:hover {
+  border-color: light-dark(#b45309, #fbbf24);
+}
+
+.doc-version-select[data-version-status="next"] {
+  color: var(--accent-cyan);
+  background: var(--accent-cyan-soft);
+  border-color: light-dark(rgba(2, 132, 199, 0.36), rgba(56, 189, 248, 0.4));
+}
+
+.doc-version-select[data-version-status="next"]:hover {
+  border-color: var(--accent-cyan);
+}
+
+/* Progressive enhancement: branded customizable select (falls back gracefully to OS picker) */
+.doc-version-select,
+.doc-version-select::picker(select) {
+  appearance: base-select;
+}
+
+.doc-version-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.doc-version-select::picker-icon {
+  color: currentColor;
+  font-size: 0.72em;
+  margin-inline-start: 0.15rem;
+}
+
+.doc-version-select::picker(select) {
+  background: var(--surface);
+  color: var(--ink-strong);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  padding: 0.35rem;
+  margin-block-start: 0.4rem;
+  min-inline-size: 11.5rem;
+  font-family: var(--font-sans);
+}
+
+.doc-version-select option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.48rem 0.7rem;
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-strong);
+  cursor: pointer;
+}
+
+.doc-version-select option:hover,
+.doc-version-select option:focus-visible {
+  background: var(--surface-alt);
+}
+
+.doc-version-select option:checked {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.doc-version-select option::checkmark {
+  color: var(--brand);
+  order: 1;
+  margin-inline-start: auto;
+}
+
+@media (max-width: 720px) {
+  .docs-brand-group {
+    gap: 0.45rem;
+  }
+  .doc-version-select {
+    min-inline-size: 5.2rem;
+    padding: 0.28rem 0.55rem;
+    font-size: 0.74rem;
+  }
+}
+
+/* Version Notice Banner */
+.doc-version-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-end: 1.4rem;
+  padding: 0.85rem 1.05rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  border-inline-start-width: 4px;
+  font-size: 0.89rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.doc-version-banner[hidden] {
+  display: none;
+}
+
+.doc-version-banner.is-archived {
+  border-inline-start-color: #d97706;
+  background: light-dark(rgba(217, 119, 6, 0.08), rgba(245, 158, 11, 0.12));
+}
+
+.doc-version-banner.is-next {
+  border-inline-start-color: var(--accent-cyan);
+  background: var(--accent-cyan-soft);
+}
+
+.doc-version-banner-text strong {
+  color: var(--ink-strong);
+}
+
+.doc-version-banner-cta {
+  border: 1px solid var(--brand-border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--brand);
+  padding: 0.35rem 0.8rem;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.doc-version-banner-cta:hover {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+}
+
+.doc-version-banner-cta:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }

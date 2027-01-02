@@ -1,10 +1,16 @@
-// JMQX Official Documentation Portal — Bilingual Modular 6-Group / 18-Page Engine
+// JMQX Official Documentation Portal — Bilingual Modular Versioned Engine
+import { DEFAULT_VERSION, DOCS_VERSIONS } from "./docs/versions.js";
 
 const UI_I18N = {
   "en-US": {
     skip: "Skip to main content",
     navHome: "Home",
     navDocs: "Docs",
+    versionLabel: "Documentation version",
+    versionSwitched: (label) => `Switched documentation to ${label}`,
+    bannerArchived: (ver) => `You are viewing documentation for <strong>JMQX ${ver}</strong> (older release).`,
+    bannerNext: (latest) => `You are viewing unreleased <strong>next (master)</strong> documentation. Some features or config keys are not yet in ${latest}.`,
+    bannerSwitchLatest: (latest) => `Switch to ${latest} (Latest) →`,
     searchPlaceholder: (n) => `Search ${n} guides & config...`,
     searchAria: "Search documentation",
     mobileMenu: "Menu",
@@ -41,6 +47,11 @@ const UI_I18N = {
     skip: "跳转到文档正文",
     navHome: "首页",
     navDocs: "文档",
+    versionLabel: "文档版本",
+    versionSwitched: (label) => `已切换至 ${label} 文档`,
+    bannerArchived: (ver) => `当前正在浏览 <strong>JMQX ${ver}</strong> 历史版本文档。`,
+    bannerNext: (latest) => `当前正在浏览未发布的 <strong>next（master 开发版）</strong> 文档，部分特性或配置项尚未包含在 ${latest} 正式版中。`,
+    bannerSwitchLatest: (latest) => `切换到最新稳定版（${latest}）→`,
     searchPlaceholder: (n) => `搜索 ${n} 篇文档 / 配置...`,
     searchAria: "搜索文档",
     mobileMenu: "目录",
@@ -83,9 +94,28 @@ function normalizeLangParam(val) {
   return null;
 }
 
+function getVersionMeta(versionId) {
+  return DOCS_VERSIONS.find((v) => v.id === versionId) || DOCS_VERSIONS.find((v) => v.id === DEFAULT_VERSION) || DOCS_VERSIONS[0];
+}
+
+function normalizeVersionParam(val) {
+  if (!val) return DEFAULT_VERSION;
+  const lower = val.trim().toLowerCase();
+  if (lower === "latest" || lower === "stable") return DEFAULT_VERSION;
+  if (lower === "next" || lower === "master" || lower === "dev") return "next";
+  const matched = DOCS_VERSIONS.find((v) => {
+    const id = v.id.toLowerCase();
+    const bare = id.replace(/^v/, "");
+    return lower === id || lower === bare || lower === `${id}.0` || lower === `${bare}.0`;
+  });
+  return matched ? matched.id : DEFAULT_VERSION;
+}
+
+const initialParams = new URLSearchParams(window.location.search);
+let currentVersionId = normalizeVersionParam(initialParams.get("ver") || initialParams.get("version"));
 let currentLang = "en-US";
 try {
-  const queryLang = normalizeLangParam(new URLSearchParams(window.location.search).get("lang"));
+  const queryLang = normalizeLangParam(initialParams.get("lang"));
   if (queryLang) {
     currentLang = queryLang;
     localStorage.setItem("jmqx-site-lang", queryLang);
@@ -96,10 +126,13 @@ try {
 } catch {}
 
 const chapterCache = new Map();
+let loadRequestCounter = 0;
 
-async function loadChaptersForLang(lang) {
-  if (chapterCache.has(lang)) return chapterCache.get(lang);
-  const base = lang === "zh-CN" ? "./docs" : "./docs/en";
+async function loadChaptersForVersionAndLang(versionId, lang) {
+  const version = getVersionMeta(versionId);
+  const cacheKey = `${version.id}:${lang}`;
+  if (chapterCache.has(cacheKey)) return chapterCache.get(cacheKey);
+  const base = lang === "zh-CN" ? version.basePath : `${version.basePath}/en`;
   const [startMod, protocolMod, securityMod, rulesMod, opsMod, tuningMod] = await Promise.all([
     import(`${base}/chapters-start.js`),
     import(`${base}/chapters-protocol.js`),
@@ -116,11 +149,13 @@ async function loadChaptersForLang(lang) {
     ...opsMod.OPS_CHAPTERS,
     ...tuningMod.TUNING_CHAPTERS
   ];
-  chapterCache.set(lang, chapters);
+  chapterCache.set(cacheKey, chapters);
   return chapters;
 }
 
 const sidebar = document.getElementById("docs-sidebar");
+const versionBanner = document.getElementById("doc-version-banner");
+const versionSelect = document.getElementById("doc-version-select");
 const articleRoot = document.getElementById("doc-article-root");
 const sourceBar = document.getElementById("doc-source-bar");
 const tocList = document.getElementById("doc-toc");
@@ -257,6 +292,65 @@ function buildSidebar() {
   sidebar.appendChild(extra);
 }
 
+function syncVersionSelect() {
+  if (!versionSelect) return;
+  const dict = t();
+  const currentMeta = getVersionMeta(currentVersionId);
+  versionSelect.innerHTML = "";
+  DOCS_VERSIONS.forEach((v) => {
+    const opt = document.createElement("option");
+    opt.value = v.id;
+    opt.textContent = v.label[currentLang] || v.label["en-US"] || v.shortLabel;
+    if (v.id === currentMeta.id) opt.selected = true;
+    versionSelect.appendChild(opt);
+  });
+  versionSelect.value = currentMeta.id;
+  versionSelect.setAttribute("data-version-status", currentMeta.status);
+  versionSelect.setAttribute("aria-label", dict.versionLabel);
+}
+
+function renderVersionBanner() {
+  if (!versionBanner) return;
+  const currentMeta = getVersionMeta(currentVersionId);
+  const latestMeta = getVersionMeta(DEFAULT_VERSION);
+  const dict = t();
+
+  versionBanner.classList.remove("is-archived", "is-next");
+  if (currentMeta.status === "latest") {
+    versionBanner.hidden = true;
+    versionBanner.innerHTML = "";
+    return;
+  }
+
+  const isNext = currentMeta.status === "next";
+  versionBanner.classList.add(isNext ? "is-next" : "is-archived");
+  const msgHtml = isNext
+    ? dict.bannerNext(latestMeta.shortLabel)
+    : dict.bannerArchived(currentMeta.shortLabel);
+  versionBanner.innerHTML = `
+    <span class="doc-version-banner-text">${msgHtml}</span>
+    <button type="button" class="doc-version-banner-cta" data-switch-latest>${dict.bannerSwitchLatest(latestMeta.shortLabel)}</button>
+  `;
+  versionBanner.querySelector("[data-switch-latest]")?.addEventListener("click", () => {
+    loadAndRender({ version: DEFAULT_VERSION, updateUrl: true, scrollOnLoad: false, announceVersion: true });
+  });
+  versionBanner.hidden = false;
+}
+
+function syncUrlVersion() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("version");
+  if (currentVersionId === DEFAULT_VERSION) {
+    url.searchParams.delete("ver");
+  } else {
+    url.searchParams.set("ver", currentVersionId);
+  }
+  const nextHref = `${url.pathname}${url.search}${url.hash}`;
+  if (nextHref !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+    history.replaceState(null, "", nextHref);
+  }
+}
+
 // 3. Apply Static UI Chrome Labels
 function applyStaticChrome() {
   const dict = t();
@@ -274,6 +368,8 @@ function applyStaticChrome() {
   if (tocAside) tocAside.setAttribute("aria-label", dict.tocAria);
   if (pagerContainer) pagerContainer.setAttribute("aria-label", dict.pagerAria);
   if (langLabel) langLabel.textContent = dict.langNext;
+  syncVersionSelect();
+  renderVersionBanner();
 }
 
 // 4. Theme Toggle (two-state dark/light/system)
@@ -354,9 +450,10 @@ function bindHeadingAnchors(root) {
     btn.textContent = "#";
     btn.setAttribute("aria-label", dict.copyLinkAria(label));
     btn.addEventListener("click", async () => {
-      const url = `${window.location.origin}${window.location.pathname}#${heading.id}`;
+      const url = new URL(window.location.href);
+      url.hash = `#${heading.id}`;
       try {
-        await navigator.clipboard.writeText(url);
+        await navigator.clipboard.writeText(url.toString());
         btn.classList.add("is-copied");
         announce(t().linkCopied);
         setTimeout(() => btn.classList.remove("is-copied"), 1200);
@@ -373,7 +470,8 @@ function resolveGithubSourceUrl(source) {
   const candidate = source.split("·")[0].trim();
   if (!/^(docs|deploy|jmqx-|examples)\//.test(candidate) || candidate.includes(" ")) return null;
   const isDir = candidate.endsWith("/");
-  return `https://github.com/lcwSeven/jmqx/${isDir ? "tree" : "blob"}/master/${candidate}`;
+  const gitRef = getVersionMeta(currentVersionId).gitRef || "master";
+  return `https://github.com/lcwSeven/jmqx/${isDir ? "tree" : "blob"}/${gitRef}/${candidate}`;
 }
 
 function buildToc() {
@@ -478,8 +576,11 @@ function activateHash(hash, shouldScroll = true) {
     }
   });
 
+  const currentMeta = getVersionMeta(currentVersionId);
   if (mobileCurrent) mobileCurrent.textContent = chapter.title;
-  document.title = `${chapter.title} — ${dict.titleSuffix}`;
+  document.title = currentMeta.status === "latest"
+    ? `${chapter.title} — ${dict.titleSuffix}`
+    : `${chapter.title} (${currentMeta.shortLabel}) — ${dict.titleSuffix}`;
   setSidebarOpen(false);
 
   if (shouldScroll) {
@@ -576,14 +677,30 @@ function renderSearch(query) {
   searchResults.hidden = false;
 }
 
-// 8. Language Switcher (persists across index.html and docs.html)
-async function setLanguage(lang, { persist = true, scrollOnLoad = false } = {}) {
+// 8. Version & Language Switcher (persists language across index.html and docs.html)
+async function loadAndRender({
+  version = currentVersionId,
+  lang = currentLang,
+  persistLang = false,
+  updateUrl = false,
+  scrollOnLoad = false,
+  announceVersion = false
+} = {}) {
+  const targetVersion = normalizeVersionParam(version);
   const targetLang = lang === "zh-CN" ? "zh-CN" : "en-US";
+  const requestId = ++loadRequestCounter;
+
+  const chapters = await loadChaptersForVersionAndLang(targetVersion, targetLang);
+  if (requestId !== loadRequestCounter) return;
+
+  currentVersionId = targetVersion;
   currentLang = targetLang;
-  if (persist) {
+  if (persistLang) {
     try { localStorage.setItem("jmqx-site-lang", targetLang); } catch {}
   }
-  allChapters = await loadChaptersForLang(targetLang);
+  if (updateUrl) syncUrlVersion();
+
+  allChapters = chapters;
   applyStaticChrome();
   rebuildIndex();
   buildSidebar();
@@ -592,17 +709,37 @@ async function setLanguage(lang, { persist = true, scrollOnLoad = false } = {}) 
   if (searchInput && searchResults && !searchResults.hidden && searchInput.value.trim()) {
     renderSearch(searchInput.value);
   }
+  if (announceVersion) {
+    const meta = getVersionMeta(currentVersionId);
+    const label = meta.label[currentLang] || meta.label["en-US"] || meta.shortLabel;
+    announce(t().versionSwitched(label));
+  }
 }
+
+versionSelect?.addEventListener("change", () => {
+  loadAndRender({ version: versionSelect.value, updateUrl: true, scrollOnLoad: false, announceVersion: true });
+});
 
 document.getElementById("lang-toggle")?.addEventListener("click", () => {
   const next = currentLang === "en-US" ? "zh-CN" : "en-US";
-  setLanguage(next, { persist: true, scrollOnLoad: false });
+  loadAndRender({ lang: next, persistLang: true, updateUrl: false, scrollOnLoad: false });
 });
 
 window.addEventListener("storage", (e) => {
   if (e.key === "color-scheme") setColorSchemeMeta(e.newValue);
   if (e.key === "jmqx-site-lang" && (e.newValue === "zh-CN" || e.newValue === "en-US")) {
-    setLanguage(e.newValue, { persist: false, scrollOnLoad: false });
+    loadAndRender({ lang: e.newValue, persistLang: false, updateUrl: false, scrollOnLoad: false });
+  }
+});
+
+window.addEventListener("popstate", () => {
+  const params = new URLSearchParams(window.location.search);
+  const nextVer = normalizeVersionParam(params.get("ver") || params.get("version"));
+  const nextLang = normalizeLangParam(params.get("lang")) || currentLang;
+  if (nextVer !== currentVersionId || nextLang !== currentLang) {
+    loadAndRender({ version: nextVer, lang: nextLang, persistLang: false, updateUrl: false, scrollOnLoad: false });
+  } else {
+    activateHash(window.location.hash, true);
   }
 });
 
@@ -644,4 +781,4 @@ document.addEventListener("keydown", (e) => {
 });
 
 // Boot
-setLanguage(currentLang, { persist: false, scrollOnLoad: Boolean(window.location.hash) });
+loadAndRender({ version: currentVersionId, lang: currentLang, persistLang: false, updateUrl: false, scrollOnLoad: Boolean(window.location.hash) });

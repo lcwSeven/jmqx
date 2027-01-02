@@ -13,9 +13,9 @@
   <meta name="description" content="Official JMQX documentation: 18 guides covering download, quick start, client SDKs, MQTT 5.0, persistence, auth &amp; ACL, SQL rule engine, SPI plugins, clustering, Helm &amp; Kubernetes, log tracing, OpenAPI 3.0.3, JMH benchmarks, and YAML configuration reference.">
   <link rel="canonical" href="https://lcwseven.github.io/jmqx/docs.html">
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
-  <link rel="stylesheet" href="assets/styles.css?v=1.2.0">
-  <link rel="stylesheet" href="assets/docs.css?v=1.2.0">
-  <script type="module" src="assets/docs.js"></script>
+  <link rel="stylesheet" href="assets/styles.css?v=1.2.1">
+  <link rel="stylesheet" href="assets/docs.css?v=1.2.1">
+  <script type="module" src="assets/docs.js?v=1.2.1"></script>
 </head>
 <body>
   <a class="skip-link" href="#docs-main" data-doc-i18n="skip">Skip to main content</a>
@@ -23,11 +23,20 @@
   <!-- Docs Header -->
   <header class="site-header">
     <div class="container header-inner">
-      <a class="site-logo" href="index.html">
-        <img src="assets/logo.svg" alt="" width="32" height="32">
-        <span>JMQX</span>
-        <span class="version-badge">v1.2 Docs</span>
-      </a>
+      <div class="docs-brand-group">
+        <a class="site-logo" href="index.html" aria-label="JMQX home">
+          <img src="assets/logo.svg" alt="JMQX" width="34" height="34">
+        </a>
+        <div class="doc-version-wrap">
+          <label class="sr-only" for="doc-version-select" data-doc-i18n="versionLabel">Documentation version</label>
+          <select id="doc-version-select" name="version" class="doc-version-select" aria-label="Documentation version" data-version-status="latest">
+            <option value="v1.2" selected>v1.2 (Latest)</option>
+            <option value="next">next (master)</option>
+            <option value="v1.1">v1.1</option>
+            <option value="v1.0">v1.0</option>
+          </select>
+        </div>
+      </div>
 
       <div class="docs-header-actions">
         <nav class="docs-nav-links" aria-label="Primary">
@@ -93,6 +102,7 @@
 
     <!-- Main Documentation Body -->
     <main class="docs-main" id="docs-main">
+      <div class="doc-version-banner" id="doc-version-banner" role="note" hidden></div>
       <article class="doc-chapter is-active" id="doc-article-root"></article>
       <div class="doc-source-bar" id="doc-source-bar"></div>
       <nav class="doc-pager" id="doc-pager" aria-label="Chapter navigation"></nav>

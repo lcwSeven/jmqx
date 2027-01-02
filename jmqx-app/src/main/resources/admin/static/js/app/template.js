@@ -19,8 +19,8 @@ export const adminTemplate = `
             <div class="login-showcase-glow"></div>
             <div class="login-showcase-content">
               <div class="login-brand-row">
-                <img class="login-showcase-logo" src="/admin/image/logo.png" alt="JMQX logo"/>
-                <span class="brand-version-pill">v1.0</span>
+                <img class="login-showcase-logo" src="/admin/image/logo.png" alt="JMQX"/>
+                <span class="brand-version-pill">v1.2</span>
               </div>
               <div class="login-showcase-badge">{{ tr('login.showcase.badge') }}</div>
               <h1 class="login-showcase-title">{{ tr('login.showcase.title') }}</h1>
@@ -95,7 +95,7 @@ export const adminTemplate = `
           <div class="sidebar-brand" @click="setMenu('overview')">
             <img class="sidebar-logo-img" src="/admin/image/logo.png" alt="JMQX"/>
             <div v-if="!sidebarCollapsed" class="sidebar-brand-text">
-              <div class="sidebar-brand-title">JMQX <span class="brand-version-pill">v1.0</span></div>
+              <div class="sidebar-brand-title"><span class="brand-version-pill">v1.2</span></div>
               <div class="sidebar-brand-sub">{{ tr('app.brand.subtitle') }}</div>
             </div>
           </div>

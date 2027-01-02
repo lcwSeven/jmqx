@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="website/assets/logo.svg" alt="JMQX" width="84" />
-
-<h1>JMQX</h1>
+<p><img src="website/assets/logo.svg" alt="JMQX" width="96" /></p>
 
 <p><strong>A cloud-native, distributed MQTT 3.1.1 &amp; 5.0 broker built on Java 25 LTS and Netty 4.2 native transport</strong><br />
 Low-latency networking · Zero-external-dependency persistence · Multi-Raft Core/Replicant clustering · Built-in SQL rules, Console &amp; SPI</p>
