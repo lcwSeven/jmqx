@@ -1,0 +1,853 @@
+openapi: 3.0.3
+info:
+  title: JMQX Admin & Observability API
+  version: 1.1.0
+  description: |
+    REST API exposed by the embedded JMQX admin panel listener (default `http://127.0.0.1:18081`).
+    Covers health and readiness probes, Prometheus metrics, console authentication, node/cluster
+    inspection, subscriptions, retained messages, live log tracing, SQL rule engine management,
+    and graceful drain control.
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+  contact:
+    name: JMQX
+    url: https://github.com/lcwSeven/jmqx
+
+servers:
+  - url: http://127.0.0.1:18081
+    description: Default local loopback admin listener
+
+tags:
+  - name: Probes
+    description: Liveness, readiness, and Prometheus metrics endpoints
+  - name: Auth
+    description: Admin console authentication and session endpoints
+  - name: Node
+    description: Node runtime status and graceful drain control
+  - name: Cluster
+    description: Dynamic cluster membership inspection
+  - name: Subscriptions
+    description: Active MQTT subscription listing and filtering
+  - name: Retained
+    description: Retained message inspection and deletion
+  - name: Traces
+    description: Real-time MQTT lifecycle log tracing
+  - name: Rules
+    description: SQL rule engine hot management
+
+components:
+  securitySchemes:
+    BearerSession:
+      type: http
+      scheme: bearer
+      description: Console session token issued by `POST /api/v1/admin/login`
+    BasicAuth:
+      type: http
+      scheme: basic
+      description: HTTP Basic authentication using admin console credentials
+    InternalToken:
+      type: apiKey
+      in: header
+      name: X-Jmqx-Internal-Token
+      description: Shared secret accepted on `/api/v1/internal/*` endpoints when configured
+
+  schemas:
+    NodeStatus:
+      type: object
+      properties:
+        nodeId:
+          type: string
+        nodeRole:
+          type: string
+          example: CORE
+        nodeIp:
+          type: string
+        javaVersion:
+          type: string
+          example: 25
+        activeConnections:
+          type: integer
+        activeSessions:
+          type: integer
+        activeSubscriptions:
+          type: integer
+        retainedCount:
+          type: integer
+        activeTraces:
+          type: integer
+        inboundBytes:
+          type: integer
+          format: int64
+        outboundBytes:
+          type: integer
+          format: int64
+        uptimeMs:
+          type: integer
+          format: int64
+        websocketPort:
+          type: integer
+        websocketPath:
+          type: string
+          example: /mqtt
+        draining:
+          type: boolean
+        heapUsedBytes:
+          type: integer
+          format: int64
+        heapMaxBytes:
+          type: integer
+          format: int64
+        ruleCount:
+          type: integer
+
+    SubscriptionItem:
+      type: object
+      properties:
+        clientId:
+          type: string
+        username:
+          type: string
+        nodeId:
+          type: string
+        topic:
+          type: string
+        qos:
+          type: integer
+          enum: [0, 1, 2]
+        sharedGroup:
+          type: string
+        cleanStart:
+          type: boolean
+        protocolVersion:
+          type: string
+          example: MQTT_5
+
+    SubscriptionListResponse:
+      type: object
+      properties:
+        total:
+          type: integer
+        subscriptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubscriptionItem'
+
+    RetainedMessageItem:
+      type: object
+      properties:
+        topic:
+          type: string
+        qos:
+          type: integer
+          enum: [0, 1, 2]
+        payloadSize:
+          type: integer
+        payloadText:
+          type: string
+        isBinary:
+          type: boolean
+        truncated:
+          type: boolean
+        expireAtMs:
+          type: integer
+          format: int64
+
+    RetainedListResponse:
+      type: object
+      properties:
+        total:
+          type: integer
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/RetainedMessageItem'
+        metrics:
+          type: object
+          additionalProperties: true
+
+    DeleteRetainedRequest:
+      type: object
+      required:
+        - topic
+      properties:
+        topic:
+          type: string
+          example: sensors/room1/temp
+
+    CreateTraceRequest:
+      type: object
+      required:
+        - name
+        - filter
+      properties:
+        name:
+          type: string
+          example: debug-device-1
+        type:
+          type: string
+          enum: [clientid, topic, ip_address]
+          default: clientid
+        filter:
+          type: string
+          example: device-1
+        payloadFormat:
+          type: string
+          enum: [text, hex]
+          default: text
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+        durationMinutes:
+          type: integer
+          default: 30
+          maximum: 10080
+
+    LogTraceRule:
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+        filter:
+          type: string
+        payloadFormat:
+          type: string
+        status:
+          type: string
+          example: RUNNING
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+        entryCount:
+          type: integer
+
+    LogTraceEntry:
+      type: object
+      properties:
+        timestamp:
+          type: integer
+          format: int64
+        level:
+          type: string
+        event:
+          type: string
+        clientId:
+          type: string
+        clientIp:
+          type: string
+        username:
+          type: string
+        topic:
+          type: string
+        qos:
+          type: integer
+        retain:
+          type: boolean
+        payload:
+          type: string
+        detail:
+          type: string
+
+    LogTraceLogsResponse:
+      type: object
+      properties:
+        trace:
+          $ref: '#/components/schemas/LogTraceRule'
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogTraceEntry'
+
+    ClusterMember:
+      type: object
+      properties:
+        nodeId:
+          type: string
+        role:
+          type: string
+        messageEndpoint:
+          type: string
+        rpcEndpoint:
+          type: string
+        lastHeartbeatMs:
+          type: integer
+          format: int64
+
+    ClusterMembersResponse:
+      type: object
+      properties:
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClusterMember'
+
+    RuleSinkConfig:
+      type: object
+      required:
+        - type
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: [log, republish, webhook, kafka, jdbc]
+        topic:
+          type: string
+        qos:
+          type: integer
+          enum: [0, 1, 2]
+        retain:
+          type: boolean
+        url:
+          type: string
+        timeoutMs:
+          type: integer
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        bootstrapServers:
+          type: string
+        keyField:
+          type: string
+        acks:
+          type: string
+        compressionType:
+          type: string
+        jdbcUrl:
+          type: string
+        username:
+          type: string
+        password:
+          type: string
+        sql:
+          type: string
+        maxPoolSize:
+          type: integer
+        paramFields:
+          type: array
+          items:
+            type: string
+
+    UpsertRuleRequest:
+      type: object
+      required:
+        - id
+        - sql
+      properties:
+        id:
+          type: string
+          example: high-temp-alert
+        sql:
+          type: string
+          example: SELECT clientid, payload.temp AS temp FROM "sensors/+" WHERE payload.temp > 80
+        enabled:
+          type: boolean
+          default: true
+        sinks:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleSinkConfig'
+
+    RuleDefinition:
+      type: object
+      properties:
+        id:
+          type: string
+        sql:
+          type: string
+        enabled:
+          type: boolean
+        metrics:
+          type: object
+          additionalProperties: true
+        sinks:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+
+    DrainRequest:
+      type: object
+      properties:
+        ratePerSecond:
+          type: integer
+          default: 500
+
+    DrainStatus:
+      type: object
+      properties:
+        draining:
+          type: boolean
+        ratePerSecond:
+          type: integer
+        remainingSessions:
+          type: integer
+        startedAtMs:
+          type: integer
+          format: int64
+        disconnectedSessions:
+          type: integer
+          format: int64
+
+    LoginRequest:
+      type: object
+      required:
+        - username
+        - password
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+
+    LoginResponse:
+      type: object
+      properties:
+        authenticated:
+          type: boolean
+        token:
+          type: string
+        username:
+          type: string
+        role:
+          type: string
+        expiresAt:
+          type: integer
+          format: int64
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+
+security:
+  - BearerSession: []
+  - BasicAuth: []
+
+paths:
+  /healthz:
+    get:
+      tags: [Probes]
+      summary: Liveness probe
+      security: []
+      responses:
+        '200':
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: UP
+
+  /readyz:
+    get:
+      tags: [Probes]
+      summary: Readiness probe
+      security: []
+      responses:
+        '200':
+          description: Node is ready to accept traffic
+        '503':
+          description: Node is starting or draining
+
+  /metrics:
+    get:
+      tags: [Probes]
+      summary: Prometheus metrics scrape endpoint
+      security: []
+      responses:
+        '200':
+          description: Prometheus text exposition format
+          content:
+            text/plain:
+              schema:
+                type: string
+        '503':
+          description: Metrics registry unavailable
+
+  /api/v1/admin/login:
+    post:
+      tags: [Auth]
+      summary: Authenticate and issue a console session token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login succeeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          description: Invalid credentials
+        '429':
+          description: Temporarily locked out after repeated failures
+
+  /api/v1/admin/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the active console session token
+      responses:
+        '200':
+          description: Logout succeeded
+
+  /api/v1/admin/session:
+    get:
+      tags: [Auth]
+      summary: Inspect current authenticated principal and dashboard token
+      responses:
+        '200':
+          description: Current session info
+
+  /api/v1/admin/password:
+    put:
+      tags: [Auth]
+      summary: Update the admin console password and revoke active sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - currentPassword
+                - newPassword
+              properties:
+                currentPassword:
+                  type: string
+                newPassword:
+                  type: string
+                confirmPassword:
+                  type: string
+      responses:
+        '200':
+          description: Password updated
+        '400':
+          description: Validation error or wrong current password
+        '429':
+          description: Temporarily locked out
+
+  /api/v2/status:
+    get:
+      tags: [Node]
+      summary: Get live node runtime status and counters
+      responses:
+        '200':
+          description: Node status snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeStatus'
+
+  /api/v2/cluster/members:
+    get:
+      tags: [Cluster]
+      summary: List active cluster members from the membership registry
+      responses:
+        '200':
+          description: Active cluster members
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClusterMembersResponse'
+
+  /api/v2/node/drain:
+    get:
+      tags: [Node]
+      summary: Get current graceful drain status
+      responses:
+        '200':
+          description: Drain status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrainStatus'
+    post:
+      tags: [Node]
+      summary: Start graceful node draining
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DrainRequest'
+      responses:
+        '200':
+          description: Drain initiated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrainStatus'
+        '503':
+          description: Drain controller unavailable
+
+  /api/v2/subscriptions:
+    get:
+      tags: [Subscriptions]
+      summary: List active subscriptions with optional clientId/topic filters
+      parameters:
+        - name: clientId
+          in: query
+          schema:
+            type: string
+        - name: topic
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Matching subscriptions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionListResponse'
+
+  /api/v2/retained:
+    get:
+      tags: [Retained]
+      summary: List non-expired retained messages with optional topic filter
+      parameters:
+        - name: topic
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Matching retained messages
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetainedListResponse'
+
+  /api/v2/retained/delete:
+    post:
+      tags: [Retained]
+      summary: Delete a retained message by exact topic
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteRetainedRequest'
+      responses:
+        '200':
+          description: Retained message deleted
+        '400':
+          description: Missing topic
+        '503':
+          description: Retained store unavailable
+
+  /api/v2/traces:
+    get:
+      tags: [Traces]
+      summary: List configured log trace rules
+      responses:
+        '200':
+          description: Trace list
+    post:
+      tags: [Traces]
+      summary: Create a new log trace rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTraceRequest'
+      responses:
+        '200':
+          description: Trace created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogTraceRule'
+        '503':
+          description: Log trace manager unavailable
+
+  /api/v2/traces/{name}:
+    get:
+      tags: [Traces]
+      summary: Get a single log trace rule by name
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Trace rule summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogTraceRule'
+        '404':
+          description: Trace not found
+    delete:
+      tags: [Traces]
+      summary: Delete a log trace rule
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Trace deleted
+        '404':
+          description: Trace not found
+
+  /api/v2/traces/{name}/stop:
+    post:
+      tags: [Traces]
+      summary: Stop an active log trace rule
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Trace stopped
+        '404':
+          description: Trace not found
+
+  /api/v2/traces/{name}/clear:
+    post:
+      tags: [Traces]
+      summary: Clear buffered log entries for a trace rule
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Trace logs cleared
+        '404':
+          description: Trace not found
+
+  /api/v2/traces/{name}/logs:
+    get:
+      tags: [Traces]
+      summary: Query captured log trace entries
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: event
+          in: query
+          schema:
+            type: string
+            default: all
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 500
+      responses:
+        '200':
+          description: Trace entries snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogTraceLogsResponse'
+        '404':
+          description: Trace not found
+
+  /api/v2/traces/{name}/download:
+    get:
+      tags: [Traces]
+      summary: Export captured log entries as plain text log payload
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Downloadable trace log content
+        '404':
+          description: Trace not found
+
+  /api/v2/rules:
+    get:
+      tags: [Rules]
+      summary: List SQL rules and sink metrics
+      responses:
+        '200':
+          description: Rule definitions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rules:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RuleDefinition'
+    post:
+      tags: [Rules]
+      summary: Validate and create or update a SQL rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertRuleRequest'
+      responses:
+        '200':
+          description: Rule saved
+        '400':
+          description: Invalid SQL or missing required fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Rule engine unavailable
+
+  /api/v2/rules/{id}:
+    delete:
+      tags: [Rules]
+      summary: Delete a SQL rule by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Rule deleted
+        '400':
+          description: Missing rule ID

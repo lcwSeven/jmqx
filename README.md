@@ -25,6 +25,7 @@ All guides, deployment playbooks, tuning best practices, and configuration refer
 - **Configuration Reference**: https://lcwseven.github.io/jmqx/docs.html#config
 - **Changelog**: [CHANGELOG.md](CHANGELOG.md) (English, primary) · [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) (简体中文) — current release **v1.1.0** (protocol conformance, reliability and console security hardening; read the upgrade notes before updating from 1.0.0)
 - **Architecture Design (Contributors)**: [docs/10-architecture-design.md](docs/10-architecture-design.md)
+- **REST API (OpenAPI 3.0.3)**: [docs/openapi.yaml](docs/openapi.yaml)
 
 ## Key Capabilities
 

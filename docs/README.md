@@ -11,5 +11,6 @@
 - [JMQX 性能优化路线图](09-performance-roadmap.md)
 - [JMQX 架构设计方案](10-architecture-design.md)
 - [Java 代码规范与工程标准（Code Style）](CODE_STYLE.md)
+- [REST API OpenAPI 3.0.3 规范](openapi.yaml)
 - [里程碑：单节点 30 万连接](milestone-300k-single-node.md)
 - [更新日志（中文）](../CHANGELOG.zh-CN.md) / [Changelog (English)](../CHANGELOG.md)

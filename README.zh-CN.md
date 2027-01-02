@@ -24,6 +24,7 @@
 - **最佳实践**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#best-practices
 - **配置参考**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#config
 - **架构设计文档（开发者向）**：[docs/10-architecture-design.md](docs/10-architecture-design.md)
+- **REST API 契约（OpenAPI 3.0.3）**：[docs/openapi.yaml](docs/openapi.yaml)
 - **更新日志**：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)（中文）· [CHANGELOG.md](CHANGELOG.md)（English，主版本）— 当前版本 **v1.1.0**（协议一致性、可靠性与控制台安全加固；从 1.0.0 升级前请先看开头的升级提示）
 
 ## 核心特性
