@@ -33,6 +33,8 @@ import com.jmqx.rule.RuleEngine;
 import com.jmqx.rule.RuleMessage;
 import com.jmqx.session.ClientSession;
 import com.jmqx.session.SessionRegistry;
+import com.jmqx.spi.BrokerHookRegistry;
+import com.jmqx.spi.MessagePublishedEvent;
 import com.jmqx.store.retained.RetainedMessage;
 import com.jmqx.store.retained.RetainedMessageStore;
 import com.jmqx.trace.LogTraceManager;
@@ -69,6 +71,7 @@ final class PublishAndQosProcessor {
     private final SecurityPipelineMetrics securityPipelineMetrics;
     private final BrokerSessionCoordinator sessionCoordinator;
     private final AtomicBoolean closed;
+    private final BrokerHookRegistry hookRegistry;
     private final boolean retainedEnabled;
     private final int maxAllowedQos;
     private final Logger log;
@@ -94,6 +97,7 @@ final class PublishAndQosProcessor {
         SecurityPipelineMetrics securityPipelineMetrics,
         BrokerSessionCoordinator sessionCoordinator,
         AtomicBoolean closed,
+        BrokerHookRegistry hookRegistry,
         Logger log
     ) {
         this.sessionRegistry = sessionRegistry;
@@ -112,6 +116,7 @@ final class PublishAndQosProcessor {
         this.securityPipelineMetrics = securityPipelineMetrics;
         this.sessionCoordinator = sessionCoordinator;
         this.closed = closed;
+        this.hookRegistry = hookRegistry == null ? BrokerHookRegistry.empty() : hookRegistry;
         this.log = log;
     }
 
@@ -331,7 +336,8 @@ final class PublishAndQosProcessor {
     ) {
         RuleEngine engine = evaluateRules ? this.ruleEngine : null;
         boolean ruleActive = engine != null && engine.hasEnabledRules();
-        boolean needBytes = (retain && retainedEnabled) || shouldBridgeTopic(topic) || ruleActive;
+        boolean hooksActive = !hookRegistry.isEmpty();
+        boolean needBytes = (retain && retainedEnabled) || shouldBridgeTopic(topic) || ruleActive || hooksActive;
         byte[] materialized = needBytes ? payload.toBytes() : null;
         if (retain && retainedEnabled) {
             if (expireAtMs > 0L && materialized != null) {
@@ -340,6 +346,17 @@ final class PublishAndQosProcessor {
             retainedCommandReplicator.submitRetainedWithClusterSync(topic, materialized, qos, expireAtMs);
         }
         publishRouter.routeMessage(clientId, topic, payload, qos, retain, expireAtMs, mqtt5Properties);
+        if (hooksActive) {
+            hookRegistry.fireMessagePublished(new MessagePublishedEvent(
+                clientId,
+                resolveUsername(clientId),
+                topic,
+                materialized != null ? materialized : payload.toBytes(),
+                qos,
+                retain,
+                System.currentTimeMillis()
+            ));
+        }
         if (ruleActive) {
             engine.onPublish(new RuleMessage(
                 clientId,

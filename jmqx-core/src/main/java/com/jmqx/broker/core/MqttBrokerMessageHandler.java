@@ -33,6 +33,8 @@ import com.jmqx.router.global.GlobalSubscriptionRegistry;
 import com.jmqx.rule.RuleEngine;
 import com.jmqx.session.SessionRegistry;
 import com.jmqx.session.SessionStateManager;
+import com.jmqx.spi.BrokerHookRegistry;
+import com.jmqx.spi.BrokerLifecycleHook;
 import com.jmqx.store.mqueue.OfflineMQueueStore;
 import com.jmqx.store.qos.Qos1InflightStore;
 import com.jmqx.store.qos.Qos2InflightStore;
@@ -91,6 +93,7 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
     private final PublishAndQosProcessor publishAndQosProcessor;
     private final ConnectProcessor connectProcessor;
     private final SubscriptionProcessor subscriptionProcessor;
+    private final BrokerHookRegistry hookRegistry;
 
     public MqttBrokerMessageHandler(
         SessionRegistry sessionRegistry,
@@ -165,6 +168,7 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         this.connectAuthExecutor = new VirtualThreadBulkheadExecutor("jmqx-connect-auth", 256, 2048, 100L);
         this.publishAclExecutor = new VirtualThreadBulkheadExecutor("jmqx-publish-acl", 512, 4096, 100L);
         this.securityPipelineMetrics = new SecurityPipelineMetrics(LOG);
+        this.hookRegistry = BrokerHookRegistry.loadFromServiceLoader();
 
         AtomicReference<PublishAndQosProcessor> publishProcessorRef = new AtomicReference<>();
         MqttProtocolSupport.InternalPublishCallback deferredPublish =
@@ -200,6 +204,7 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             resolvedNodeId,
             this.closed,
             deferredPublish,
+            this.hookRegistry,
             LOG
         );
         this.publishAndQosProcessor = new PublishAndQosProcessor(
@@ -219,6 +224,7 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             this.securityPipelineMetrics,
             this.sessionCoordinator,
             this.closed,
+            this.hookRegistry,
             LOG
         );
         publishProcessorRef.set(this.publishAndQosProcessor);
@@ -245,6 +251,7 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             normalizedMaxAllowedQos,
             retainedEnabled,
             resolvedMaxWillBytes,
+            this.hookRegistry,
             LOG
         );
         this.subscriptionProcessor = new SubscriptionProcessor(
@@ -333,6 +340,14 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
         return inflightManager;
     }
 
+    public BrokerHookRegistry hookRegistry() {
+        return hookRegistry;
+    }
+
+    public void addLifecycleHook(BrokerLifecycleHook hook) {
+        hookRegistry.register(hook);
+    }
+
     /**
      * Re-announces every topic filter that still has a local subscriber to the cluster route table
      * after a metadata RESET.
@@ -418,6 +433,7 @@ public class MqttBrokerMessageHandler implements BrokerMessageHandler {
             Thread.currentThread().interrupt();
             maintenanceExecutor.shutdownNow();
         } finally {
+            hookRegistry.close();
             inflightManager.close();
             timerWheel.stop();
         }

@@ -10,6 +10,7 @@
     <packaging>pom</packaging>
 
     <modules>
+        <module>jmqx-spi</module>
         <module>jmqx-common</module>
         <module>jmqx-protocol</module>
         <module>jmqx-rule</module>
@@ -34,6 +35,7 @@
         <logback.version>1.4.14</logback.version>
         <snakeyaml.version>2.2</snakeyaml.version>
         <junit.jupiter.version>5.10.2</junit.jupiter.version>
+        <jmh.version>1.37</jmh.version>
         <checkstyle.version>10.21.4</checkstyle.version>
         <checkstyle.plugin.version>3.6.0</checkstyle.plugin.version>
         <spotless.plugin.version>3.12.0</spotless.plugin.version>

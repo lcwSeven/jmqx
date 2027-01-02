@@ -16,6 +16,9 @@
 
 package com.jmqx.bridge;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 /**
  * @author liucaiwen
  * @date 2026/4/7
@@ -24,6 +27,7 @@ public class BridgeProperties {
     private boolean enabled = false;
     private String types = "";
     private String topicFilters = "";
+    private Map<String, String> customProperties = new LinkedHashMap<>();
 
     private boolean async = true;
     private int asyncQueueCapacity = 10000;
@@ -294,5 +298,20 @@ public class BridgeProperties {
 
     public void setMysqlPoolMaxLifetimeMs(long mysqlPoolMaxLifetimeMs) {
         this.mysqlPoolMaxLifetimeMs = mysqlPoolMaxLifetimeMs;
+    }
+
+    public Map<String, String> getCustomProperties() {
+        return customProperties;
+    }
+
+    public void setCustomProperties(Map<String, String> customProperties) {
+        this.customProperties = customProperties == null ? new LinkedHashMap<>() : new LinkedHashMap<>(customProperties);
+    }
+
+    public void putCustomProperty(String key, String value) {
+        if (key == null || key.isBlank() || value == null) {
+            return;
+        }
+        this.customProperties.put(key.trim(), value);
     }
 }

@@ -33,6 +33,8 @@ import com.jmqx.session.ClientSession;
 import com.jmqx.session.SessionRegistry;
 import com.jmqx.session.SessionState;
 import com.jmqx.session.SessionStateManager;
+import com.jmqx.spi.BrokerHookRegistry;
+import com.jmqx.spi.ClientConnectedEvent;
 import com.jmqx.store.session.PersistentSessionStore;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
@@ -77,6 +79,7 @@ final class ConnectProcessor {
     private final int maxAllowedQos;
     private final boolean retainedEnabled;
     private final int maxWillPayloadBytes;
+    private final BrokerHookRegistry hookRegistry;
     private final Logger log;
 
     ConnectProcessor(
@@ -100,6 +103,7 @@ final class ConnectProcessor {
         int maxAllowedQos,
         boolean retainedEnabled,
         int maxWillPayloadBytes,
+        BrokerHookRegistry hookRegistry,
         Logger log
     ) {
         this.sessionRegistry = sessionRegistry;
@@ -122,6 +126,7 @@ final class ConnectProcessor {
         this.maxAllowedQos = maxAllowedQos;
         this.retainedEnabled = retainedEnabled;
         this.maxWillPayloadBytes = maxWillPayloadBytes;
+        this.hookRegistry = hookRegistry == null ? BrokerHookRegistry.empty() : hookRegistry;
         this.log = log;
     }
 
@@ -566,6 +571,18 @@ final class ConnectProcessor {
             connectContext.keepAliveSeconds(),
             (topic, payload, qos) -> internalPublish.publish("system", topic, payload, qos, false)
         );
+        if (!hookRegistry.isEmpty()) {
+            hookRegistry.fireClientConnected(new ClientConnectedEvent(
+                connectContext.clientId(),
+                connectContext.username(),
+                connectContext.clientIp(),
+                connectContext.connectionType(),
+                connectContext.mqttVersion().name(),
+                connectContext.cleanStart(),
+                connectContext.keepAliveSeconds(),
+                connectedAt.toEpochMilli()
+            ));
+        }
         adminReporter.upsertClientSession(
             connectContext.clientId(),
             nodeId,

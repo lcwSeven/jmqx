@@ -11,6 +11,7 @@ COPY jmqx-core/pom.xml jmqx-core/pom.xml
 COPY jmqx-plugin/pom.xml jmqx-plugin/pom.xml
 COPY jmqx-protocol/pom.xml jmqx-protocol/pom.xml
 COPY jmqx-rule/pom.xml jmqx-rule/pom.xml
+COPY jmqx-spi/pom.xml jmqx-spi/pom.xml
 COPY jmqx-transport/pom.xml jmqx-transport/pom.xml
 
 COPY . .

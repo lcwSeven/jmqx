@@ -30,6 +30,8 @@ import com.jmqx.session.ClientSession;
 import com.jmqx.session.SessionRegistry;
 import com.jmqx.session.SessionState;
 import com.jmqx.session.SessionStateManager;
+import com.jmqx.spi.BrokerHookRegistry;
+import com.jmqx.spi.ClientDisconnectedEvent;
 import com.jmqx.store.session.PersistentSessionStore;
 import com.jmqx.store.will.WillMessageStore;
 import com.jmqx.trace.LogTraceManager;
@@ -85,6 +87,7 @@ final class BrokerSessionCoordinator {
     private final String nodeId;
     private final AtomicBoolean closed;
     private final MqttProtocolSupport.InternalPublishCallback internalPublish;
+    private final BrokerHookRegistry hookRegistry;
     private final Logger log;
 
     // Striped per-client locks serialize teardown (onDisconnect, session expiry) against takeover setup.
@@ -115,6 +118,7 @@ final class BrokerSessionCoordinator {
         String nodeId,
         AtomicBoolean closed,
         MqttProtocolSupport.InternalPublishCallback internalPublish,
+        BrokerHookRegistry hookRegistry,
         Logger log
     ) {
         this.sessionRegistry = sessionRegistry;
@@ -133,6 +137,7 @@ final class BrokerSessionCoordinator {
         this.nodeId = nodeId;
         this.closed = closed;
         this.internalPublish = internalPublish;
+        this.hookRegistry = hookRegistry == null ? BrokerHookRegistry.empty() : hookRegistry;
         this.log = log;
     }
 
@@ -336,6 +341,17 @@ final class BrokerSessionCoordinator {
             gracefulDisconnect,
             (topic, payload, qos) -> internalPublish.publish("system", topic, payload, qos, false)
         );
+        if (!hookRegistry.isEmpty()) {
+            hookRegistry.fireClientDisconnected(new ClientDisconnectedEvent(
+                clientId,
+                username,
+                clientIp,
+                connectionType,
+                gracefulDisconnect,
+                cleanStart,
+                System.currentTimeMillis()
+            ));
+        }
         if (isTracingEnabled()) {
             traceEvent("INFO", "mqtt_disconnected", clientId, clientIp, username, "", 0, false, null,
                 "graceful=" + gracefulDisconnect + " cleanStart=" + cleanStart + " hasWill=" + hasWill);

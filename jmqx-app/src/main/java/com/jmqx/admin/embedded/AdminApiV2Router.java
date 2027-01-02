@@ -16,6 +16,7 @@
 
 package com.jmqx.admin.embedded;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jmqx.broker.core.MqttBrokerMessageHandler;
@@ -31,6 +32,7 @@ import com.jmqx.rule.sink.KafkaBatchedRuleSink;
 import com.jmqx.rule.sink.LogRuleSink;
 import com.jmqx.rule.sink.RepublishRuleSink;
 import com.jmqx.rule.sink.RuleSink;
+import com.jmqx.rule.sink.RuleSinkPluginLoader;
 import com.jmqx.rule.sink.WebhookRuleSink;
 import com.jmqx.rule.sql.RuleSqlException;
 import com.jmqx.rule.sql.RuleSqlParser;
@@ -741,7 +743,21 @@ public final class AdminApiV2Router {
                         }
                         sinks.add(new JdbcBatchedRuleSink(sinkId, jdbcUrl, username, password, insertSql, paramFields, maxPoolSize));
                     }
-                    default -> sinks.add(new LogRuleSink(sinkId));
+                    case "log" -> sinks.add(new LogRuleSink(sinkId));
+                    default -> {
+                        Map<String, Object> config = MAPPER.convertValue(
+                            sinkNode,
+                            new TypeReference<Map<String, Object>>() {
+                            }
+                        );
+                        RuleSink spiSink = RuleSinkPluginLoader.load(type, sinkId, config).orElse(null);
+                        if (spiSink != null) {
+                            sinks.add(spiSink);
+                        } else {
+                            LOG.warning("[RULE] unknown sink type '" + type + "', falling back to log sink id=" + sinkId);
+                            sinks.add(new LogRuleSink(sinkId));
+                        }
+                    }
                 }
             }
         }
