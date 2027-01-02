@@ -25,6 +25,8 @@
 - **配置参考**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#config
 - **架构设计文档（开发者向）**：[docs/10-architecture-design.md](docs/10-architecture-design.md)
 - **REST API 契约（OpenAPI 3.0.3）**：[docs/openapi.yaml](docs/openapi.yaml)
+- **SPI 扩展指南**：[docs/SPI_GUIDE.md](docs/SPI_GUIDE.md)
+- **JMH 微基准测试**：[jmqx-bench/README.md](jmqx-bench/README.md)
 - **更新日志**：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)（中文）· [CHANGELOG.md](CHANGELOG.md)（English，主版本）— 当前版本 **v1.1.0**（协议一致性、可靠性与控制台安全加固；从 1.0.0 升级前请先看开头的升级提示）
 
 ## 核心特性
@@ -54,6 +56,12 @@ docker compose -f deploy/docker/docker-compose.cluster.yml up -d --build
 
 镜像以非特权用户 `jmqx`（uid 1000）运行，并自带基于管理端 `/healthz` 的 `HEALTHCHECK`。命名卷会自动获得正确的属主；绑定挂载宿主机目录时需先让其对 uid 1000 可写（`mkdir -p data && sudo chown -R 1000:1000 data`），Kubernetes 卷需设置 `fsGroup: 1000`（清单中已设置）。控制台密码在首次启动时随机生成并在日志中打印一次，可通过 `JMQX_ADMIN_PASSWORD`（Compose）或 `-Djmqx.admin.auth.password`（JAR）自行指定。
 
+### Helm Chart（Kubernetes）
+
+```bash
+helm install jmqx ./deploy/helm/jmqx -n jmqx --create-namespace
+```
+
 ### JDK 25 Fat JAR
 
 ```bash
@@ -70,8 +78,8 @@ Fat jar 只打包 glibc Linux（amd64/aarch64）、macOS 与 Windows 的原生�
 
 ## 仓库目录
 
-- `jmqx-*`：9 个 Maven 模块（`common` / `protocol` / `rule` / `plugin` / `cluster` / `core` / `transport` / `bench` / `app`）
-- `deploy/`：Kubernetes StatefulSet / Deployment / HPA、Prometheus `ServiceMonitor` 与 Grafana 大盘
+- `jmqx-*`：10 个 Maven 模块（`spi` / `common` / `protocol` / `rule` / `plugin` / `cluster` / `core` / `transport` / `bench` / `app`）
+- `deploy/`：Kubernetes 清单、官方 Helm Chart（`deploy/helm/jmqx`）、Prometheus `ServiceMonitor` 与 Grafana 大盘
 - `website/`：官方网站与文档站源码（由 [.github/workflows/pages.yml](.github/workflows/pages.yml) 自动发布至 GitHub Pages）
 - `docs/`：设计文档与开发者向架构说明（见 [docs/README.md](docs/README.md)）
 

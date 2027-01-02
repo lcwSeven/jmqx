@@ -26,6 +26,8 @@ All guides, deployment playbooks, tuning best practices, and configuration refer
 - **Changelog**: [CHANGELOG.md](CHANGELOG.md) (English, primary) · [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) (简体中文) — current release **v1.1.0** (protocol conformance, reliability and console security hardening; read the upgrade notes before updating from 1.0.0)
 - **Architecture Design (Contributors)**: [docs/10-architecture-design.md](docs/10-architecture-design.md)
 - **REST API (OpenAPI 3.0.3)**: [docs/openapi.yaml](docs/openapi.yaml)
+- **SPI Extension Guide**: [docs/SPI_GUIDE.md](docs/SPI_GUIDE.md)
+- **JMH Microbenchmarks**: [jmqx-bench/README.md](jmqx-bench/README.md)
 
 ## Key Capabilities
 
@@ -54,6 +56,12 @@ Multi-architecture images (`linux/amd64`, `linux/arm64`) are published automatic
 
 The image runs as the unprivileged user `jmqx` (uid 1000) and has a `HEALTHCHECK` on the admin `/healthz` endpoint. Named volumes pick up the right ownership automatically; a bind-mounted data directory must be writable by uid 1000 first (`mkdir -p data && sudo chown -R 1000:1000 data`), and Kubernetes volumes need `fsGroup: 1000` (the manifests set it). The console password is generated on first start and printed once in the log; set `JMQX_ADMIN_PASSWORD` (Compose) or `-Djmqx.admin.auth.password` (JAR) to choose your own.
 
+### Helm Chart (Kubernetes)
+
+```bash
+helm install jmqx ./deploy/helm/jmqx -n jmqx --create-namespace
+```
+
 ### JDK 25 Fat JAR
 
 ```bash
@@ -70,8 +78,8 @@ Once started, open the web console at `http://127.0.0.1:18081/admin/` (the admin
 
 ## Repository Structure
 
-- `jmqx-*`: 9 Maven modules (`common` / `protocol` / `rule` / `plugin` / `cluster` / `core` / `transport` / `bench` / `app`)
-- `deploy/`: Kubernetes StatefulSet / Deployment / HPA manifests, Prometheus `ServiceMonitor`, and Grafana dashboard
+- `jmqx-*`: 10 Maven modules (`spi` / `common` / `protocol` / `rule` / `plugin` / `cluster` / `core` / `transport` / `bench` / `app`)
+- `deploy/`: Kubernetes manifests, official Helm chart (`deploy/helm/jmqx`), Prometheus `ServiceMonitor`, and Grafana dashboard
 - `website/`: Official website & bilingual docs portal source (auto-deployed to GitHub Pages via [.github/workflows/pages.yml](.github/workflows/pages.yml))
 - `docs/`: Design specifications and contributor architecture notes (see [docs/README.md](docs/README.md))
 

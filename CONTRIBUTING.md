@@ -12,6 +12,7 @@ Thank you for your interest in contributing to JMQX!
 
 | Module | Purpose |
 | :--- | :--- |
+| `jmqx-spi` | Zero-dependency ServiceLoader contracts for lifecycle hooks, bridges, and rule sinks |
 | `jmqx-common` | Shared utilities and base configuration primitives |
 | `jmqx-protocol` | Broker message handler and authentication SPI contracts |
 | `jmqx-rule` | SQL rule parser, evaluator, and batched sinks |
@@ -19,7 +20,7 @@ Thank you for your interest in contributing to JMQX!
 | `jmqx-cluster` | Multi-Raft consensus (SOFAJRaft), membership, metadata sync, and cross-node transport |
 | `jmqx-core` | MQTT 3.1.1 / 5.0 broker engine, sessions, routing, QoS, RocksDB persistence, and tracing |
 | `jmqx-transport` | Netty 4.2 native listeners (TCP/TLS/WebSocket/WSS) |
-| `jmqx-bench` | Load generation and benchmark client |
+| `jmqx-bench` | Load generation client and JMH hot-path microbenchmarks |
 | `jmqx-app` | Runnable broker application, REST API v2, Prometheus metrics, and Admin Console |
 
 See [docs/10-architecture-design.md](docs/10-architecture-design.md) for architecture details.
