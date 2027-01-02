@@ -1,6 +1,6 @@
 <div align="center">
 
-<p><img src="website/assets/logo.svg" alt="JMQX" width="96" /></p>
+<p><img src="docs/assets/logo.svg" alt="JMQX" width="96" /></p>
 
 <p><strong>面向 Java 与云原生团队的分布式 MQTT 3.1.1 &amp; 5.0 Broker（Java 25 LTS + Netty 4.2 原生传输）</strong><br />
 低延迟原生网络 · 零外部依赖持久化 · Multi-Raft 存算分离集群 · SQL 规则引擎 / 控制台 / SPI 一体化</p>
@@ -10,17 +10,17 @@
 </p>
 
 <p>
-  <a href="https://lcwseven.github.io/jmqx/?lang=zh-CN">官方网站</a> ·
-  <a href="https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN">文档中心</a> ·
+  <a href="https://lcwseven.github.io/jmqx/zh-Hans/">官方网站</a> ·
+  <a href="https://lcwseven.github.io/jmqx/zh-Hans/docs/introduction/overview">文档中心</a> ·
   <a href="docs/BENCHMARKS.md">压测报告</a> ·
-  <a href="https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#download">下载安装</a> ·
+  <a href="https://lcwseven.github.io/jmqx/zh-Hans/docs/quick-start/download">下载安装</a> ·
   <a href="https://github.com/lcwSeven/jmqx/releases">版本发布</a>
 </p>
 
 <p>
   <a href="https://github.com/lcwSeven/jmqx/actions/workflows/ci.yml"><img src="https://github.com/lcwSeven/jmqx/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/lcwSeven/jmqx/actions/workflows/codeql.yml"><img src="https://github.com/lcwSeven/jmqx/actions/workflows/codeql.yml/badge.svg" alt="CodeQL" /></a>
-  <a href="https://lcwseven.github.io/jmqx/?lang=zh-CN"><img src="https://img.shields.io/badge/Docs-lcwseven.github.io%2Fjmqx-00b173" alt="官方文档站" /></a>
+  <a href="https://lcwseven.github.io/jmqx/zh-Hans/"><img src="https://img.shields.io/badge/Docs-lcwseven.github.io%2Fjmqx-00b173" alt="官方文档站" /></a>
   <a href="https://openjdk.org/"><img src="https://img.shields.io/badge/Java-25%20LTS-0284c7" alt="Java 25 LTS" /></a>
   <a href="https://netty.io/"><img src="https://img.shields.io/badge/Netty-4.2.22-6d28d9" alt="Netty 4.2.22" /></a>
   <a href="https://github.com/lcwSeven/jmqx/releases"><img src="https://img.shields.io/github/v/release/lcwSeven/jmqx?label=Release" alt="Release" /></a>

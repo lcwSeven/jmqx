@@ -1,0 +1,270 @@
+.hero {
+  position: relative;
+  padding: 4.5rem 0 3.5rem;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 80% 55% at 50% -10%, rgba(0, 156, 101, 0.14), transparent 70%),
+    var(--ifm-background-color);
+  border-bottom: 1px solid var(--jmqx-border);
+}
+
+[data-theme='dark'] .hero {
+  background:
+    radial-gradient(ellipse 80% 55% at 50% -10%, rgba(16, 201, 136, 0.18), transparent 70%),
+    var(--ifm-background-color);
+}
+
+.heroInner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+  text-align: center;
+}
+
+.releasePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  background: var(--jmqx-brand-soft);
+  border: 1px solid var(--jmqx-brand-border);
+  color: var(--ifm-color-primary);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.82rem;
+  font-weight: 700;
+  margin-bottom: 1.5rem;
+  text-decoration: none;
+}
+
+.releasePill:hover {
+  text-decoration: none;
+  border-color: var(--ifm-color-primary);
+}
+
+.heroTitle {
+  font-size: clamp(2.1rem, 4.6vw, 3.45rem);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: var(--jmqx-text-strong);
+  max-width: 860px;
+  margin: 0 auto 1.25rem;
+}
+
+.heroAccent {
+  color: var(--ifm-color-primary);
+}
+
+.heroSubtitle {
+  font-size: clamp(1.02rem, 1.8vw, 1.22rem);
+  line-height: 1.65;
+  color: var(--jmqx-text-muted);
+  max-width: 720px;
+  margin: 0 auto 2rem;
+}
+
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.85rem;
+  margin-bottom: 3rem;
+}
+
+.archFrame {
+  max-width: 1020px;
+  margin: 0 auto;
+  padding: 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid var(--jmqx-border-strong);
+  background: var(--jmqx-surface);
+  box-shadow: 0 20px 50px -28px rgba(15, 23, 42, 0.25);
+}
+
+[data-theme='dark'] .archFrame {
+  box-shadow: 0 20px 50px -24px rgba(0, 0, 0, 0.7);
+}
+
+.archImg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.65rem;
+}
+
+.section {
+  padding: 4rem 0;
+  border-bottom: 1px solid var(--jmqx-border);
+}
+
+.sectionAlt {
+  background: var(--jmqx-surface-alt);
+}
+
+.sectionInner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+.sectionHeader {
+  text-align: center;
+  max-width: 700px;
+  margin: 0 auto 2.5rem;
+}
+
+.sectionKicker {
+  display: inline-block;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ifm-color-primary);
+  margin-bottom: 0.5rem;
+}
+
+.sectionTitle {
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  color: var(--jmqx-text-strong);
+  margin-bottom: 0.65rem;
+  letter-spacing: -0.02em;
+}
+
+.sectionDesc {
+  color: var(--jmqx-text-muted);
+  font-size: 1rem;
+  margin: 0;
+}
+
+.grid4 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 1.25rem;
+}
+
+.card {
+  padding: 1.45rem 1.35rem;
+  border: 1px solid var(--jmqx-border);
+  border-radius: 0.85rem;
+  background: var(--jmqx-surface);
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.card:hover {
+  border-color: var(--jmqx-brand-border);
+  transform: translateY(-2px);
+}
+
+.cardTitle {
+  font-size: 1.05rem;
+  color: var(--jmqx-text-strong);
+  margin-bottom: 0.55rem;
+}
+
+.cardText {
+  font-size: 0.92rem;
+  line-height: 1.62;
+  color: var(--jmqx-text-muted);
+  margin: 0;
+}
+
+.metricsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1.15rem;
+  margin-bottom: 1.75rem;
+}
+
+.metricCard {
+  padding: 1.4rem 1.25rem;
+  border: 1px solid var(--jmqx-border);
+  border-top: 3px solid var(--ifm-color-primary);
+  border-radius: 0.75rem;
+  background: var(--jmqx-surface);
+  text-align: center;
+}
+
+.metricValue {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: var(--ifm-color-primary);
+  line-height: 1.15;
+  margin-bottom: 0.35rem;
+}
+
+.metricLabel {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--jmqx-text-strong);
+  margin-bottom: 0.25rem;
+}
+
+.metricMeta {
+  font-size: 0.82rem;
+  color: var(--jmqx-text-muted);
+}
+
+.interopLine {
+  text-align: center;
+  font-size: 0.92rem;
+  color: var(--jmqx-text-muted);
+  margin: 0;
+}
+
+.quickStartBox {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 1.5rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--jmqx-border);
+  background: var(--jmqx-surface);
+}
+
+.docsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 1.15rem;
+}
+
+.docCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 1.35rem 1.4rem;
+  border: 1px solid var(--jmqx-border);
+  border-radius: 0.85rem;
+  background: var(--jmqx-surface);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.docCard:hover {
+  text-decoration: none;
+  border-color: var(--ifm-color-primary);
+  box-shadow: 0 12px 28px -20px rgba(0, 156, 101, 0.35);
+}
+
+.docCardTitle {
+  font-size: 1.06rem;
+  font-weight: 700;
+  color: var(--jmqx-text-strong);
+  margin: 0;
+}
+
+.docCardDesc {
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--jmqx-text-muted);
+  margin: 0;
+}
+
+.docCardLink {
+  margin-top: auto;
+  padding-top: 0.35rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ifm-color-primary);
+}

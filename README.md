@@ -1,6 +1,6 @@
 <div align="center">
 
-<p><img src="website/assets/logo.svg" alt="JMQX" width="96" /></p>
+<p><img src="docs/assets/logo.svg" alt="JMQX" width="96" /></p>
 
 <p><strong>A cloud-native, distributed MQTT 3.1.1 &amp; 5.0 broker built on Java 25 LTS and Netty 4.2 native transport</strong><br />
 Low-latency networking · Zero-external-dependency persistence · Multi-Raft Core/Replicant clustering · Built-in SQL rules, Console &amp; SPI</p>
@@ -11,9 +11,9 @@ Low-latency networking · Zero-external-dependency persistence · Multi-Raft Cor
 
 <p>
   <a href="https://lcwseven.github.io/jmqx/">Website</a> ·
-  <a href="https://lcwseven.github.io/jmqx/docs.html">Documentation</a> ·
+  <a href="https://lcwseven.github.io/jmqx/docs/introduction/overview">Documentation</a> ·
   <a href="docs/BENCHMARKS.md">Benchmarks</a> ·
-  <a href="https://lcwseven.github.io/jmqx/docs.html#download">Download</a> ·
+  <a href="https://lcwseven.github.io/jmqx/docs/quick-start/download">Download</a> ·
   <a href="https://github.com/lcwSeven/jmqx/releases">Releases</a>
 </p>
 

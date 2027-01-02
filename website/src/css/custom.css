@@ -1,0 +1,163 @@
+:root {
+  --ifm-color-primary: #009c65;
+  --ifm-color-primary-dark: #008c5b;
+  --ifm-color-primary-darker: #008456;
+  --ifm-color-primary-darkest: #006d47;
+  --ifm-color-primary-light: #00ac6f;
+  --ifm-color-primary-lighter: #00b474;
+  --ifm-color-primary-lightest: #00cc84;
+
+  --ifm-code-font-size: 92%;
+  --ifm-font-family-base: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --ifm-font-family-monospace: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  --ifm-heading-font-weight: 700;
+  --ifm-global-radius: 0.6rem;
+  --ifm-navbar-height: 4rem;
+  --ifm-navbar-shadow: 0 1px 0 rgba(15, 23, 42, 0.08);
+  --docusaurus-highlighted-code-line-bg: rgba(0, 156, 101, 0.09);
+
+  --jmqx-surface: #ffffff;
+  --jmqx-surface-alt: #f4f7f9;
+  --jmqx-border: rgba(15, 23, 42, 0.1);
+  --jmqx-border-strong: rgba(15, 23, 42, 0.18);
+  --jmqx-text-strong: #0f172a;
+  --jmqx-text-muted: #475569;
+  --jmqx-brand-soft: rgba(0, 156, 101, 0.1);
+  --jmqx-brand-border: rgba(0, 156, 101, 0.28);
+  --jmqx-accent-cyan: #0284c7;
+  --jmqx-accent-cyan-soft: rgba(2, 132, 199, 0.1);
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #10c988;
+  --ifm-color-primary-dark: #0eb57a;
+  --ifm-color-primary-darker: #0daa73;
+  --ifm-color-primary-darkest: #0b8c5f;
+  --ifm-color-primary-light: #1fd998;
+  --ifm-color-primary-lighter: #2adc9e;
+  --ifm-color-primary-lightest: #4fe3af;
+
+  --ifm-background-color: #0b1120;
+  --ifm-background-surface-color: #0f172a;
+  --ifm-navbar-background-color: rgba(11, 17, 32, 0.92);
+  --ifm-navbar-shadow: 0 1px 0 rgba(148, 163, 184, 0.16);
+  --ifm-footer-background-color: #070b14;
+  --docusaurus-highlighted-code-line-bg: rgba(16, 201, 136, 0.14);
+
+  --jmqx-surface: #111b2e;
+  --jmqx-surface-alt: #0f172a;
+  --jmqx-border: rgba(148, 163, 184, 0.16);
+  --jmqx-border-strong: rgba(148, 163, 184, 0.28);
+  --jmqx-text-strong: #f1f5f9;
+  --jmqx-text-muted: #94a3b8;
+  --jmqx-brand-soft: rgba(16, 201, 136, 0.14);
+  --jmqx-brand-border: rgba(16, 201, 136, 0.36);
+  --jmqx-accent-cyan: #38bdf8;
+  --jmqx-accent-cyan-soft: rgba(56, 189, 248, 0.14);
+}
+
+.navbar {
+  backdrop-filter: blur(12px);
+}
+
+.navbar__logo {
+  height: 34px;
+  margin-right: 0.45rem;
+}
+
+.navbar__logo img {
+  height: 34px;
+  width: 34px;
+  display: block;
+}
+
+.navbar__link {
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.header-github-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  padding: 0;
+  transition: background-color 0.15s ease;
+}
+
+.header-github-link:hover {
+  background-color: var(--jmqx-brand-soft);
+}
+
+.header-github-link::before {
+  content: '';
+  width: 22px;
+  height: 22px;
+  display: flex;
+  background: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill='%230f172a' d='M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12'/%3E%3C/svg%3E")
+    no-repeat center / contain;
+}
+
+[data-theme='dark'] .header-github-link::before {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill='%23e2e8f0' d='M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12'/%3E%3C/svg%3E");
+}
+
+.markdown h2 {
+  margin-top: 2.2rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--jmqx-border);
+}
+
+.markdown table {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+}
+
+.menu__link {
+  font-size: 0.9rem;
+  border-radius: 0.45rem;
+}
+
+.menu__link--active:not(.menu__link--sublist) {
+  background-color: var(--jmqx-brand-soft);
+  color: var(--ifm-color-primary);
+  font-weight: 600;
+}
+
+.footer--dark {
+  --ifm-footer-background-color: #0b1120;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.footer__logo {
+  height: 36px;
+  width: 36px;
+}
+
+/* Mermaid diagrams container refinement */
+.docusaurus-mermaid-container {
+  margin: 1.5rem 0;
+  padding: 1rem;
+  border: 1px solid var(--jmqx-border);
+  border-radius: 0.75rem;
+  background: var(--jmqx-surface);
+  overflow-x: auto;
+  text-align: center;
+}
+
+/* Style docs version badge cleanly */
+.theme-doc-version-badge {
+  font-family: var(--ifm-font-family-monospace);
+  font-weight: 700;
+  border: 1px solid var(--jmqx-brand-border);
+  background: var(--jmqx-brand-soft);
+  color: var(--ifm-color-primary);
+}

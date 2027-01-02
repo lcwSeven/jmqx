@@ -1,0 +1,40 @@
+{
+  "name": "jmqx-website",
+  "version": "1.2.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.0"
+  },
+  "scripts": {
+    "docusaurus": "docusaurus",
+    "sync-assets": "node scripts/sync-assets.mjs",
+    "prestart": "npm run sync-assets",
+    "start": "docusaurus start",
+    "prebuild": "npm run sync-assets",
+    "build": "docusaurus build",
+    "serve": "docusaurus serve",
+    "clear": "docusaurus clear",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@docusaurus/core": "^3.10.2",
+    "@docusaurus/preset-classic": "^3.10.2",
+    "@docusaurus/theme-mermaid": "^3.10.2",
+    "@easyops-cn/docusaurus-search-local": "^0.55.3",
+    "@mdx-js/react": "^3.0.0",
+    "@mermaid-js/layout-elk": "^0.1.9",
+    "clsx": "^2.1.1",
+    "prism-react-renderer": "^2.4.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@docusaurus/module-type-aliases": "^3.10.2",
+    "@docusaurus/tsconfig": "^3.10.2",
+    "@docusaurus/types": "^3.10.2",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "~5.6.2",
+    "yaml": "^2.8.0"
+  }
+}

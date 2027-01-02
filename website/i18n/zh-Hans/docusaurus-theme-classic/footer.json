@@ -1,0 +1,50 @@
+{
+  "link.title.Documentation": {
+    "message": "文档"
+  },
+  "link.title.Community & Resources": {
+    "message": "社区与资源"
+  },
+  "link.title.More": {
+    "message": "更多"
+  },
+  "link.item.label.Introduction": {
+    "message": "产品介绍"
+  },
+  "link.item.label.Quick Start": {
+    "message": "快速开始"
+  },
+  "link.item.label.Domain Model": {
+    "message": "领域模型"
+  },
+  "link.item.label.Configuration Reference": {
+    "message": "配置项参考"
+  },
+  "link.item.label.REST API Explorer": {
+    "message": "REST API 浏览器"
+  },
+  "link.item.label.GitHub Releases": {
+    "message": "版本发布（Releases）"
+  },
+  "link.item.label.Issues & Discussions": {
+    "message": "问题反馈与讨论"
+  },
+  "link.item.label.SPI Plugin Demo": {
+    "message": "SPI 插件示例"
+  },
+  "link.item.label.GitHub Repository": {
+    "message": "GitHub 仓库"
+  },
+  "link.item.label.Helm Chart": {
+    "message": "Helm Chart"
+  },
+  "link.item.label.OpenAPI 3.0.3 Spec": {
+    "message": "OpenAPI 3.0.3 规范"
+  },
+  "link.item.label.Apache 2.0 License": {
+    "message": "Apache 2.0 许可证"
+  },
+  "copyright": {
+    "message": "Copyright © 2027 JMQX Contributors. 基于 Apache License 2.0 开源许可。"
+  }
+}

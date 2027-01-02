@@ -1,0 +1,23 @@
+{
+  "version.label": {
+    "message": "v1.2"
+  },
+  "sidebar.docsSidebar.category.Introduction": {
+    "message": "产品介绍"
+  },
+  "sidebar.docsSidebar.category.Quick Start": {
+    "message": "快速开始"
+  },
+  "sidebar.docsSidebar.category.Domain Model": {
+    "message": "领域模型"
+  },
+  "sidebar.docsSidebar.category.Features": {
+    "message": "功能特性"
+  },
+  "sidebar.docsSidebar.category.Deployment & Operations": {
+    "message": "部署与运维"
+  },
+  "sidebar.docsSidebar.category.Best Practices & Reference": {
+    "message": "最佳实践与参考"
+  }
+}

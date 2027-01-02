@@ -34,3 +34,10 @@ replay_pid*
 **/data/
 /.mvn/*
 !/.mvn/wrapper/
+
+# Docusaurus website build artifacts
+website/.docusaurus/
+website/build/
+website/src/data/openapi.json
+website/static/img/
+website/static/openapi.yaml

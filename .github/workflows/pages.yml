@@ -5,6 +5,8 @@ on:
     branches: [master, main]
     paths:
       - "website/**"
+      - "docs/openapi.yaml"
+      - "docs/assets/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -27,13 +29,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Install dependencies and build Docusaurus site
+        working-directory: website
+        run: npm ci && npm run build
+
       - name: Setup Pages
         uses: actions/configure-pages@v6
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: website
+          path: website/build
 
       - name: Deploy to GitHub Pages
         id: deployment

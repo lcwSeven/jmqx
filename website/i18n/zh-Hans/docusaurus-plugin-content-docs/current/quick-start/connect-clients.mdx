@@ -1,0 +1,149 @@
+---
+sidebar_position: 3
+title: "客户端接入与 SDK 示例"
+description: "通过 Mosquitto CLI、Java Eclipse Paho MQTTv5、Python paho-mqtt v2 以及浏览器/Node.js MQTT.js 快速验证 TCP 与 WebSocket 接入，并体验 MQTT 5.0 特性。"
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+通过 Mosquitto CLI、Java Eclipse Paho MQTTv5、Python paho-mqtt v2 以及浏览器/Node.js MQTT.js 快速验证 TCP 与 WebSocket 接入，并体验 MQTT 5.0 特性。
+
+## 默认接入地址一览 {#sdk-ports}
+
+| 接入协议 | 默认地址 | 默认状态 | 备注 |
+| --- | --- | --- | --- |
+| MQTT over TCP | `tcp://127.0.0.1:1883` | 启用 | 支持 MQTT 3.1.1 与 5.0 |
+| MQTTS (TLS) | `ssl://127.0.0.1:8883` | 关闭 | 需配置 PEM 证书与私钥后开启 |
+| WebSocket | `ws://127.0.0.1:8083/mqtt` | 启用 | 默认握手路径 `/mqtt` |
+| WSS (TLS) | `wss://127.0.0.1:8084/mqtt` | 关闭 | 与 MQTTS 共用同一组 TLS 证书配置 |
+
+## 多语言接入示例 {#sdk-examples}
+
+<Tabs groupId="mqtt-client">
+<TabItem value="cli" label="Mosquitto CLI" default>
+
+```bash
+# 终端 1：以 MQTT 5.0 持久会话订阅（session-expiry=3600s）
+mosquitto_sub -h 127.0.0.1 -p 1883 -i sub-01 -V mqttv5 -c \
+  -D connect session-expiry-interval 3600 \
+  -t 'sensors/+/data' -q 1 -v
+
+# 终端 2：带消息过期时间与 User Properties 发布 JSON
+mosquitto_pub -h 127.0.0.1 -p 1883 -i pub-01 -V mqttv5 \
+  -t 'sensors/room1/data' -q 1 \
+  -D publish message-expiry-interval 60 \
+  -D publish user-property region cn-east \
+  -m '{"temp":84.2,"unit":"c"}'
+
+# 共享订阅验证（启动两个消费者观察负载均衡）
+mosquitto_sub -h 127.0.0.1 -p 1883 -t '$share/workers/sensors/+/data' -v
+```
+
+</TabItem>
+<TabItem value="java" label="Java (Paho MQTTv5)">
+
+演示如何启用持久会话、Topic Alias、User Properties 与流量控制（`Receive Maximum`）：
+
+```java title="Mqtt5QuickStart.java"
+import org.eclipse.paho.mqttv5.client.MqttClient;
+import org.eclipse.paho.mqttv5.client.MqttConnectionOptions;
+import org.eclipse.paho.mqttv5.common.MqttMessage;
+import org.eclipse.paho.mqttv5.common.packet.MqttProperties;
+import org.eclipse.paho.mqttv5.common.packet.UserProperty;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+public class Mqtt5QuickStart {
+    public static void main(String[] args) throws Exception {
+        MqttClient client = new MqttClient("tcp://127.0.0.1:1883", "java-dev-01");
+        MqttConnectionOptions opts = new MqttConnectionOptions();
+        opts.setCleanStart(false);
+        opts.setSessionExpiryInterval(3600L);
+        opts.setReceiveMaximum(64);
+        opts.setKeepAliveInterval(30);
+        opts.setUserName("device-01");
+        opts.setPassword("secret".getBytes(StandardCharsets.UTF_8));
+
+        client.connect(opts);
+        client.subscribe("sensors/+/data", 1);
+
+        MqttMessage msg = new MqttMessage("{\"temp\":82.5}".getBytes(StandardCharsets.UTF_8));
+        msg.setQos(1);
+        MqttProperties props = new MqttProperties();
+        props.setMessageExpiryInterval(120L);
+        props.setTopicAlias(1);
+        props.setUserProperties(List.of(new UserProperty("source", "gateway-a")));
+        msg.setProperties(props);
+
+        client.publish("sensors/gw-a/data", msg);
+        client.disconnect();
+        client.close();
+    }
+}
+```
+
+</TabItem>
+<TabItem value="python" label="Python (paho-mqtt v2)">
+
+```python title="mqtt5_demo.py"
+import json
+import paho.mqtt.client as mqtt
+from paho.mqtt.properties import Properties
+from paho.mqtt.packettypes import PacketTypes
+
+client = mqtt.Client(
+    callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+    client_id="py-sensor-01",
+    protocol=mqtt.MQTTv5,
+)
+
+def on_message(client, userdata, msg):
+    print(f"[{msg.topic}] qos={msg.qos} payload={msg.payload.decode()}")
+
+client.on_message = on_message
+connect_props = Properties(PacketTypes.CONNECT)
+connect_props.SessionExpiryInterval = 1800
+client.connect("127.0.0.1", 1883, keepalive=60, clean_start=False, properties=connect_props)
+client.subscribe("sensors/+/data", qos=1)
+client.loop_start()
+
+pub_props = Properties(PacketTypes.PUBLISH)
+pub_props.ContentType = "application/json"
+client.publish("sensors/lab/data", json.dumps({"temp": 88.1}), qos=1, properties=pub_props)
+input("Press Enter to exit...\n")
+client.loop_stop()
+client.disconnect()
+```
+
+</TabItem>
+<TabItem value="js" label="JavaScript (MQTT.js / WS)">
+
+浏览器端与管理控制台内置实时监控均通过 `ws://<host>:8083/mqtt` 接入：
+
+```javascript title="ws-demo.js"
+import mqtt from "mqtt";
+
+const client = mqtt.connect("ws://127.0.0.1:8083/mqtt", {
+  protocolVersion: 5,
+  clientId: "web-dashboard-01",
+  clean: true,
+  keepalive: 30,
+  properties: {
+    sessionExpiryInterval: 300,
+    receiveMaximum: 32
+  }
+});
+
+client.on("connect", (connack) => {
+  console.log("connected, sessionPresent=", connack.sessionPresent);
+  client.subscribe("alerts/#", { qos: 1, nl: true });
+});
+
+client.on("message", (topic, payload, packet) => {
+  console.log(topic, payload.toString(), packet.properties?.userProperties);
+});
+```
+
+</TabItem>
+</Tabs>

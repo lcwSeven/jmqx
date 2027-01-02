@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Redirecting to JMQX Documentation...</title>
+  <meta http-equiv="refresh" content="0; url=/jmqx/docs/introduction/overview">
+  <script>
+    (function () {
+      var hashMap = {
+        download: 'docs/quick-start/download',
+        quickstart: 'docs/quick-start/installation',
+        'connect-clients': 'docs/quick-start/connect-clients',
+        architecture: 'docs/introduction/overview',
+        features: 'docs/introduction/protocol-support',
+        'routing-shared': 'docs/domain-model/topics-and-routing',
+        'storage-session': 'docs/domain-model/sessions-and-storage',
+        authn: 'docs/features/authentication',
+        authz: 'docs/features/authorization',
+        'rule-engine': 'docs/features/rule-engine',
+        'data-sinks': 'docs/features/data-integration',
+        'spi-plugins': 'docs/features/spi-plugins',
+        deployment: 'docs/deployment-and-ops/cluster-deployment',
+        kubernetes: 'docs/deployment-and-ops/kubernetes-and-helm',
+        observability: 'docs/deployment-and-ops/observability-and-console',
+        'failure-drill': 'docs/deployment-and-ops/failure-drills',
+        'best-practices': 'docs/best-practices/benchmarks-and-tuning',
+        config: 'docs/best-practices/configuration-reference'
+      };
+      var params = new URLSearchParams(window.location.search);
+      var lang = (params.get('lang') || '').toLowerCase();
+      var prefix = (lang === 'zh' || lang === 'zh-cn' || lang === 'zh-hans') ? '/jmqx/zh-Hans/' : '/jmqx/';
+      var rawHash = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+      var route = hashMap[rawHash] || 'docs/introduction/overview';
+      window.location.replace(prefix + route);
+    })();
+  </script>
+</head>
+<body>
+  <noscript>
+    <p>Documentation has moved to <a href="/jmqx/docs/introduction/overview">/jmqx/docs/introduction/overview</a>.</p>
+  </noscript>
+</body>
+</html>

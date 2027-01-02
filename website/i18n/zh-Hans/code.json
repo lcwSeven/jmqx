@@ -1,0 +1,188 @@
+{
+  "homepage.meta.title": {
+    "message": "云原生分布式 MQTT Broker"
+  },
+  "homepage.meta.desc": {
+    "message": "JMQX 是基于 Java 25 LTS 与 Netty 4.2 原生网络传输构建的开源分布式 MQTT 3.1.1 & 5.0 Broker。"
+  },
+  "homepage.arch.alt": {
+    "message": "JMQX Core 与 Replicant 分布式集群架构图"
+  },
+  "homepage.hero.title.prefix": {
+    "message": "面向 Java 团队的云原生分布式 "
+  },
+  "homepage.hero.title.suffix": {
+    "message": " 消息代理"
+  },
+  "homepage.hero.subtitle": {
+    "message": "通过 TCP、TLS 与 WebSocket 稳定连接海量物联网设备，内置零外部依赖持久化、Multi-Raft Core/Replicant 集群、SQL 规则引擎、实时日志追踪与 SPI 扩展体系。"
+  },
+  "homepage.hero.ctaStart": {
+    "message": "快速开始"
+  },
+  "homepage.hero.ctaDocs": {
+    "message": "阅读文档"
+  },
+  "homepage.hero.ctaApi": {
+    "message": "REST API"
+  },
+  "homepage.values.kicker": {
+    "message": "核心能力"
+  },
+  "homepage.values.title": {
+    "message": "为稳定扩展与简单运维而生"
+  },
+  "homepage.values.desc": {
+    "message": "提供 Java 平台团队运行生产级物联网消息系统所需的全部核心能力，无需拼凑五套独立中间件。"
+  },
+  "homepage.val1.title": {
+    "message": "低延迟 Java 25 原生网络"
+  },
+  "homepage.val1.desc": {
+    "message": "基于 Java 25 LTS 与 Netty 4.2 原生传输（io_uring / Epoll / KQueue），结合 ZGC 与紧凑对象头，实现可预期的低尾延迟。"
+  },
+  "homepage.val2.title": {
+    "message": "零外部依赖持久化"
+  },
+  "homepage.val2.desc": {
+    "message": "内置本地存储自动保存离线消息队列、QoS 1/2 状态、保留消息、遗嘱消息、规则与内置用户，无需额外安装数据库。"
+  },
+  "homepage.val3.title": {
+    "message": "Core / Replicant 存算分离集群"
+    },
+  "homepage.val3.desc": {
+    "message": "将 Multi-Raft 状态协调（Core）与弹性接入工作节点（Replicant）解耦，跨节点消息直连转发，避免中心瓶颈。"
+  },
+  "homepage.val4.title": {
+    "message": "SQL 规则、控制台与 SPI"
+  },
+  "homepage.val4.desc": {
+    "message": "内置热更新 SQL 规则引擎（Kafka、JDBC、Webhook）、含日志追踪的 Web 控制台、Prometheus 指标与 jmqx-spi 插件体系。"
+  },
+  "homepage.bench.kicker": {
+    "message": "实测性能与互通验证"
+  },
+  "homepage.bench.title": {
+    "message": "真实压测数据，第三方客户端持续互通"
+  },
+  "homepage.metric1.label": {
+    "message": "QoS 0 吞吐量"
+  },
+  "homepage.metric2.label": {
+    "message": "P50 端到端延迟"
+  },
+  "homepage.metric3.label": {
+    "message": "万级并发建连"
+  },
+  "homepage.interop.line": {
+    "message": "CI 持续验证 Eclipse Paho v3/v5、Node.js MQTT.js、Mosquitto CLI 以及真实 Redis / PostgreSQL / Kafka Testcontainers。"
+  },
+  "homepage.interop.link": {
+    "message": "查看可复现压测报告 →"
+  },
+  "homepage.qs.kicker": {
+    "message": "快速开始"
+  },
+  "homepage.qs.title": {
+    "message": "30 秒跑起 JMQX"
+  },
+  "homepage.docs.kicker": {
+    "message": "文档导航"
+  },
+  "homepage.docs.title": {
+    "message": "探索六大文档板块"
+  },
+  "homepage.docs.readMore": {
+    "message": "进入章节 →"
+  },
+  "homepage.pillar1.title": {
+    "message": "1. 产品介绍"
+  },
+  "homepage.pillar1.desc": {
+    "message": "为什么选择 JMQX、核心架构概览以及完整的 MQTT 3.1.1 & 5.0 协议特性矩阵。"
+  },
+  "homepage.pillar2.title": {
+    "message": "2. 快速开始"
+  },
+  "homepage.pillar2.desc": {
+    "message": "发行包下载、Docker / Helm / Fat JAR 启动方式，以及 Java / Python / Node.js 客户端接入示例。"
+  },
+  "homepage.pillar3.title": {
+    "message": "3. 领域模型"
+  },
+  "homepage.pillar3.desc": {
+    "message": "深入理解主题、共享订阅、保留消息、离线会话与 Core/Replicant 分布式拓扑。"
+  },
+  "homepage.pillar4.title": {
+    "message": "4. 功能特性"
+  },
+  "homepage.pillar4.desc": {
+    "message": "认证链、ACL 授权与黑名单、SQL 规则引擎、数据集成 Sink 与 jmqx-spi 插件开发。"
+  },
+  "homepage.pillar5.title": {
+    "message": "5. 部署与运维"
+  },
+  "homepage.pillar5.desc": {
+    "message": "多节点集群部署、TLS、Kubernetes 与 Helm、Prometheus/Grafana 监控、实时日志追踪与故障演练。"
+  },
+  "homepage.pillar6.title": {
+    "message": "6. 最佳实践与参考"
+  },
+  "homepage.pillar6.desc": {
+    "message": "JVM 与 Linux 内核调优、容量规划、可复现压测与全量 YAML 配置参考。"
+  },
+  "api.meta.title": {
+    "message": "REST API 文档浏览器"
+  },
+  "api.meta.desc": {
+    "message": "基于 OpenAPI 3.0.3 自动生成的 JMQX 管理与可观测性 REST API 交互式参考文档。"
+  },
+  "api.server": {
+    "message": "默认地址："
+  },
+  "api.downloadSpec": {
+    "message": "下载 openapi.yaml"
+  },
+  "api.searchPlaceholder": {
+    "message": "按路径、方法、标签或描述筛选接口..."
+  },
+  "api.searchAria": {
+    "message": "筛选 API 接口"
+  },
+  "api.tagAll": {
+    "message": "全部"
+  },
+  "api.empty": {
+    "message": "没有匹配当前筛选条件的接口。"
+  },
+  "api.public": {
+    "message": "免认证"
+  },
+  "api.parameters": {
+    "message": "请求参数"
+  },
+  "api.paramName": {
+    "message": "参数名"
+  },
+  "api.paramIn": {
+    "message": "位置"
+  },
+  "api.paramType": {
+    "message": "类型"
+  },
+  "api.paramDesc": {
+    "message": "说明"
+  },
+  "api.requestBody": {
+    "message": "请求体（JSON）"
+  },
+  "api.responses": {
+    "message": "响应示例"
+  },
+  "api.copied": {
+    "message": "已复制"
+  },
+  "api.copyCurl": {
+    "message": "复制 curl"
+  }
+}
