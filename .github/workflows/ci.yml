@@ -54,6 +54,11 @@ jobs:
       - name: Package Fat JAR
         run: ./mvnw -B -pl jmqx-app -am -DskipTests package
 
+      - name: Verify SPI example plugin
+        run: |
+          ./mvnw -B -pl jmqx-spi -am -DskipTests install
+          ./mvnw -B -f examples/spi-plugin-demo/pom.xml test
+
       - name: Validate Grafana dashboard JSON
         run: python3 -m json.tool deploy/monitoring/grafana-dashboard.json > /dev/null
 
