@@ -6,7 +6,6 @@ import com.jmqx.admin.embedded.AdminApiV2Router;
 import com.jmqx.admin.embedded.AdminAuthRuntime;
 import com.jmqx.admin.embedded.AdminPanelServer;
 import com.jmqx.admin.embedded.EmbeddedAdminStateStore;
-import com.jmqx.broker.core.ClusterMessageDispatcher;
 import com.jmqx.broker.core.MqttBrokerMessageHandler;
 import com.jmqx.broker.ratelimit.BrokerRateLimitConfig;
 import com.jmqx.cluster.NodeRole;

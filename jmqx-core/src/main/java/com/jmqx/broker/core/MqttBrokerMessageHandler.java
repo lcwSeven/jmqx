@@ -42,7 +42,6 @@ import com.jmqx.store.qos.Qos1InflightStore;
 import com.jmqx.store.qos.Qos2InflightStore;
 import com.jmqx.store.will.WillMessageStore;
 import com.jmqx.trace.LogTraceManager;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelFuture;

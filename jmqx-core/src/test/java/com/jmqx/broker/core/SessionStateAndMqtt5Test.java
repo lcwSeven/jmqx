@@ -4,7 +4,6 @@ import com.jmqx.acl.AllowAllAclAuthorizer;
 import com.jmqx.admin.AdminReporter;
 import com.jmqx.broker.protocol.TopicAliasTable;
 import com.jmqx.broker.ratelimit.BrokerRateLimitConfig;
-import com.jmqx.cluster.MetadataCommandGateway;
 import com.jmqx.protocol.AuthResult;
 import com.jmqx.protocol.ClientAuthenticator;
 import com.jmqx.protocol.ClientBlacklist;
