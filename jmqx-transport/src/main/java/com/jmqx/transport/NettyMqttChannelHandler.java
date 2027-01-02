@@ -59,6 +59,12 @@ public class NettyMqttChannelHandler extends SimpleChannelInboundHandler<MqttMes
     }
 
     @Override
+    public void channelWritabilityChanged(ChannelHandlerContext ctx) throws Exception {
+        brokerMessageHandler.onWritabilityChanged(ctx.channel());
+        super.channelWritabilityChanged(ctx);
+    }
+
+    @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
         LOG.log(Level.WARNING, "[ERROR] remote=" + ctx.channel().remoteAddress() + ", message=" + cause.getMessage(), cause);
         // Only close here. The broker's disconnect cleanup runs from channelInactive, exactly once;

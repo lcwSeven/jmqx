@@ -12,6 +12,9 @@ import io.netty.channel.WriteBufferWaterMark;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpServerCodec;
+import io.netty.handler.codec.http.websocketx.WebSocketDecoderConfig;
+import io.netty.handler.codec.http.websocketx.WebSocketFrameAggregator;
+import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolConfig;
 import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolHandler;
 import io.netty.handler.codec.mqtt.MqttDecoder;
 import io.netty.handler.codec.mqtt.MqttEncoder;
@@ -20,6 +23,7 @@ import io.netty.handler.ssl.SslContext;
 import io.netty.handler.timeout.IdleStateHandler;
 import io.netty.util.AttributeKey;
 
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
 /**
@@ -31,6 +35,8 @@ import java.util.logging.Logger;
 public class NettyMqttEndpointServer {
     private static final Logger LOG = Logger.getLogger(NettyMqttEndpointServer.class.getName());
     private static final int MAX_MQTT_MESSAGE_SIZE = 256 * 1024;
+    /** A WebSocket frame carries one MQTT packet, so it may be as large as the largest accepted packet. */
+    private static final int MAX_WEBSOCKET_FRAME_PAYLOAD_SIZE = MAX_MQTT_MESSAGE_SIZE + 64;
     private static final int FLUSH_CONSOLIDATION_EXPLICIT_FLUSH_AFTER = 256;
     private static final int DEFAULT_SO_BACKLOG = 65_535;
     private static final int WRITE_BUFFER_LOW_WATER_MARK = 32 * 1024;
@@ -128,8 +134,11 @@ public class NettyMqttEndpointServer {
                         ch.pipeline()
                             .addLast("http-codec", new HttpServerCodec())
                             .addLast("http-aggregator", new HttpObjectAggregator(64 * 1024))
-                            .addLast("ws-handshake-info", new WebSocketHandshakeInfoHandler())
-                            .addLast("ws-protocol", new WebSocketServerProtocolHandler(wsPath, WS_SUB_PROTOCOLS, true))
+                            .addLast("ws-handshake-info", new WebSocketHandshakeInfoHandler(wsPath))
+                            .addLast("ws-protocol", newWebSocketProtocolHandler(wsPath))
+                            // MQTT packets may arrive as fragmented WebSocket messages (RFC 6455 §5.4);
+                            // reassemble them before handing the bytes to the MQTT decoder.
+                            .addLast("ws-frame-aggregator", new WebSocketFrameAggregator(MAX_WEBSOCKET_FRAME_PAYLOAD_SIZE))
                             .addLast("ws-frame-decoder", new WebSocketFrameToByteBufDecoder())
                             .addLast("mqtt-decoder", new MqttDecoder(MAX_MQTT_MESSAGE_SIZE))
                             .addLast("ws-frame-encoder", new ByteBufToWebSocketFrameEncoder())
@@ -168,17 +177,36 @@ public class NettyMqttEndpointServer {
             LOG.info("[" + endpointSpec.logName() + "] channel closed");
         }
         if (ownsEventLoops) {
+            // No quiet period: the default one keeps the event loop threads (and so a non-exiting JVM)
+            // alive 2s longer.
             if (workerGroup != null) {
-                workerGroup.shutdownGracefully();
+                workerGroup.shutdownGracefully(0L, 5L, TimeUnit.SECONDS);
                 LOG.info("[" + endpointSpec.logName() + "] worker group stopped");
             }
             if (bossGroup != null) {
-                bossGroup.shutdownGracefully();
+                bossGroup.shutdownGracefully(0L, 5L, TimeUnit.SECONDS);
                 LOG.info("[" + endpointSpec.logName() + "] boss group stopped");
             }
         }
         workerGroup = null;
         bossGroup = null;
+    }
+
+    /**
+     * The handshake accepts the configured path with a query string ({@code /mqtt?username=...}); the path
+     * itself is matched exactly by {@link WebSocketHandshakeInfoHandler}. The stock 3-argument constructor
+     * would cap frames at 64 KiB, well below the MQTT message limit.
+     */
+    static WebSocketServerProtocolHandler newWebSocketProtocolHandler(String wsPath) {
+        return new WebSocketServerProtocolHandler(WebSocketServerProtocolConfig.newBuilder()
+            .websocketPath(wsPath)
+            .checkStartsWith(true)
+            .subprotocols(WS_SUB_PROTOCOLS)
+            .decoderConfig(WebSocketDecoderConfig.newBuilder()
+                .maxFramePayloadLength(MAX_WEBSOCKET_FRAME_PAYLOAD_SIZE)
+                .allowExtensions(true)
+                .build())
+            .build());
     }
 
     private String normalizePath(String path) {

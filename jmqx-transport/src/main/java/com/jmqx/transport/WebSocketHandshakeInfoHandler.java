@@ -1,8 +1,16 @@
 package com.jmqx.transport;
 
+import io.netty.buffer.Unpooled;
+import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.handler.codec.http.DefaultFullHttpResponse;
 import io.netty.handler.codec.http.FullHttpRequest;
+import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpHeaderNames;
+import io.netty.handler.codec.http.HttpHeaderValues;
+import io.netty.handler.codec.http.HttpMethod;
+import io.netty.handler.codec.http.HttpResponseStatus;
+import io.netty.handler.codec.http.HttpUtil;
 import io.netty.handler.codec.http.QueryStringDecoder;
 import io.netty.util.AttributeKey;
 import io.netty.util.ReferenceCountUtil;
@@ -12,16 +20,42 @@ import java.util.Base64;
 import java.util.List;
 
 /**
+ * Records the username a WebSocket client may pass in the handshake request, and answers plain HTTP
+ * requests on the WebSocket port with an explicit status instead of letting them hang unanswered.
+ *
  * @author liucaiwen
  * @date 2026/4/6
  */
 public class WebSocketHandshakeInfoHandler extends ChannelInboundHandlerAdapter {
     private static final AttributeKey<String> WS_USERNAME = AttributeKey.valueOf("jmqx.ws.username");
 
+    private final String websocketPath;
+
+    /** Performs no path check; see {@link #WebSocketHandshakeInfoHandler(String)}. */
+    public WebSocketHandshakeInfoHandler() {
+        this(null);
+    }
+
+    /**
+     * @param websocketPath the only request path served; a query string ({@code /mqtt?username=...}) is
+     *                      allowed. The handshake handler itself matches by prefix, so this guard is what
+     *                      keeps {@code /mqtt/other} out.
+     */
+    public WebSocketHandshakeInfoHandler(String websocketPath) {
+        this.websocketPath = websocketPath;
+    }
+
     @Override
-    public void channelRead(io.netty.channel.ChannelHandlerContext ctx, Object msg) throws Exception {
+    public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
         try {
             if (msg instanceof FullHttpRequest request) {
+                if (websocketPath != null) {
+                    HttpResponseStatus rejection = rejectStatus(request);
+                    if (rejection != null) {
+                        respond(ctx, request, rejection);
+                        return;
+                    }
+                }
                 String username = extractUsername(request);
                 if (username != null && !username.isBlank()) {
                     ctx.channel().attr(WS_USERNAME).set(username.trim());
@@ -30,6 +64,41 @@ public class WebSocketHandshakeInfoHandler extends ChannelInboundHandlerAdapter 
             ctx.fireChannelRead(ReferenceCountUtil.retain(msg));
         } finally {
             ReferenceCountUtil.release(msg);
+        }
+    }
+
+    /** Null for a WebSocket handshake on the configured path, otherwise the status to answer with. */
+    private HttpResponseStatus rejectStatus(FullHttpRequest request) {
+        if (!websocketPath.equals(pathWithoutQuery(request.uri()))) {
+            return HttpResponseStatus.NOT_FOUND;
+        }
+        boolean upgrade = request.method() == HttpMethod.GET
+            && HttpHeaderValues.WEBSOCKET.contentEqualsIgnoreCase(request.headers().get(HttpHeaderNames.UPGRADE));
+        return upgrade ? null : HttpResponseStatus.UPGRADE_REQUIRED;
+    }
+
+    static String pathWithoutQuery(String uri) {
+        int query = uri.indexOf('?');
+        int fragment = uri.indexOf('#');
+        int cut = query < 0 ? fragment : fragment < 0 ? query : Math.min(query, fragment);
+        return cut < 0 ? uri : uri.substring(0, cut);
+    }
+
+    private static void respond(ChannelHandlerContext ctx, FullHttpRequest request, HttpResponseStatus status) {
+        FullHttpResponse response = new DefaultFullHttpResponse(
+            request.protocolVersion(), status, Unpooled.EMPTY_BUFFER);
+        response.headers().set(HttpHeaderNames.CONTENT_LENGTH, 0);
+        if (status == HttpResponseStatus.UPGRADE_REQUIRED) {
+            response.headers().set("Sec-WebSocket-Version", "13");
+        }
+        // An HTTP/1.1 client may reuse the connection after a 404; anything else gets it closed.
+        boolean keepAlive = HttpUtil.isKeepAlive(request) && status == HttpResponseStatus.NOT_FOUND;
+        if (!keepAlive) {
+            response.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
+        }
+        ctx.writeAndFlush(response);
+        if (!keepAlive) {
+            ctx.channel().close();
         }
     }
 
