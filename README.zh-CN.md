@@ -17,7 +17,7 @@
 全部使用指南、部署手册、调优最佳实践与参数表已集中维护在官方文档站（支持深浅主题、全文搜索、代码一键复制与中英文切换）：
 
 - **官方网站**：https://lcwseven.github.io/jmqx/?lang=zh-CN
-- **下载**：[GitHub Releases 上的 v1.1.0](https://github.com/lcwSeven/jmqx/releases/tag/v1.1.0)（`jmqx-v1.1.0.tar.gz` + `SHA256SUMS.txt`，需 JDK 25）· [安装指南](https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#download) · [全部版本](https://github.com/lcwSeven/jmqx/releases)
+- **下载**：[GitHub Releases 上的 v1.2.0](https://github.com/lcwSeven/jmqx/releases/tag/v1.2.0)（`jmqx-v1.2.0.tar.gz` + `SHA256SUMS.txt`，需 JDK 25）· [安装指南](https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#download) · [全部版本](https://github.com/lcwSeven/jmqx/releases)
 - **快速开始**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#quickstart
 - **功能特性**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#features
 - **部署与运维**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#deployment
@@ -27,7 +27,7 @@
 - **REST API 契约（OpenAPI 3.0.3）**：[docs/openapi.yaml](docs/openapi.yaml)
 - **SPI 扩展指南**：[docs/SPI_GUIDE.md](docs/SPI_GUIDE.md)
 - **JMH 微基准测试**：[jmqx-bench/README.md](jmqx-bench/README.md)
-- **更新日志**：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)（中文）· [CHANGELOG.md](CHANGELOG.md)（English，主版本）— 当前版本 **v1.1.0**（协议一致性、可靠性与控制台安全加固；从 1.0.0 升级前请先看开头的升级提示）
+- **更新日志**：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)（中文）· [CHANGELOG.md](CHANGELOG.md)（English，主版本）— 当前版本 **v1.2.0**（新增 `jmqx-spi` 插件体系与示例工程、官方 Helm Chart、OpenAPI 3.0.3、JMH 微基准与完整 CI 门禁）
 
 ## 核心特性
 
@@ -59,6 +59,10 @@ docker compose -f deploy/docker/docker-compose.cluster.yml up -d --build
 ### Helm Chart（Kubernetes）
 
 ```bash
+# 从 GHCR OCI 仓库直接安装
+helm install jmqx oci://ghcr.io/lcwseven/charts/jmqx --version 1.2.0 -n jmqx --create-namespace
+
+# 或使用本地仓库目录安装
 helm install jmqx ./deploy/helm/jmqx -n jmqx --create-namespace
 ```
 
@@ -79,6 +83,7 @@ Fat jar 只打包 glibc Linux（amd64/aarch64）、macOS 与 Windows 的原生�
 ## 仓库目录
 
 - `jmqx-*`：10 个 Maven 模块（`spi` / `common` / `protocol` / `rule` / `plugin` / `cluster` / `core` / `transport` / `bench` / `app`）
+- `examples/`：独立开发者示例工程（含 [`spi-plugin-demo`](examples/spi-plugin-demo/README.md)）
 - `deploy/`：Kubernetes 清单、官方 Helm Chart（`deploy/helm/jmqx`）、Prometheus `ServiceMonitor` 与 Grafana 大盘
 - `website/`：官方网站与文档站源码（由 [.github/workflows/pages.yml](.github/workflows/pages.yml) 自动发布至 GitHub Pages）
 - `docs/`：设计文档与开发者向架构说明（见 [docs/README.md](docs/README.md)）

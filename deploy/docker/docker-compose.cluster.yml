@@ -1,5 +1,5 @@
 x-jmqx-common: &jmqx-common
-  image: ${JMQX_IMAGE:-jmqx:1.1.0}
+  image: ${JMQX_IMAGE:-jmqx:1.2.0}
   build:
     context: ../..
     dockerfile: Dockerfile

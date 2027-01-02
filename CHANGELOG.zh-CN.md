@@ -6,6 +6,33 @@ JMQX 的重要功能变更与架构调整都记录在这里。更新日志以[�
 
 ## [Unreleased]
 
+## [1.2.0] - 2027-01-02
+
+本版本带来了零依赖 `jmqx-spi` 插件扩展框架及可运行示例工程、官方生产级 Helm Chart（支持 GHCR OCI 发布）、OpenAPI 3.0.3 接口规范、JMH 微基准测试、Docker Compose 编排、核心大类模块化拆分以及完整的 CI/CD 质量门禁。
+
+### 新增
+
+- **SPI 扩展框架（`jmqx-spi`）**：基于 `ServiceLoader` 的零运行时依赖 Java 25 契约，覆盖 `BrokerLifecycleHook`（无钩子时热路径零分配、单钩子异常隔离）、`MessageBridgePlugin` 与 `RuleSinkPlugin`（自动封装进异步微批 `SpiRuleSinkAdapter`）。
+- **独立 SPI 示例工程（`examples/spi-plugin-demo`）**：提供 `AuditLifecycleHook` 与 `ConsoleAlertRuleSinkPlugin` 完整示例、`META-INF/services/` 描述文件、单元测试与 CI 验证。
+- **官方 Helm Chart（`deploy/helm/jmqx`）**：包含 Core StatefulSet、Replicant Deployment、Headless/MQTT/Admin Service、可选 Secret/HPA/PDB/ServiceMonitor、`fsGroup: 1000`、`RuntimeDefault` seccomp、ZGC + Compact Object Headers 与 `preStop` 排水；发布流水线自动推送至 `oci://ghcr.io/lcwseven/charts/jmqx`。
+- **JMH 微基准测试（`jmqx-bench`）**：新增 `BrokerHotPathBenchmark`，覆盖 `TopicMatcher`、`LocalSubscriptionRegistry` 与 `CompiledRuleSql`。
+- **OpenAPI 3.0.3 规范（`docs/openapi.yaml`）**：完整描述探针、鉴权与全部 `/api/v2/*` 接口，并通过 `OpenApiSpecContractTest` 与路由契约校验。
+- **Docker Compose 与工程规范**：根目录 `docker-compose.yml`（含 `--profile monitoring`）、`deploy/docker/docker-compose.cluster.yml`（3 Core + 1 Replicant）、Maven Wrapper（`./mvnw`）、`.editorconfig`、`docs/CODE_STYLE.md`、Spotless（`3.12.0`）、Checkstyle、JaCoCo（`0.8.14`）、CodeQL、Dependabot、`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md` 以及 Issue/PR 模板。
+- **多架构容器镜像发布**：发布流水线自动构建并推送 `linux/amd64` 与 `linux/arm64` 镜像至 `ghcr.io/lcwseven/jmqx`。
+
+### 变更
+
+- **核心大类拆分**：重构 `MqttBrokerMessageHandler`（2,799 → 455 行）、`AdminPanelServer`（2,235 → 717 行）与 `JmqxApplication`（2,507 → 508 行），拆分为职责清晰的独立组件。
+- **测试覆盖率提升**：全量测试增至 209 项通过，JaCoCo 行覆盖率提升至 54.6%（新增 `NettyMqttTransportTest`、`HttpAuthAndAclProviderTest`、`MessageBridgePipelineTest` 与 SPI 集成测试）。
+
+### 修复
+
+- 使用 `CountDownLatch` 消除 `RuleEngineTest.shouldIsolateSlowSinkAndRenderRepublishTemplateWithoutBlockingCaller` 在 CI 高负载下的时序抖动。
+
+### 文档
+
+- 新增 `docs/SPI_GUIDE.md`、`docs/CODE_STYLE.md`、`jmqx-bench/README.md` 与 `examples/spi-plugin-demo/README.md`，并同步更新中英文 README 与官网文档站至 `v1.2.0`。
+
 ## [1.1.0] - 2027-01-02
 
 本版本聚焦协议一致性、可靠性与管理面安全：修复了带流量关机时的 JVM 崩溃、会话接管导致的状态互删、MQTT 5 的多处不一致，并重做了控制台登录。
@@ -134,6 +161,7 @@ JMQX 的重要功能变更与架构调整都记录在这里。更新日志以[�
 - Auth/ACL 插件化（allow_all/http/file/redis/db）。
 - 基础消息桥接（Kafka/RocketMQ/MySQL）。
 
-[Unreleased]: https://github.com/lcwSeven/jmqx/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/lcwSeven/jmqx/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/lcwSeven/jmqx/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/lcwSeven/jmqx/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/lcwSeven/jmqx/releases/tag/v1.0.0

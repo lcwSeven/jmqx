@@ -8,7 +8,7 @@ The `jmqx-spi` module provides zero-dependency Java 25 contracts discovered via 
 <dependency>
     <groupId>com.jmqx</groupId>
     <artifactId>jmqx-spi</artifactId>
-    <version>1.1.0</version>
+    <version>1.2.0</version>
     <scope>provided</scope>
 </dependency>
 ```
@@ -38,4 +38,14 @@ Implement `RuleSinkPlugin`, returning a unique case-insensitive `type()` and a `
 
 ## Packaging & Deployment
 
-Place your plugin JAR on the JMQX classpath alongside `jmqx-app.jar`, ensuring `META-INF/services/` descriptor files are included.
+Place your plugin JAR on the JMQX classpath alongside `jmqx-app.jar`, ensuring `META-INF/services/` descriptor files are included:
+
+```bash
+java -XX:+UseZGC -XX:+UseCompactObjectHeaders \
+  --add-opens=java.base/java.util=ALL-UNNAMED \
+  --add-opens=java.base/java.lang=ALL-UNNAMED \
+  -cp "jmqx-app.jar:my-jmqx-plugin.jar" \
+  com.jmqx.JmqxApplication
+```
+
+See the runnable standalone example at [examples/spi-plugin-demo](../examples/spi-plugin-demo/README.md).

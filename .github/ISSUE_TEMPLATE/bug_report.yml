@@ -40,7 +40,7 @@ body:
     id: version
     attributes:
       label: JMQX Version
-      placeholder: e.g. v1.1.0 or commit SHA
+      placeholder: e.g. v1.2.0 or commit SHA
     validations:
       required: true
 

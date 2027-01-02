@@ -17,13 +17,13 @@
 All guides, deployment playbooks, tuning best practices, and configuration references are maintained on the official documentation portal (light/dark themes, instant full-text search, one-click code copy, and English/Chinese switching):
 
 - **Official Website**: https://lcwseven.github.io/jmqx/
-- **Download**: [v1.1.0 on GitHub Releases](https://github.com/lcwSeven/jmqx/releases/tag/v1.1.0) (`jmqx-v1.1.0.tar.gz` + `SHA256SUMS.txt`, needs JDK 25) · [install guide](https://lcwseven.github.io/jmqx/docs.html#download) · [all releases](https://github.com/lcwSeven/jmqx/releases)
+- **Download**: [v1.2.0 on GitHub Releases](https://github.com/lcwSeven/jmqx/releases/tag/v1.2.0) (`jmqx-v1.2.0.tar.gz` + `SHA256SUMS.txt`, needs JDK 25) · [install guide](https://lcwseven.github.io/jmqx/docs.html#download) · [all releases](https://github.com/lcwSeven/jmqx/releases)
 - **Quick Start**: https://lcwseven.github.io/jmqx/docs.html#quickstart
 - **Features Guide**: https://lcwseven.github.io/jmqx/docs.html#features
 - **Deployment & Ops**: https://lcwseven.github.io/jmqx/docs.html#deployment
 - **Best Practices**: https://lcwseven.github.io/jmqx/docs.html#best-practices
 - **Configuration Reference**: https://lcwseven.github.io/jmqx/docs.html#config
-- **Changelog**: [CHANGELOG.md](CHANGELOG.md) (English, primary) · [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) (简体中文) — current release **v1.1.0** (protocol conformance, reliability and console security hardening; read the upgrade notes before updating from 1.0.0)
+- **Changelog**: [CHANGELOG.md](CHANGELOG.md) (English, primary) · [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) (简体中文) — current release **v1.2.0** (`jmqx-spi` plugin framework, official Helm chart, OpenAPI 3.0.3, JMH benchmarks, and CI quality gates)
 - **Architecture Design (Contributors)**: [docs/10-architecture-design.md](docs/10-architecture-design.md)
 - **REST API (OpenAPI 3.0.3)**: [docs/openapi.yaml](docs/openapi.yaml)
 - **SPI Extension Guide**: [docs/SPI_GUIDE.md](docs/SPI_GUIDE.md)
@@ -42,7 +42,7 @@ All guides, deployment playbooks, tuning best practices, and configuration refer
 ### Docker Compose (Recommended)
 
 ```bash
-# Standalone broker (builds locally if ghcr.io/lcwseven/jmqx:1.1.0 is not yet published)
+# Standalone broker (builds locally or pulls ghcr.io/lcwseven/jmqx:1.2.0)
 docker compose up -d --build
 
 # With Prometheus + Grafana dashboard (http://127.0.0.1:3000)
@@ -52,13 +52,17 @@ docker compose --profile monitoring up -d --build
 docker compose -f deploy/docker/docker-compose.cluster.yml up -d --build
 ```
 
-Multi-architecture images (`linux/amd64`, `linux/arm64`) are published automatically to `ghcr.io/lcwseven/jmqx` by the release workflow for new tags (e.g. `JMQX_IMAGE=ghcr.io/lcwseven/jmqx:1.1.0`).
+Multi-architecture images (`linux/amd64`, `linux/arm64`) are published automatically to `ghcr.io/lcwseven/jmqx` by the release workflow for new tags (e.g. `JMQX_IMAGE=ghcr.io/lcwseven/jmqx:1.2.0`).
 
 The image runs as the unprivileged user `jmqx` (uid 1000) and has a `HEALTHCHECK` on the admin `/healthz` endpoint. Named volumes pick up the right ownership automatically; a bind-mounted data directory must be writable by uid 1000 first (`mkdir -p data && sudo chown -R 1000:1000 data`), and Kubernetes volumes need `fsGroup: 1000` (the manifests set it). The console password is generated on first start and printed once in the log; set `JMQX_ADMIN_PASSWORD` (Compose) or `-Djmqx.admin.auth.password` (JAR) to choose your own.
 
 ### Helm Chart (Kubernetes)
 
 ```bash
+# Install published OCI chart from GHCR
+helm install jmqx oci://ghcr.io/lcwseven/charts/jmqx --version 1.2.0 -n jmqx --create-namespace
+
+# Or install directly from a local checkout
 helm install jmqx ./deploy/helm/jmqx -n jmqx --create-namespace
 ```
 
@@ -79,6 +83,7 @@ Once started, open the web console at `http://127.0.0.1:18081/admin/` (the admin
 ## Repository Structure
 
 - `jmqx-*`: 10 Maven modules (`spi` / `common` / `protocol` / `rule` / `plugin` / `cluster` / `core` / `transport` / `bench` / `app`)
+- `examples/`: standalone developer examples (including [`spi-plugin-demo`](examples/spi-plugin-demo/README.md))
 - `deploy/`: Kubernetes manifests, official Helm chart (`deploy/helm/jmqx`), Prometheus `ServiceMonitor`, and Grafana dashboard
 - `website/`: Official website & bilingual docs portal source (auto-deployed to GitHub Pages via [.github/workflows/pages.yml](.github/workflows/pages.yml))
 - `docs/`: Design specifications and contributor architecture notes (see [docs/README.md](docs/README.md))

@@ -6,6 +6,33 @@ Each release section lists the upgrade notes first, followed by Security, Added,
 
 ## [Unreleased]
 
+## [1.2.0] - 2027-01-02
+
+This release delivers a zero-dependency SPI extension framework with a standalone example project, an official production Helm chart published as a GHCR OCI artifact, OpenAPI 3.0.3 contract specs, JMH hot-path microbenchmarks, Docker Compose stacks, major core refactoring, and comprehensive CI/CD quality gates.
+
+### Added
+
+- **SPI extensibility (`jmqx-spi`)**: zero-runtime-dependency Java 25 contracts discovered via `ServiceLoader` for `BrokerLifecycleHook` (with zero-allocation fast path when no hooks are registered and per-hook exception isolation), `MessageBridgePlugin`, and `RuleSinkPlugin` (wrapped in bounded async micro-batch `SpiRuleSinkAdapter`).
+- **Standalone SPI example (`examples/spi-plugin-demo`)**: runnable demo implementing `AuditLifecycleHook` and `ConsoleAlertRuleSinkPlugin` with `META-INF/services/` descriptors, unit tests, and CI verification.
+- **Official Helm Chart (`deploy/helm/jmqx`)**: production-ready Kubernetes chart with Core StatefulSet, Replicant Deployment, Headless/MQTT/Admin Services, optional Secret/HPA/PDB/ServiceMonitor, `fsGroup: 1000`, `RuntimeDefault` seccomp, ZGC + Compact Object Headers, and `preStop` draining; published to `oci://ghcr.io/lcwseven/charts/jmqx` by the release workflow.
+- **JMH microbenchmarks (`jmqx-bench`)**: `BrokerHotPathBenchmark` covering `TopicMatcher`, `LocalSubscriptionRegistry`, and `CompiledRuleSql` evaluation.
+- **OpenAPI 3.0.3 specification (`docs/openapi.yaml`)**: documents health probes, auth, and all `/api/v2/*` endpoints, verified by `OpenApiSpecContractTest`.
+- **Docker Compose & community tooling**: root `docker-compose.yml` (+ `--profile monitoring` Prometheus/Grafana), `deploy/docker/docker-compose.cluster.yml` (3 Core + 1 Replicant), Maven Wrapper (`./mvnw`), `.editorconfig`, `docs/CODE_STYLE.md`, Spotless (`3.12.0`), Checkstyle, JaCoCo (`0.8.14`), CodeQL, Dependabot, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, and issue/PR templates.
+- **Multi-arch container publishing**: release workflow pushes `linux/amd64` and `linux/arm64` images to `ghcr.io/lcwseven/jmqx`.
+
+### Changed
+
+- **Modular decomposition**: broke down `MqttBrokerMessageHandler` (2,799 -> 455 lines), `AdminPanelServer` (2,235 -> 717 lines), and `JmqxApplication` (2,507 -> 508 lines) into focused, unit-tested components.
+- **Test coverage**: expanded suite to 209 passing tests with JaCoCo line coverage at 54.6% (including `NettyMqttTransportTest`, `HttpAuthAndAclProviderTest`, `MessageBridgePipelineTest`, and SPI integration tests).
+
+### Fixed
+
+- Eliminated flaky timing in `RuleEngineTest.shouldIsolateSlowSinkAndRenderRepublishTemplateWithoutBlockingCaller` using deterministic `CountDownLatch` synchronization.
+
+### Documentation
+
+- Added `docs/SPI_GUIDE.md`, `docs/CODE_STYLE.md`, `jmqx-bench/README.md`, and `examples/spi-plugin-demo/README.md`, and synchronized READMEs and the official documentation portal for `v1.2.0`.
+
 ## [1.1.0] - 2027-01-02
 
 This release focuses on protocol conformance, reliability and admin-plane security: it fixes a JVM crash on shutdown under traffic, sessions deleting each other's state during takeover and several MQTT 5 conformance gaps, and rebuilds console login around session tokens.
@@ -134,6 +161,7 @@ This release focuses on protocol conformance, reliability and admin-plane securi
 - Pluggable Auth/ACL (allow_all / http / file / redis / db).
 - Basic message bridging (Kafka / RocketMQ / MySQL).
 
-[Unreleased]: https://github.com/lcwSeven/jmqx/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/lcwSeven/jmqx/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/lcwSeven/jmqx/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/lcwSeven/jmqx/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/lcwSeven/jmqx/releases/tag/v1.0.0
