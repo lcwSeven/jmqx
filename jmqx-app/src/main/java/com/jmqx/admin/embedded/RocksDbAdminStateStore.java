@@ -242,14 +242,22 @@ public class RocksDbAdminStateStore implements AdminStateRepository {
 
     private void replayPersistedState() {
         try (RocksIterator iterator = db.newIterator()) {
+            // Replay cluster summaries first so subsequent config entries do not create placeholder summaries
+            // (lexicographically, "cluster-config:" precedes "cluster-summary:").
+            for (iterator.seek(CLUSTER_SUMMARY_PREFIX); iterator.isValid(); iterator.next()) {
+                byte[] key = iterator.key();
+                if (!startsWith(key, CLUSTER_SUMMARY_PREFIX)) {
+                    break;
+                }
+                EmbeddedAdminStateStore.ClusterSummary summary = decodeClusterSummary(iterator.value());
+                if (summary != null) {
+                    memoryFallback.createCluster(summary.clusterId(), summary.displayName(), summary.seedCoreNode());
+                }
+            }
             for (iterator.seekToFirst(); iterator.isValid(); iterator.next()) {
                 byte[] key = iterator.key();
                 byte[] value = iterator.value();
                 if (startsWith(key, CLUSTER_SUMMARY_PREFIX)) {
-                    EmbeddedAdminStateStore.ClusterSummary summary = decodeClusterSummary(value);
-                    if (summary != null) {
-                        memoryFallback.createCluster(summary.clusterId(), summary.displayName(), summary.seedCoreNode());
-                    }
                     continue;
                 }
                 if (startsWith(key, CLUSTER_CONFIG_PREFIX)) {
