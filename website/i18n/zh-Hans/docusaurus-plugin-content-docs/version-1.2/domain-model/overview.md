@@ -4,56 +4,25 @@ title: "领域模型总览"
 description: "了解 JMQX 的五大核心领域抽象——客户端与会话、主题与订阅、消息与 QoS、保留/遗嘱/规则、Core/Replicant 集群——及其端到端协同关系。"
 ---
 
-JMQX 围绕五大可组合的领域抽象构建核心引擎，将 MQTT 3.1/3.1.1/5.0 协议帧、RocksDB 持久化存储、实时路由分发、SQL 规则处理以及 Multi-Raft 集群共识有机衔接。
+JMQX 围绕五大简洁、可组合的领域抽象构建核心引擎，将 MQTT 3.1/3.1.1/5.0 协议帧转化为可靠的消息投递、RocksDB 持久化存储、SQL 规则处理以及多节点集群协同。
 
-在深入各项功能与运维指南之前，先建立对这五层模型及其边界的清晰认知，可以更快排查投递可靠性、离线恢复、权限控制和水平扩容问题。
+在深入各项功能与运维指南之前，先用一句话理解这五个角色各自的职责，就能更快排查离线恢复、权限控制、投递可靠性与水平扩容问题。
 
 ## 五大核心抽象
 
-| 领域抽象 | 核心职责 | 关键运行时组件 | 深入阅读 |
+| 领域抽象 | 通俗职责说明 | 关键运行时组件 | 深入阅读 |
 | --- | --- | --- | --- |
-| **客户端与会话** | 连接身份分配、用户名兜底、会话过期、接管串行化与离线背压 | `ConnectProcessor`、`BrokerSessionCoordinator`、`SessionState`、`OfflineMessageQueue` | [客户端与会话](client-and-session.md) |
-| **主题与订阅** | UTF-8 主题层级、通配符匹配、`$SYS/` 与 `$share/` 隔离、MQTT 5.0 订阅选项与路由上限 | `SubscriptionProcessor`、`MqttProtocolSupport`、路由树与共享订阅管理器 | [主题与订阅](topic-and-subscription.md) |
-| **消息与 QoS** | QoS 0/1/2 握手保证、时间轮重试、主题别名压缩、消息过期与请求/响应元数据 | `PublishAndQosProcessor`、`BrokerInflightManager`、`BrokerTimerWheel`、`TopicAliasTable` | [消息与 QoS](message-and-qos.md) |
-| **保留、遗嘱与规则** | 最新值缓存、异常断线通告以及 SQL 过滤/转换/数据桥接 | 统一 RocksDB（`cf_retained`、`cf_will`）、规则引擎流水线、外部桥接器 | [保留消息与遗嘱](../features/retained-and-will.md) · [规则引擎](../features/rule-engine.md) |
-| **Core 与 Replicant 集群** | 将 Multi-Raft 元数据共识与无状态边缘接入分离，并提供条带化跨节点直连转发 | Core（`7800`/`17800`）、Replicant、`NettyClusterMessageTransport`（`7900`）、成员租约 | [集群拓扑模型](cluster-topology.md) |
+| **客户端与会话** | 客户端是一次具体的网络连接，会话则是记住其订阅关系与未读消息的“账号”。负责身份分配、用户名兜底、过期、原子接管与离线背压。 | `ConnectProcessor`、`BrokerSessionCoordinator`、`SessionState`、`OfflineMessageQueue` | [客户端与会话](client-and-session.md) |
+| **主题与订阅** | 主题像文件夹路径一样标识消息去向，订阅则通过精确路径或通配符声明会话想听哪些消息。同时负责 `$SYS/` 与 `$share/` 隔离、MQTT 5.0 选项与路由上限。 | `SubscriptionProcessor`、`MqttProtocolSupport`、路由树与共享订阅管理器 | [主题与订阅](topic-and-subscription.md) |
+| **消息与 QoS** | 消息携带载荷与元数据，QoS 决定投递保障等级——发后即忘、至少一次或恰好一次。叠加时间轮重试、主题别名压缩、消息过期与请求/响应头。 | `PublishAndQosProcessor`、`BrokerInflightManager`、`BrokerTimerWheel`、`TopicAliasTable` | [消息与 QoS](message-and-qos.md) |
+| **保留、遗嘱与规则** | 保留消息为新订阅者保存最新值，遗嘱负责播报异常断线，规则引擎通过 SQL 过滤或转发数据。所有持久状态共享统一的存储引擎。 | 统一 RocksDB（`cf_retained`、`cf_will`）、规则引擎流水线、外部桥接器 | [保留消息与遗嘱](../features/retained-and-will.md) · [规则引擎](../features/rule-engine.md) |
+| **Core 与 Replicant 集群** | Core 组成小而稳的共识大脑管理元数据，Replicant 弹性扩容承接设备连接并直连转发消息。把低频协调与高频流量彻底解耦。 | Core（`7800`/`17800`）、Replicant、`NettyClusterMessageTransport`（`7900`）、成员租约 | [集群拓扑模型](cluster-topology.md) |
 
 ## 端到端关系图
 
 下图展示了 MQTT 客户端、会话、订阅、消息、服务端自动化能力以及集群层在 JMQX 内部的协作路径：
 
-```mermaid
-flowchart LR
-  subgraph Edge["边缘接入层（Replicant / 单机）"]
-    C["客户端<br/>(MQTT / MQTTS / WS / WSS)"]
-    S["会话<br/>(过期 · Receive Max · 离线队列)"]
-    T["主题与订阅<br/>(通配符 · NL / RAP / RH · SubId)"]
-    M["消息与 QoS<br/>(QoS 0/1/2 · 飞行窗口 · 主题别名)"]
-  end
-
-  subgraph State["Broker 服务与持久化引擎"]
-    RW["保留消息与遗嘱<br/>(最新值 · LWT)"]
-    RE["SQL 规则引擎<br/>(过滤 · 转换 · 桥接)"]
-    DB["统一 RocksDB<br/>(9 个列族)"]
-  end
-
-  subgraph Cluster["分布式协同层"]
-    CORE["Core 多数派<br/>(Multi-Raft: 7800 / 17800)"]
-    PEER["跨节点直连转发<br/>(条带化 TCP: 7900)"]
-  end
-
-  C -->|"CONNECT / 鉴权"| S
-  S -->|"SUBSCRIBE / UNSUBSCRIBE"| T
-  C -->|"PUBLISH / ACK"| M
-  M -->|"匹配路由表"| T
-  M -->|"持久化飞行窗口与离线队列"| DB
-  M -->|"写入保留消息 / 触发遗嘱"| RW
-  RW -->|"持久化状态"| DB
-  M -->|"触发规则计算"| RE
-  T <-->|"路由增量同步"| CORE
-  S <-->|"会话唯一性仲裁"| CORE
-  M <-->|"跨节点直连投递"| PEER
-```
+<DocDiagram name="domain-model-map" />
 
 ## 数据在模型中的流转路径
 

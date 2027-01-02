@@ -11,6 +11,20 @@ JMQX provides two complementary state-continuity primitives defined by MQTT:
 
 Both features persist into column families (`cf_retained` and `cf_will`) of the unified embedded RocksDB engine described in [Persistence & Durability](./persistence-and-durability.md).
 
+## What is a Retained Message? {#what-is-retained}
+
+Think of a retained message like a **bulletin board pinned post**. With normal MQTT publishing, messages are ephemeral—if a dashboard or mobile app subscribes *after* a sensor sent its reading, it has already missed that update and must sit around waiting for the next publish.
+
+Setting `retain=true` pins the single latest message to that topic so every new subscriber immediately sees the current state the moment it joins (for example, a device's `online` / `offline` status, firmware version, or last thermostat setpoint). To take the note down, publish an **empty (zero-byte) payload** with `retain=true` on the same topic.
+
+<DocDiagram name="retained-message" />
+
+## What is a Will Message (LWT)? {#what-is-will}
+
+Think of a Will message like an **emergency contact note left at check-in**. When a device loses power, crashes, or drops off cellular coverage, it physically cannot send a polite "I am going offline" message—the connection simply disappears.
+
+Instead, the device registers a pre-written note (topic, payload, and QoS) with the broker during `CONNECT`. If the connection later closes abnormally, JMQX automatically delivers that note to interested subscribers; if the device disconnects cleanly with `DISCONNECT(0x00)`, the note is discarded. With MQTT 5.0 `Will Delay`, JMQX can also wait briefly before posting the note so a momentary Wi-Fi blip followed by a quick reconnect does not trigger a false offline alarm.
+
 ## Core Concepts & Flow {#architecture}
 
 ### Retained Messages Lifecycle
@@ -33,37 +47,7 @@ When an MQTT client connects with a Will flag, JMQX validates the Will **before*
 
 On disconnect, JMQX evaluates the effective delay as `min(Will Delay Interval, Session Expiry Interval)`:
 
-```mermaid
-sequenceDiagram
-  participant C as Client (device-42)
-  participant B as JMQX Broker
-  participant W as Will Store (cf_will)
-  participant S as Subscriber
-
-  C->>B: CONNECT (Will="offline", WillDelay=15s, SessionExpiry=30s)
-  B->>B: Check PUBLISH ACL on Will topic (reject 0x87 / 5 on deny)
-  B->>W: Persist Will record
-  B-->>C: CONNACK (Success)
-
-  alt Normal Disconnect: DISCONNECT(0x00)
-    C->>B: DISCONNECT (reason 0x00)
-    B->>W: Discard Will record
-  else Explicit Will Disconnect: DISCONNECT(0x04)
-    C->>B: DISCONNECT (reason 0x04)
-    B->>S: Publish Will immediately (after effective delay)
-    B->>W: Delete Will record
-  else Abnormal Drop + Reconnect Within Delay
-    C--xB: TCP RST / Keepalive timeout
-    B->>B: Start timer: min(15s, 30s) = 15s
-    C->>B: Reconnect CONNECT (within 15s)
-    B->>W: Cancel pending Will timer
-  else Abnormal Drop + Delay Expires
-    C--xB: TCP RST / Keepalive timeout
-    B->>B: Timer expires (15s)
-    B->>S: Publish Will "offline"
-    B->>W: Delete Will record
-  end
-```
+<DocDiagram name="will-message-lwt" />
 
 ## Protocol Semantics & Edge Cases {#protocol-semantics}
 

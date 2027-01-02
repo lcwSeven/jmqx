@@ -9,6 +9,8 @@ import TabItem from '@theme/TabItem';
 
 This guide walks you through starting a JMQX broker using any of four supported launch modes, verifying liveness/readiness probes and Prometheus metrics, and signing in to the embedded Admin Console.
 
+<DocDiagram name="deploy-options" />
+
 :::note[Default Security Posture]
 On the very first start, JMQX replaces the factory default console password (`public`) with a **cryptographically random password printed once** in the logs at `WARN` level. Save that password immediately, or pass `-Djmqx.admin.auth.password=<your-password>` before the first boot. After the first boot, the persisted password in RocksDB (`data/admin-state-rocksdb`) takes precedence.
 :::

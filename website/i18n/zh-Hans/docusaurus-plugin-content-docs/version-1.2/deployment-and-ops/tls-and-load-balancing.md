@@ -28,18 +28,7 @@ JMQX 内部维护两个相互独立的 `SslContext`：
 
 ### 2.2 负载均衡 TLS 卸载 vs. TLS 透传
 
-```mermaid
-flowchart LR
-  subgraph Term["方案 A：在负载均衡器卸载 TLS"]
-    C1["MQTT / WSS 客户端"] -->|"TLS (8883 / 8084)"| LB1["HAProxy / Nginx<br/>(托管证书)"]
-    LB1 -->|"内网 TCP / WS (1883 / 8083)"| J1["JMQX Replicant<br/>(私网 VPC)"]
-  end
-
-  subgraph Pass["方案 B：TLS 透传至 JMQX"]
-    C2["MQTT / WSS 客户端"] -->|"TLS (8883 / 8084)"| LB2["HAProxy / Nginx<br/>(TCP 透传)"]
-    LB2 -->|"端到端 TLS (8883 / 8084)"| J2["JMQX Replicant<br/>(托管证书)"]
-  end
-```
+<DocDiagram name="tls-lb-modes" />
 
 | 对比维度 | 负载均衡器卸载 TLS | TLS 透传至 JMQX |
 | --- | --- | --- |

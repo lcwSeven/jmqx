@@ -9,6 +9,8 @@ import TabItem from '@theme/TabItem';
 
 本指南介绍 JMQX 的四种启动方式，并带你完成存活/就绪探针、Prometheus 指标与内嵌管理控制台的启动后验证。
 
+<DocDiagram name="deploy-options" />
+
 :::note[默认安全策略]
 首次启动时，JMQX 会将出厂占位密码（`public`）自动替换为**仅在日志中以 `WARN` 级别打印一次的随机强密码**。请立即保存该密码，或在首次启动前通过 `-Djmqx.admin.auth.password=<你的密码>` 指定初始密码。首次启动完成后，持久化在 RocksDB（`data/admin-state-rocksdb`）中的密码优先生效。
 :::

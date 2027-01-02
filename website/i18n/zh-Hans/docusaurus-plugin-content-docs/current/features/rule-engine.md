@@ -4,25 +4,13 @@ title: "SQL 规则引擎"
 description: "基于无锁、无反射编译 AST 的 JMQX SQL 规则引擎，支持多主题 FROM、惰性 JSON 解析、原子热替换与隔离式微批 Sink，实时完成 MQTT 消息过滤、富化与路由。"
 ---
 
-JMQX SQL 规则引擎在 Broker 进程内将 SQL 编译为无反射 AST，对入站 MQTT `PUBLISH` 消息执行实时匹配，并将命中的事件异步投递至彼此隔离的微批 Sink。无需为每条简单规则额外维护一套外部流计算集群。
+JMQX SQL 规则引擎让你在 Broker 进程内直接用熟悉的 SQL 过滤、转换和路由 JSON 消息，无需额外维护一套流计算集群。底层会将 SQL 编译为无反射 AST 对入站 `PUBLISH` 实时求值，并将命中事件异步投递至彼此隔离的微批 Sink。
 
 ## 热路径架构与惰性解析 {#architecture}
 
 消息发布时，引擎通过 `AtomicReference` 读取不可变快照 `CompiledSnapshot`。规则增删改会以原子替换完成，因此发布线程永远不会被管理操作阻塞：
 
-```mermaid
-flowchart LR
-    A["MQTT PUBLISH"] --> B{"存在已启用规则?"}
-    B -->|"否"| Z["直接跳过（零开销）"]
-    B -->|"是"| C["Tier 1: 精确主题哈希表"]
-    C --> D["Tier 2: 通配符过滤列表扫描"]
-    D -->|"未命中"| Z
-    D -->|"主题命中"| E["RuleEvalContext (惰性 JSON 解析)"]
-    E --> F{"WHERE 表达式求值"}
-    F -->|"false"| Z
-    F -->|"true"| G["SELECT 投影 → RuleActionEvent"]
-    G --> H["O(1) 非阻塞投递至隔离微批 Sink"]
-```
+<DocDiagram name="rule-engine-pipeline" />
 
 - **两级主题索引**：不包含 `+` 或 `#` 的精确主题直接通过哈希表 `O(1)` 查找；包含通配符的过滤表达式保存在紧凑列表中，仅在存在通配符规则时扫描。
 - **惰性 JSON 解析优化**：`RuleEvalContext` 对每条消息最多只用 Jackson 解析一次原始载荷，且**仅在** SQL 引用了 `payload`、`payload.*` 或 `SELECT *` 时触发。只基于元数据（`topic`、`clientid`、`username`、`qos`、`retain`、`timestamp`、`user_properties`）筛选的规则会完全跳过 JSON 解析。

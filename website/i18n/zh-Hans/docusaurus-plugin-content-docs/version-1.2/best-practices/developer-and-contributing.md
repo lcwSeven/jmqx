@@ -17,22 +17,7 @@ JMQX 是基于 Java 25 LTS、Netty 4.2、SOFAJRaft 与 RocksDB 构建的多模�
 
 根 [`pom.xml`](https://github.com/lcwSeven/jmqx/blob/master/pom.xml)（`com.jmqx:jmqx:1.2.0`）将项目划分为 10 个职责清晰的模块，并附带一个独立的 SPI 插件示例工程：
 
-```mermaid
-flowchart TB
-    SPI["jmqx-spi"] --> PROTO["jmqx-protocol"]
-    COMMON["jmqx-common"] --> PROTO
-    PROTO --> CORE["jmqx-core"]
-    COMMON --> RULE["jmqx-rule"]
-    SPI --> RULE
-    PROTO --> PLUGIN["jmqx-plugin"]
-    COMMON --> CLUSTER["jmqx-cluster"]
-    CLUSTER --> CORE
-    CORE --> TRANSPORT["jmqx-transport"]
-    TRANSPORT --> APP["jmqx-app"]
-    RULE --> APP
-    PLUGIN --> APP
-    COMMON --> BENCH["jmqx-bench"]
-```
+<DocDiagram name="maven-module-graph" />
 
 | 模块 | 职责说明 |
 | :--- | :--- |

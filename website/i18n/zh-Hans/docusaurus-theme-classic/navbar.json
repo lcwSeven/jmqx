@@ -7,8 +7,5 @@
   },
   "item.label.Download": {
     "message": "下载"
-  },
-  "item.label.Benchmarks": {
-    "message": "性能压测"
   }
 }

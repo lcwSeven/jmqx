@@ -24,6 +24,16 @@ Out of the box, `jmqx.auth.chain` and `jmqx.acl.chain` are empty (`""`), allowin
 
 For WebSocket clients that pass identity at handshake time, JMQX extracts the `?username=<value>` query parameter on `/mqtt?username=...` when evaluating the connection.
 
+## Publish & Subscribe in 30 Seconds {#pubsub-primer}
+
+New to MQTT? Every message travels through a simple three-part pattern:
+
+1. **Subscribe** — A receiver (such as a dashboard or backend service) subscribes to a topic filter like `sensors/+/data` (`+` matches one folder level; `#` matches all remaining levels).
+2. **Publish** — A device sends a message to an exact topic like `sensors/room1/data` with a delivery level (**QoS 0** fastest, **QoS 1** at least once, or **QoS 2** exactly once).
+3. **Deliver** — JMQX instantly routes the message to every matching subscriber—without the publisher needing to know who is listening.
+
+<DocDiagram name="pubsub-basics" />
+
 ## Multi-Language Client Examples {#sdk-examples}
 
 <Tabs groupId="mqtt-client">

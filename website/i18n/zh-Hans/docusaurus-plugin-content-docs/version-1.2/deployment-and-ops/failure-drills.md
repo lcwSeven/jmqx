@@ -8,12 +8,7 @@ description: "4 套可直接执行的生产级故障演练 SOP（Leader 宕机�
 
 ## 1. 演练总览 {#drill-overview}
 
-```mermaid
-flowchart LR
-  D1["演练 1: Core Leader 宕机 (electionTimeoutMs=1000ms)"] --> D2["演练 2: Core 离线重启 (Raft 快照加载)"]
-  D2 --> D3["演练 3: Replicant 网络分区 (15s 清理阈值)"]
-  D3 --> D4["演练 4: 优雅排水 (DISCONNECT 0x8B + /readyz 503)"]
-```
+<DocDiagram name="failure-drills-map" />
 
 执行演练前先导出常用环境变量：
 

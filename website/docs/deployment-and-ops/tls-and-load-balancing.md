@@ -28,18 +28,7 @@ In the current implementation, `AdminPanelServer` passes `certChainFile` and `pr
 
 ### 2.2 TLS Termination vs. TLS Passthrough
 
-```mermaid
-flowchart LR
-  subgraph Term["Option A: TLS Termination at LB"]
-    C1["MQTT / WSS Client"] -->|"TLS (8883 / 8084)"| LB1["HAProxy / Nginx<br/>(Holds Certs)"]
-    LB1 -->|"Plain TCP / WS (1883 / 8083)"| J1["JMQX Replicant<br/>(Private VPC)"]
-  end
-
-  subgraph Pass["Option B: TLS Passthrough to JMQX"]
-    C2["MQTT / WSS Client"] -->|"TLS (8883 / 8084)"| LB2["HAProxy / Nginx<br/>(TCP Passthrough)"]
-    LB2 -->|"End-to-End TLS (8883 / 8084)"| J2["JMQX Replicant<br/>(Holds Certs)"]
-  end
-```
+<DocDiagram name="tls-lb-modes" />
 
 | Dimension | TLS Termination at Load Balancer | TLS Passthrough to JMQX |
 | --- | --- | --- |

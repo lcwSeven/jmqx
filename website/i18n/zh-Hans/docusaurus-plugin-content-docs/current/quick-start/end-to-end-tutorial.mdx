@@ -9,15 +9,7 @@ import TabItem from '@theme/TabItem';
 
 本教程通过一个完整的 5 步物联网场景，带你约 10 分钟跑通 JMQX 核心能力：启用内置数据库认证与文件 ACL、热加载 SQL 规则引擎将高温告警重发布至告警主题、查询规则指标，并使用实时日志追踪定位设备报文。
 
-```mermaid
-flowchart LR
-  D["device-01<br/>(MQTT 5.0)"] -->|"PUBLISH sensors/device-01/data"| S["认证与文件 ACL<br/>(defaultAllow: false)"]
-  S -->|"校验通过"| R["SQL 规则引擎<br/>payload.temp &gt; 80"]
-  S -.->|"sensors/other/data"| X["拒绝"]
-  R -->|"republish sink"| A["alerts/device-01<br/>(QoS 1)"]
-  R -->|"log sink"| L["服务端日志"]
-  D -.->|"clientid 过滤"| T["实时日志追踪<br/>(tut-trace)"]
-```
+<DocDiagram name="e2e-tutorial-flow" />
 
 ### 前置条件 {#tut-prereqs}
 

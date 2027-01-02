@@ -4,25 +4,13 @@ title: "SQL Rule Engine"
 description: "Filter, enrich, and transform MQTT messages in real time with JMQX's lock-free, reflection-free SQL Rule Engine featuring multi-topic FROM clauses, lazy JSON parsing, atomic reloads, and isolated micro-batch sinks."
 ---
 
-The JMQX SQL Rule Engine evaluates incoming MQTT `PUBLISH` packets in-process using a compiled, reflection-free AST and dispatches matching events to isolated asynchronous sinks. It lets you filter anomalies, reshape JSON payloads, and route metadata without deploying an external stream processor for every rule.
+The JMQX SQL Rule Engine lets you filter, transform, and route JSON messages with familiar SQL right inside JMQX—no extra stream-processing cluster required. Under the hood, incoming MQTT `PUBLISH` packets are evaluated against a compiled, reflection-free AST and dispatched to isolated asynchronous micro-batch sinks.
 
 ## Hot-Path Architecture & Lazy Parsing {#architecture}
 
 When a message is published, the engine reads an immutable `CompiledSnapshot` stored in an `AtomicReference`. Updates swap the snapshot atomically, so publish threads never block on rule CRUD operations:
 
-```mermaid
-flowchart LR
-    A["MQTT PUBLISH"] --> B{"Any Enabled Rules?"}
-    B -->|"No"| Z["Skip Rule Engine (Zero Overhead)"]
-    B -->|"Yes"| C["Tier 1: Exact-Topic Hash Table"]
-    C --> D["Tier 2: Wildcard Filter Scan"]
-    D -->|"No Match"| Z
-    D -->|"Filter Matched"| E["RuleEvalContext (Lazy JSON Parse)"]
-    E --> F{"WHERE Expression"}
-    F -->|"false"| Z
-    F -->|"true"| G["SELECT Projection → RuleActionEvent"]
-    G --> H["O(1) Offer to Isolated Micro-Batch Sinks"]
-```
+<DocDiagram name="rule-engine-pipeline" />
 
 - **Two-tier topic indexing**: Exact topic filters (without `+` or `#`) are looked up in a hash table in `O(1)`. Wildcard filters live in a compact flat list scanned only when present.
 - **Lazy JSON parsing optimization**: `RuleEvalContext` decodes raw payload bytes with Jackson at most once per message, and **only** when a rule references `payload`, `payload.*`, or `SELECT *`. Rules that filter solely on metadata (`topic`, `clientid`, `username`, `qos`, `retain`, `timestamp`, or `user_properties`) skip JSON parsing completely.

@@ -6,48 +6,16 @@ description: "Understand how JMQX separates Multi-Raft state coordination (Core)
 
 JMQX separates **state coordination (Core)** from **device connectivity (Replicant)**. This keeps cluster consensus groups small and reliable while letting edge connection capacity scale horizontally without turning Core nodes into a traffic bottleneck.
 
+## Why Separate Core and Replicant?
+
+Imagine running a busy service organization with a **Command Center + Frontline Counters**:
+
+- **Core nodes are the Command Center**: A small, tightly coordinated team (3 or 5 voting members) keeps the single source of truth—who owns each `clientId`, which topics exist, active SQL rules, blacklists, and node health leases. Because **Raft consensus** requires voting nodes to agree on every change before committing it, keeping this group small (`3` or `5` nodes) makes coordination fast, predictable, and safe. Adding 20 extra voting nodes would only slow down every agreement.
+- **Replicant nodes are the Frontline Counters**: They do **not** vote in Raft elections. Instead, they hold a fast local read-only replica of the route table, accept millions of MQTT / MQTTS / WS / WSS connections, and forward messages directly to each other over port `7900`. When traffic doubles, you simply open more frontline counters without slowing down the Command Center.
+
 ## Architecture Diagram
 
-```mermaid
-flowchart TB
-  subgraph Devices["IoT Devices & Clients"]
-    D1["Connected Vehicles / Gateways<br/>(MQTT / MQTTS)"]
-    D2["Factory Sensors & Edge<br/>(MQTT / MQTTS)"]
-    D3["Web & Mobile Apps<br/>(WS / WSS /mqtt)"]
-  end
-
-  LB["L4 Load Balancer<br/>(HAProxy / Nginx / Cloud NLB / K8s Service)<br/>1883 · 8883 · 8083 · 8084"]
-
-  D1 --> LB
-  D2 --> LB
-  D3 --> LB
-
-  subgraph Replicants["Replicant Layer (Horizontally Scalable Edge Nodes)"]
-    R1["Replicant-1<br/>Local Route Replica"]
-    R2["Replicant-2<br/>Local Route Replica"]
-    RN["Replicant-N<br/>Scale Out / Drain"]
-  end
-
-  LB --> R1
-  LB --> R2
-  LB --> RN
-
-  R1 <-->|"Port 7900: Direct Forwarding (4 stripes/peer)"| R2
-  R2 <-->|"Port 7900: Direct Forwarding (4 stripes/peer)"| RN
-
-  subgraph Cores["Core Layer (3 or 5 Nodes · Multi-Raft Quorum)"]
-    C1["Core-1 (Leader)<br/>Metadata · Rules · Sessions"]
-    C2["Core-2 (Follower)<br/>Replica & Voter"]
-    C3["Core-3 (Follower)<br/>Replica & Voter"]
-  end
-
-  R1 -.->|"Port 7800: Metadata Sync & Replay"| C1
-  R2 -.->|"Port 7800: Metadata Sync & Replay"| C2
-  RN -.->|"Port 7800: Metadata Sync & Replay"| C3
-
-  C1 <-->|"Port 17800: Multi-Raft Consensus"| C2
-  C2 <-->|"Port 17800: Multi-Raft Consensus"| C3
-```
+<DocDiagram name="cluster-architecture" />
 
 ## Core vs Replicant Roles
 
@@ -63,28 +31,31 @@ flowchart TB
 
 Suppose **Device A** connects to `Replicant-1` and publishes to `factory/line1/temp`, while **Device B** connects to `Replicant-2` and subscribes to that topic:
 
-```mermaid
-sequenceDiagram
-  participant A as Device A
-  participant R1 as Replicant-1
-  participant C as Core Quorum (7800/17800)
-  participant R2 as Replicant-2
-  participant B as Device B
-
-  B->>R2: SUBSCRIBE factory/line1/temp
-  R2->>C: Register route update (port 7800)
-  C-->>C: Replicate via Multi-Raft (port 17800)
-  C-->>R1: Push route delta (port 7800)
-  A->>R1: PUBLISH factory/line1/temp
-  Note over R1: Local route lookup (no Core hop!)
-  R1->>R2: Direct peer forward (port 7900, striped TCP)
-  R2->>B: Deliver message
-```
+<DocDiagram name="cluster-cross-node-flow" />
 
 1. **Subscription registration**: Device B subscribes on `Replicant-2`, which updates the Core quorum over port `7800`. Core replicates the change across Raft shards (`17800`) and pushes the route delta to `Replicant-1` and all other peers.
 2. **Device publish**: Device A publishes on `Replicant-1` (`1883` / `8883` / `8083` / `8084`).
 3. **Local route lookup**: `Replicant-1` checks its local read-only route replica without contacting Core.
 4. **Direct peer delivery**: `Replicant-1` forwards the message directly to `Replicant-2` over port `7900` (local subscribers are delivered directly in memory).
+
+## How High Availability & Automatic Failover Work (Quorum & Leader Election)
+
+Raft guarantees consistency by requiring a strict **majority quorum**—more than half of the voting Core nodes (`floor(N / 2) + 1`)—to acknowledge metadata writes and elect a Leader:
+
+| Core Nodes | Majority Quorum Needed | Node Crashes Tolerated | Production Recommendation |
+| --- | --- | --- | --- |
+| **1** | `1 / 1` | **0** | Dev / testing only (single point of failure) |
+| **2** | `2 / 2` | **0** | **Never use** — losing either node breaks quorum (strictly worse availability than 1 node) |
+| **3** | `2 / 3` | **1** | Standard production quorum for most deployments |
+| **5** | `3 / 5` | **2** | High-resilience deployments (e.g., rolling upgrades during an unexpected failure) |
+
+<DocDiagram name="cluster-raft-failover" />
+
+### What Happens When a Core Leader Fails?
+
+1. **Detection & election (~1s)**: Followers expect regular Raft heartbeats from the Leader over port `17800`. If the Leader crashes or becomes isolated, once `electionTimeoutMs: 1000` elapses, a healthy Follower starts an election and gathers votes from the remaining majority quorum (`2/3` or `3/5`).
+2. **Metadata writes resume automatically**: As soon as the new Leader wins the vote, it accepts new session ownership claims, route updates, and rule changes with zero manual intervention.
+3. **Existing MQTT traffic keeps flowing uninterrupted**: Because data-plane `PUBLISH` messages travel directly between Replicants over port **`7900`** using each Replicant's local read-only route replica, **Core Leader election does NOT stall or drop active device-to-device message forwarding**. Only new metadata mutations pause briefly during the ~1s election window.
 
 ## Multi-Raft Sharding & Snapshots (Port `17800`)
 
@@ -122,6 +93,27 @@ Data-plane `PUBLISH` frames never detour through Core. Nodes exchange forwarded 
 - **Async dispatch queue**: Enabled by default (`dispatch.async.enabled: true`, `queueCapacity: 100000`, `workerCount: 4`, `enqueueTimeoutMs: 2`).
 - **Slow-peer protection**: Each stripe caps its pending outbound buffer at **`10,000` frames** (`MAX_PENDING_PER_STRIPE = 10_000`). If a slow or partitioned peer stops draining, excess frames are dropped rather than exhausting sender heap. Every dropped frame increments **`jmqx_cluster_frames_dropped_slow_peer`** (Micrometer: `jmqx.cluster.frames.dropped_slow_peer`).
 - **Dynamic endpoint resolution**: `nodeEndpoints` provides static seed mappings (e.g., `node-1=127.0.0.1:7900`), which are automatically updated by membership heartbeats. Set `message.advertiseEndpoint` when running behind NAT or Kubernetes headless services.
+
+## How Replicants Join, Scale Out & Recover from Network Blips
+
+Because Replicants are non-voting edge workers, you can add or remove them dynamically without changing Raft `initialConf`. Core tracks every node's health with a heartbeat lease and handles temporary disconnects gracefully:
+
+<DocDiagram name="cluster-replicant-sync" />
+
+### Avoiding False-Positive Disconnects
+
+- **Heartbeat (`5s`)**: Every member renews its lease every `membership.heartbeatIntervalMs: 5000`.
+- **Lease TTL (`15s`)**: A node is only marked down after `membership.leaseTtlMs: 15000`—meaning **3 consecutive missed heartbeats**.
+- **Route cleanup delay (`15s`)**: Even after lease expiration, Core waits an additional `nodeDownCleanupDelayMs: 15000` grace period before removing that node's global routes and notifying peers.
+
+This two-stage cushion ensures brief GC pauses or momentary packet drops never trigger expensive route-table churn or needless reconnect storms.
+
+### Two Recovery Paths After Reconnect
+
+When a Replicant connects (or reconnects) to Core over port `7800`, Core automatically picks the lightest safe sync path:
+
+1. **Short network blip (delta replay)**: If the Replicant's last acknowledged event cursor is still within Core's bounded `replay.maxEvents` (`200,000`) buffer, Core replays **only the missing delta events** and resumes normal incremental pushes.
+2. **Cold scale-out or long outage (full snapshot)**: If the Replicant is brand new or fell behind the `200,000`-event replay window, Core transmits a **full route snapshot** so the edge node builds an exact read-only replica before resuming incremental delta pushes.
 
 ## Member Leases & Failure Detection
 

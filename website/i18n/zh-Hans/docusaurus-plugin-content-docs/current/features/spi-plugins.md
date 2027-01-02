@@ -8,16 +8,7 @@ description: "通过零运行时依赖的 jmqx-spi Java 25 契约与 java.util.S
 
 ## 架构与热路径保证 {#architecture}
 
-```mermaid
-flowchart LR
-    P["自定义插件 JAR (META-INF/services/*)"] --> SL["java.util.ServiceLoader"]
-    SL --> H["BrokerLifecycleHook → BrokerHookRegistry"]
-    SL --> B["MessageBridgePlugin → SpiMessageBridge"]
-    SL --> S["RuleSinkPlugin → SpiRuleSinkAdapter"]
-    H --> C["Broker 核心事件（未注册时零分配）"]
-    B --> BR["出站消息桥接 (jmqx.bridge.types)"]
-    S --> RE["SQL 规则引擎（有界队列 + 微批 + 重试）"]
-```
+<DocDiagram name="spi-plugin-architecture" />
 
 - **零分配快路径**：当没有注册任何 `BrokerLifecycleHook` 时，`BrokerHookRegistry.isEmpty()` 返回 `true`，发布与连接热路径会完全跳过事件对象构建与字节数组拷贝。
 - **确定性执行顺序**：生命周期钩子按 `order()` 升序执行（默认 `0`），优先级相同时按 `name()` 字母序排列。

@@ -17,22 +17,7 @@ JMQX is a Java 25 LTS multi-module Maven project built on Netty 4.2, SOFAJRaft, 
 
 The root [`pom.xml`](https://github.com/lcwSeven/jmqx/blob/master/pom.xml) (`com.jmqx:jmqx:1.2.0`) organizes the codebase into 10 strict-dependency modules plus a standalone SPI example project:
 
-```mermaid
-flowchart TB
-    SPI["jmqx-spi"] --> PROTO["jmqx-protocol"]
-    COMMON["jmqx-common"] --> PROTO
-    PROTO --> CORE["jmqx-core"]
-    COMMON --> RULE["jmqx-rule"]
-    SPI --> RULE
-    PROTO --> PLUGIN["jmqx-plugin"]
-    COMMON --> CLUSTER["jmqx-cluster"]
-    CLUSTER --> CORE
-    CORE --> TRANSPORT["jmqx-transport"]
-    TRANSPORT --> APP["jmqx-app"]
-    RULE --> APP
-    PLUGIN --> APP
-    COMMON --> BENCH["jmqx-bench"]
-```
+<DocDiagram name="maven-module-graph" />
 
 | Module | Purpose |
 | :--- | :--- |

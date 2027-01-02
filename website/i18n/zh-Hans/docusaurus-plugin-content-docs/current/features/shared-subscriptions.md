@@ -6,6 +6,16 @@ description: "通过 $share/{group}/{topicFilter} 在消费组之间实现消息
 
 共享订阅（`$share/{group}/{topicFilter}`）允许多个 MQTT 消费者协作消费同一主题流。与普通订阅（每个匹配客户端都会收到一份重复副本）不同，共享订阅在**不同消费组之间独立扇出（fan-out）**，在**同一消费组内部负载均衡**。
 
+## 什么是共享订阅？ {#what-is-shared}
+
+可以把共享订阅理解为**银行叫号窗口**：
+
+- **普通订阅（广播模式）**：每个订阅者都会收到每条消息的完整副本——适合监控看板、日志归档、告警服务各自独立读取同一事件流。
+- **单一共享组（`$share/{group}/{filter}`）**：多个工作进程排在同一个服务队列后面，每条到达的消息只会被分配给组内的**一个**窗口处理，避免重复写库或重复执行任务。
+- **多个共享组（组间独立）**：不同业务线可以在同一主题上各自建立独立队列（例如 `analytics` 和 `archive`）。每个组依然会独立收到一份完整消息，而组内多个实例之间共同分担处理压力。
+
+当单个后端消费者跟不上消息发布速度、需要通过横向扩容分摊负载且不能重复消费时，就是使用 `$share/{group}/{filter}` 的最佳时机。
+
 ## 核心概念与架构 {#architecture}
 
 当消息发布到 `factory/line1/telemetry` 等主题时，JMQX 会分别投递给：
@@ -18,27 +28,7 @@ description: "通过 $share/{group}/{topicFilter} 在消费组之间实现消息
 1. **第一级（节点选择）**：在所有持有该 `(group, topicFilter)` 活跃成员的节点中，发布节点基于按字典序排列且已缓存的节点快照，通过按组独立的 `AtomicLong` 游标轮询目标节点。
 2. **第二级（客户端选择）**：如果选中的是本节点，`SharedSubscriptionManager` 直接从本组本地订阅者中轮询一名成员；如果选中的是远端节点，发布节点通过 `7900` 端口发送一帧**投递计划帧（delivery-plan frame）**，由对端节点在本地自行选出一名成员——既不需要在节点间广播完整订阅表，也不会把同一负载重复转发给多个远端订阅者。
 
-```mermaid
-flowchart TB
-  Pub["发布端<br/>PUBLISH factory/line1/telemetry"] --> N1["Node-1（接入节点）"]
-
-  subgraph GroupA["共享组：analytics"]
-    direction LR
-    N1A1["Client A1（Node-1）"]
-    N1A2["Client A2（Node-1）"]
-    N2A1["Client A3（Node-2）"]
-  end
-
-  subgraph GroupB["共享组：archive"]
-    direction LR
-    N2B1["Client B1（Node-2）"]
-  end
-
-  N1 -->|"一级：节点轮询<br/>命中本地 -> 二级：客户端轮询"| N1A1
-  N1 -.->|"端口 7900：投递计划帧<br/>(analytics, archive)"| N2["Node-2（对端节点）"]
-  N2 -->|"二级：客户端轮询"| N2A1
-  N2 -->|"组间独立扇出"| N2B1
-```
+<DocDiagram name="shared-subscription" />
 
 该设计将跨节点网络开销严格限制为“每条消息对每个被选中的远端节点仅发一帧”，即便单个消费组扩展到数千名消费者亦然。
 

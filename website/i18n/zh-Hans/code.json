@@ -1,21 +1,24 @@
 {
   "homepage.meta.title": {
-    "message": "云原生分布式 MQTT Broker"
+    "message": "面向 Java 团队的开源 MQTT 物联网消息平台"
   },
   "homepage.meta.desc": {
-    "message": "JMQX 是基于 Java 25 LTS 与 Netty 4.2 原生网络传输构建的开源分布式 MQTT 3.1.1 & 5.0 Broker。"
+    "message": "JMQX 是一款纯 Java 构建的开源 MQTT 物联网消息平台，零外部依赖、开箱即用，内置可视化控制台、数据流转规则与弹性高可用集群。"
   },
   "homepage.arch.alt": {
     "message": "JMQX Core 与 Replicant 分布式集群架构图"
   },
   "homepage.hero.title.prefix": {
-    "message": "面向 Java 团队的云原生分布式 "
+    "message": "面向 Java 团队的开源 "
+  },
+  "homepage.hero.title.accent": {
+    "message": "MQTT 物联网消息平台"
   },
   "homepage.hero.title.suffix": {
-    "message": " 消息代理"
+    "message": ""
   },
   "homepage.hero.subtitle": {
-    "message": "通过 TCP、TLS 与 WebSocket 稳定连接海量物联网设备，内置零外部依赖持久化、Multi-Raft Core/Replicant 集群、SQL 规则引擎、实时日志追踪与 SPI 扩展体系。"
+    "message": "轻松连接海量物联网设备与业务应用，实现稳定可靠的实时双向通信。纯 Java 构建、开箱即用，无需额外搭建数据库；内置可视化控制台、数据流转规则与高可用集群，让 Java 团队拿来即用、随时掌控。"
   },
   "homepage.hero.ctaStart": {
     "message": "快速开始"
@@ -36,49 +39,58 @@
     "message": "提供 Java 平台团队运行生产级物联网消息系统所需的全部核心能力，无需拼凑五套独立中间件。"
   },
   "homepage.val1.title": {
-    "message": "低延迟 Java 25 原生网络"
+    "message": "纯 Java 构建，团队零门槛掌控"
   },
   "homepage.val1.desc": {
-    "message": "基于 Java 25 LTS 与 Netty 4.2 原生传输（io_uring / Epoll / KQueue），结合 ZGC 与紧凑对象头，实现可预期的低尾延迟。"
+    "message": "调试、调优和二次开发全在熟悉的 Java 技术栈内完成；基于现代 Java 25 引擎，兼具低延迟与紧凑内存开销。"
   },
   "homepage.val2.title": {
-    "message": "零外部依赖持久化"
+    "message": "单包即启，零外部依赖"
   },
   "homepage.val2.desc": {
-    "message": "内置本地存储自动保存离线消息队列、QoS 1/2 状态、保留消息、遗嘱消息、规则与内置用户，无需额外安装数据库。"
+    "message": "内置本地持久化自动保存会话、离线消息、规则与控制台状态，重启不丢数据，无需预先搭建 Redis、ZooKeeper 或外部数据库。"
   },
   "homepage.val3.title": {
-    "message": "Core / Replicant 存算分离集群"
-    },
+    "message": "从单机平滑扩展到高可用集群"
+  },
   "homepage.val3.desc": {
-    "message": "将 Multi-Raft 状态协调（Core）与弹性接入工作节点（Replicant）解耦，跨节点消息直连转发，避免中心瓶颈。"
+    "message": "开发与边缘场景单节点即可运行；业务增长时按需横向扩容接入节点，核心节点自动完成状态同步与故障转移。"
   },
   "homepage.val4.title": {
-    "message": "SQL 规则、控制台与 SPI"
+    "message": "开箱即用的一站式能力"
   },
   "homepage.val4.desc": {
-    "message": "内置热更新 SQL 规则引擎（Kafka、JDBC、Webhook）、含日志追踪的 Web 控制台、Prometheus 指标与 jmqx-spi 插件体系。"
+    "message": "内置可视化 Web 控制台、实时消息追踪、SQL 数据流转（Kafka、数据库、Webhook）以及标准 Java 插件扩展体系。"
   },
-  "homepage.bench.kicker": {
-    "message": "实测性能与互通验证"
+  "homepage.qual.kicker": {
+    "message": "协议标准与工程保障"
   },
-  "homepage.bench.title": {
-    "message": "真实压测数据，第三方客户端持续互通"
+  "homepage.qual.title": {
+    "message": "持续验证协议互通，自带可复现压测工具"
   },
-  "homepage.metric1.label": {
-    "message": "QoS 0 扇出投递吞吐"
+  "homepage.qual1.title": {
+    "message": "主流客户端互通验证"
   },
-  "homepage.metric2.label": {
-    "message": "QoS 1 持久化吞吐（balanced）"
+  "homepage.qual1.desc": {
+    "message": "CI 每次提交自动运行 Eclipse Paho、MQTT.js 与 Mosquitto CLI 端到端互通测试。"
   },
-  "homepage.metric3.label": {
-    "message": "万级并发长连接"
+  "homepage.qual2.title": {
+    "message": "真实外部组件集成"
+  },
+  "homepage.qual2.desc": {
+    "message": "通过 Testcontainers 拉起真实 Redis、PostgreSQL 与 Apache Kafka 验证认证与数据桥接。"
+  },
+  "homepage.qual3.title": {
+    "message": "自带可复现压测工具"
+  },
+  "homepage.qual3.desc": {
+    "message": "内置 jmqx-bench 压测套件，方便团队在自己的生产规格 Linux 服务器上按业务模型实测。"
   },
   "homepage.interop.line": {
-    "message": "CI 持续验证 Eclipse Paho v3/v5、Node.js MQTT.js、Mosquitto CLI 以及真实 Redis / PostgreSQL / Kafka Testcontainers。"
+    "message": "想了解实际业务场景下的性能表现？欢迎在目标 Linux 服务器上运行内置压测工具进行实测。"
   },
   "homepage.interop.link": {
-    "message": "查看可复现压测报告 →"
+    "message": "查看压测指南 →"
   },
   "homepage.qs.kicker": {
     "message": "快速开始"
@@ -99,7 +111,7 @@
     "message": "1. 产品介绍"
   },
   "homepage.pillar1.desc": {
-    "message": "为什么选择 JMQX、核心架构概览以及完整的 MQTT 3.1.1 & 5.0 协议特性矩阵。"
+    "message": "用通俗语言了解 JMQX 是什么、核心架构与 MQTT 3.1.1 / 5.0 协议支持。"
   },
   "homepage.pillar2.title": {
     "message": "2. 快速开始"
@@ -111,13 +123,13 @@
     "message": "3. 领域模型"
   },
   "homepage.pillar3.desc": {
-    "message": "深入理解主题、共享订阅、保留消息、离线会话与 Core/Replicant 分布式拓扑。"
+    "message": "图文详解主题、会话、QoS 等级、保留与遗嘱概念，以及 Core/Replicant 集群原理。"
   },
   "homepage.pillar4.title": {
     "message": "4. 功能特性"
   },
   "homepage.pillar4.desc": {
-    "message": "认证链、ACL 授权与黑名单、SQL 规则引擎、数据集成 Sink 与 jmqx-spi 插件开发。"
+    "message": "共享订阅、保留与遗嘱消息、认证与 ACL、SQL 规则引擎、数据集成与 SPI 插件开发。"
   },
   "homepage.pillar5.title": {
     "message": "5. 部署与运维"
@@ -129,7 +141,7 @@
     "message": "6. 最佳实践与参考"
   },
   "homepage.pillar6.desc": {
-    "message": "JVM 与 Linux 内核调优、容量规划、可复现压测与全量 YAML 配置参考。"
+    "message": "客户端最佳实践、JVM 与 Linux 调优、压测工具说明与全量 YAML 配置参考。"
   },
   "api.meta.title": {
     "message": "REST API 文档浏览器"

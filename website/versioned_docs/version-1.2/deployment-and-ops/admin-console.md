@@ -10,17 +10,7 @@ The embedded JMQX admin console runs inside every `jmqx-app` process on port `18
 
 By default, the console binds strictly to `127.0.0.1:18081` because TLS is disabled out of the box. In containerized and Kubernetes deployments, the manifests explicitly bind `0.0.0.0` behind cluster-internal networking—whenever you expose the console beyond loopback, enable HTTPS and restrict access to a trusted management VLAN or VPN.
 
-```mermaid
-flowchart LR
-  Browser["Operator Browser"] -->|"HTTPS :18081/admin/"| TLS["TLS + Host Guard"]
-  TLS --> CSRF["CSRF Guard (Sec-Fetch-Site / Origin / Content-Type)"]
-  CSRF --> Auth["Auth Layer (AdminConsoleAuth)"]
-  Auth -->|"POST /api/v1/admin/login"| Login["LoginThrottle (5 fails / 60s)"]
-  Login -->|"200 Bearer Token"| Sess["AdminSessionStore (In-Memory, max 100)"]
-  Rep["Peer Node Reporters"] -->|"X-Jmqx-Internal-Token or Basic"| Internal["/api/v1/internal/*"]
-  Sess --> Store["RocksDB Admin State (data/admin-state-rocksdb)"]
-  Internal --> Store
-```
+<DocDiagram name="admin-console-security" />
 
 ### Default Authentication & First-Start Password
 

@@ -10,17 +10,7 @@ JMQX 管理控制台内嵌于每个 `jmqx-app` 进程中，默认监听 `18081` 
 
 由于控制台默认未开启 TLS，`config/admin.yaml` 默认仅绑定 `127.0.0.1:18081`。容器镜像与 Kubernetes 清单会显式绑定 `0.0.0.0` 并依赖集群内网隔离；只要将控制台暴露到回环地址之外，请务必启用 HTTPS 并通过管理网段或 VPN 限制访问来源。
 
-```mermaid
-flowchart LR
-  Browser["运维浏览器"] -->|"HTTPS :18081/admin/"| TLS["TLS 与 Host 校验"]
-  TLS --> CSRF["CSRF 防护 (Sec-Fetch-Site / Origin / Content-Type)"]
-  CSRF --> Auth["认证层 (AdminConsoleAuth)"]
-  Auth -->|"POST /api/v1/admin/login"| Login["LoginThrottle (60s 内失败 5 次锁定)"]
-  Login -->|"200 Bearer 令牌"| Sess["AdminSessionStore (内存存储, 上限 100)"]
-  Rep["集群节点上报器"] -->|"X-Jmqx-Internal-Token 或 Basic"| Internal["/api/v1/internal/*"]
-  Sess --> Store["RocksDB 管理状态库 (data/admin-state-rocksdb)"]
-  Internal --> Store
-```
+<DocDiagram name="admin-console-security" />
 
 ### 默认认证与首次启动密码
 

@@ -10,20 +10,7 @@ Traffic spikes, buggy firmware reconnect loops, and slow consumers can exhaust s
 
 Incoming connections and messages pass through admission controls, while outbound queues push back independently on slow receivers:
 
-```mermaid
-flowchart TD
-    A["Client CONNECT / PUBLISH"] --> B["Layer 1: CONNECT Throttle (globalPerSecond / ipPerSecond)"]
-    B -->|"Rejected"| R1["Disconnect + Warning Log"]
-    B -->|"Accepted"| C["Layer 2: PUBLISH Throttle (clientId / ip)"]
-    C -->|"Throttled"| R2["Drop / Reject + Warning Log"]
-    C -->|"Allowed"| D["Layer 3: MQTT 5 Receive Maximum Pacing"]
-    D -->|"Inflight Window Full"| Q1["Defer in Session Queue until PUBACK / PUBCOMP"]
-    D -->|"Slot Available"| E["Layer 4: Netty High-Water-Mark Backpressure"]
-    E -->|"Channel Not Writable (QoS 0)"| R3["Drop + Increment jmqx_broker_publish_dropped_not_writable"]
-    E -->|"Channel Not Writable (QoS 1/2)"| Q2["Buffer in Session Queue; Drain on onWritabilityChanged"]
-    E -->|"Writable"| F["Deliver to Subscriber"]
-    Q2 -->|"Repeated Strikes >= 3"| G["Layer 5: Shared Subscription Strike Eviction"]
-```
+<DocDiagram name="rate-limit-layers" />
 
 | Layer | Trigger Scope | Primary Protection Goal | Configuration Location |
 | --- | --- | --- | --- |

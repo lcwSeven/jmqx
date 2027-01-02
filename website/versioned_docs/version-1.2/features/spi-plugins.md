@@ -8,16 +8,7 @@ The `jmqx-spi` module defines zero-runtime-dependency Java 25 contracts discover
 
 ## Architecture & Hot-Path Guarantees {#architecture}
 
-```mermaid
-flowchart LR
-    P["Custom Plugin JAR (META-INF/services/*)"] --> SL["java.util.ServiceLoader"]
-    SL --> H["BrokerLifecycleHook → BrokerHookRegistry"]
-    SL --> B["MessageBridgePlugin → SpiMessageBridge"]
-    SL --> S["RuleSinkPlugin → SpiRuleSinkAdapter"]
-    H --> C["Broker Core Events (Zero-Alloc When Empty)"]
-    B --> BR["Outbound Bridge (jmqx.bridge.types)"]
-    S --> RE["SQL Rule Engine (Bounded Queue + Micro-Batch + Retries)"]
-```
+<DocDiagram name="spi-plugin-architecture" />
 
 - **Zero-allocation fast path**: When no `BrokerLifecycleHook` implementations are registered, `BrokerHookRegistry.isEmpty()` returns `true` and the publish/connect hot path skips constructing event records and copying payload bytes completely.
 - **Deterministic ordering**: Lifecycle hooks run in ascending `order()` priority (default `0`), with ties broken alphabetically by `name()`.

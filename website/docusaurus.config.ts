@@ -4,7 +4,7 @@ import type * as Preset from '@docusaurus/preset-classic';
 
 const config: Config = {
   title: 'JMQX',
-  tagline: 'Cloud-Native Distributed MQTT 3.1.1 & 5.0 Broker Built on Java 25',
+  tagline: 'The Open-Source MQTT IoT Messaging Platform for Java Teams',
   favicon: 'img/logo.svg',
 
   url: 'https://lcwseven.github.io',
@@ -16,7 +16,7 @@ const config: Config = {
   onBrokenLinks: 'throw',
 
   markdown: {
-    format: 'detect',
+    format: 'mdx',
     mermaid: true,
     hooks: {
       onBrokenMarkdownLinks: 'throw',
@@ -114,23 +114,18 @@ const config: Config = {
         {
           type: 'docSidebar',
           sidebarId: 'docsSidebar',
-          position: 'left',
+          position: 'right',
           label: 'Docs',
         },
         {
           to: '/api',
           label: 'REST API',
-          position: 'left',
+          position: 'right',
         },
         {
           to: '/docs/quick-start/download',
           label: 'Download',
-          position: 'left',
-        },
-        {
-          to: '/docs/best-practices/benchmarks-and-tuning',
-          label: 'Benchmarks',
-          position: 'left',
+          position: 'right',
         },
         {
           type: 'docsVersionDropdown',

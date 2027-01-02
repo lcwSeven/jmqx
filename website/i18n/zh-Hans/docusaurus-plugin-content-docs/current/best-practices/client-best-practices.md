@@ -51,16 +51,7 @@ def connect_with_backoff(client, base_delay=1.0, max_delay=60.0):
         attempt = min(attempt + 1, 10)
 ```
 
-```mermaid
-flowchart LR
-    A["断开 / 连接异常"] --> B{"原因码 == 0x8E?"}
-    B -- 是 --> C["告警 + 长退避<br/>(60s + 随机抖动)"]
-    B -- 否 --> D["计算上限：<br/>min(60s, base * 2^attempt)"]
-    D --> E["随机休眠 random(0, cap)"]
-    E --> F["发起 CONNECT"]
-    F -- 成功 --> G["重置 attempt = 0"]
-    F -- 失败 --> B
-```
+<DocDiagram name="client-reconnect-flow" />
 
 :::tip 客户端退避应与服务端建连限流配合使用
 即使自有固件已实现退避逻辑，仍建议在服务端开启 `jmqx.broker.rateLimit.connect`（配合 `globalPerSecond`、`ipPerSecond` 与 `token_bucket`），防止第三方 SDK 在故障切换时冲击集群。

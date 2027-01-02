@@ -54,13 +54,7 @@ description: "JMQX 发布历史（v1.0.0–v1.2.0）、破坏性变更核对清�
 
 对 Core + Replicant 集群执行零停机升级时，务必严格遵循以下顺序：**先 Replicant → 再逐个 Core Follower → 最后 Core Leader**。
 
-```mermaid
-flowchart LR
-  A["升级前检查 (备份、uid 1000、多数派健康)"] --> B["1. 摘流并升级 Replicant (分批执行)"]
-  B --> C["2. 摘流并升级 Core Follower (逐台执行)"]
-  C --> D["3. 摘流并升级 Core Leader (触发自动选主)"]
-  D --> E["验证 /readyz、/api/v2/cluster/members 与 /metrics"]
-```
+<DocDiagram name="rolling-upgrade" />
 
 ### 分步可执行操作手册
 

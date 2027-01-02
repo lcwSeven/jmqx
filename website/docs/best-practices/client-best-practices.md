@@ -51,16 +51,7 @@ def connect_with_backoff(client, base_delay=1.0, max_delay=60.0):
         attempt = min(attempt + 1, 10)
 ```
 
-```mermaid
-flowchart LR
-    A["Disconnect / Error"] --> B{"Reason == 0x8E?"}
-    B -- Yes --> C["Alert + Long Backoff<br/>(60s + jitter)"]
-    B -- No --> D["Compute Cap:<br/>min(60s, base * 2^attempt)"]
-    D --> E["Sleep random(0, cap)"]
-    E --> F["Attempt CONNECT"]
-    F -- OK --> G["Reset attempt = 0"]
-    F -- Fail --> B
-```
+<DocDiagram name="client-reconnect-flow" />
 
 :::tip Pair client backoff with broker connect throttling
 Even with well-behaved firmware, enable `jmqx.broker.rateLimit.connect` (`globalPerSecond` and `ipPerSecond` with `token_bucket`) as a server-side guardrail against buggy third-party SDKs during failover.

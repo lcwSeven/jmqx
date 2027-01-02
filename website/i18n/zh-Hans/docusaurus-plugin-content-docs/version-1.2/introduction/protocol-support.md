@@ -31,21 +31,7 @@ JMQX 完整兼容 MQTT 3.1.1 并支持核心 MQTT 5.0 特性——涵盖 QoS 0/1
 
 当客户端重连、接管同名 `clientId` 或异常掉线时，JMQX 会串行化处理会话状态切换，防止旧连接的延迟断连事件误删新会话，并保证遗嘱消息最多触发一次：
 
-```mermaid
-sequenceDiagram
-  participant C1 as "客户端 A（旧连接）"
-  participant C2 as "客户端 A（新连接）"
-  participant B as "JMQX Broker"
-  C1->>B: "CONNECT (MQTT 5.0, clientId=gw-01, Will Delay=30s)"
-  B-->>C1: "CONNACK (TopicAliasMax=64, 省略默认 ReceiveMax=65535)"
-  Note over C1,B: "遗嘱写入 RocksDB (cf_will)"
-  C2->>B: "CONNECT (同名 clientId=gw-01)"
-  B-->>C1: "DISCONNECT (0x8E Session Taken Over)"
-  B-->>C2: "CONNACK (sessionPresent=true/false)"
-  Note over B: "C1 清理与 C2 创建串行化；新会话与遗嘱完好保留"
-  C2->>B: "DISCONNECT (0x00 Normal)"
-  Note over B: "正常断开，遗嘱被清理"
-```
+<DocDiagram name="protocol-takeover" />
 
 - **正常断开**（3.1.1 的 `DISCONNECT` 或 5.0 的 `DISCONNECT 0x00`）：直接丢弃待发遗嘱，不对外发布。
 - **异常断连或 `DISCONNECT 0x04`**：在 `min(Will Delay, Session Expiry)` 后发布遗嘱；若窗口内重连则取消。

@@ -2,8 +2,8 @@
 
 <p><img src="docs/assets/logo.svg" alt="JMQX" width="96" /></p>
 
-<p><strong>A cloud-native, distributed MQTT 3.1.1 &amp; 5.0 broker built on Java 25 LTS and Netty 4.2 native transport</strong><br />
-Low-latency networking · Zero-external-dependency persistence · Multi-Raft Core/Replicant clustering · Built-in SQL rules, Console &amp; SPI</p>
+<p><strong>The open-source MQTT IoT messaging platform for Java teams</strong><br />
+Pure Java · Zero external dependencies · Built-in visual console &amp; SQL rules · Elastic clustering</p>
 
 <p>
   <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a>
@@ -51,24 +51,16 @@ Most messaging brokers force Java teams to choose between operational familiarit
   </picture>
 </p>
 
-## Verified Performance & Interoperability
-
-Single-node reproducible baseline measured with [`scripts/bench/run-reproducible-bench.sh`](scripts/bench/run-reproducible-bench.sh) on **Apple M3 (8 cores, 16 GiB RAM)** over loopback (`JDK 26.0.1`, `-XX:+UseZGC -XX:+UseCompactObjectHeaders`, `durability=balanced`). Full methodology, latency breakdown, and hardware notes live in **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
-
-| Scenario | Throughput | Latency (P99) | Memory / Errors |
-| :--- | ---: | ---: | :--- |
-| **10,000 idle connections ramp-up** | 10,000 online | — | `354.0 MiB` RSS (`~36.2 KiB/conn`) · 0 errors |
-| **QoS 0 Point-to-Point (500 clients, 128 B)** | `47,815.7 pub/s` · `46,157.1 recv/s` | `20.98 ms` | 0 publish failures · 0 errors |
-| **QoS 1 Persistent `balanced` (500 clients, 128 B)** | `14,907.4 pub/s` · `14,823.2 recv/s` | `11.92 ms` | 0 publish failures · 0 errors |
-| **QoS 0 Fan-Out 1:20 (20 wildcard subs, 128 B)** | `49,692.0 recv/s` | `11.23 ms` | Exact `20.0×` delivery · 0 errors |
-| **JMH `topicMatcherExact` (forked)** | `159.7 ops/μs` | — | Automated regression check (`bench.yml`) |
-
-```bash
-# Reproduce end-to-end benchmarks + forked JMH microbenchmarks in one command
-./scripts/bench/run-reproducible-bench.sh
-```
+## Interoperability & Benchmark Suite
 
 **CI-Verified Interoperability & Integrations**: Eclipse Paho MQTT v3 & v5 (TCP/WS) · MQTT.js 5.x (TCP/WS) · Mosquitto CLI (v3.1.1/v5.0) · Testcontainers (**Redis**, **PostgreSQL**, **Apache Kafka**) — all enforced in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+JMQX ships a reproducible benchmark suite (`jmqx-bench` + JMH microbenchmarks) so you can measure real throughput, tail latency, and memory directly on your target Linux servers. See **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)** for methodology and local development reference data.
+
+```bash
+# Reproduce end-to-end benchmarks + forked JMH microbenchmarks on your target hardware
+./scripts/bench/run-reproducible-bench.sh
+```
 
 ## 30-Second Quick Start
 
@@ -122,10 +114,10 @@ java -XX:+UseZGC -XX:+UseCompactObjectHeaders \
 
 | Area | Link |
 | :--- | :--- |
-| **Quick Start & Downloads** | [Quick Start](https://lcwseven.github.io/jmqx/docs.html#quickstart) · [Download v1.2.0](https://github.com/lcwSeven/jmqx/releases/tag/v1.2.0) · [Install Guide](https://lcwseven.github.io/jmqx/docs.html#download) |
-| **Features & Protocol** | [Features Guide](https://lcwseven.github.io/jmqx/docs.html#features) · [Configuration Reference](https://lcwseven.github.io/jmqx/docs.html#config) |
-| **Operations & Cloud-Native** | [Deployment & Ops](https://lcwseven.github.io/jmqx/docs.html#deployment) · [Kubernetes & Helm](https://lcwseven.github.io/jmqx/docs.html#kubernetes) · [Best Practices](https://lcwseven.github.io/jmqx/docs.html#best-practices) |
-| **Extensibility (`jmqx-spi`)** | [SPI Portal Guide](https://lcwseven.github.io/jmqx/docs.html#spi-plugins) · [docs/SPI_GUIDE.md](docs/SPI_GUIDE.md) · [examples/spi-plugin-demo](examples/spi-plugin-demo/README.md) |
+| **Quick Start & Downloads** | [Quick Start](https://lcwseven.github.io/jmqx/docs/quick-start/installation) · [Download v1.2.0](https://github.com/lcwSeven/jmqx/releases/tag/v1.2.0) · [Install Guide](https://lcwseven.github.io/jmqx/docs/quick-start/download) |
+| **Features & Protocol** | [Domain Model](https://lcwseven.github.io/jmqx/docs/domain-model/overview) · [Features Guide](https://lcwseven.github.io/jmqx/docs/features/retained-and-will) · [Configuration Reference](https://lcwseven.github.io/jmqx/docs/best-practices/configuration-reference) |
+| **Operations & Cloud-Native** | [Cluster Deployment](https://lcwseven.github.io/jmqx/docs/deployment-and-ops/cluster-deployment) · [Kubernetes & Helm](https://lcwseven.github.io/jmqx/docs/deployment-and-ops/kubernetes-and-helm) · [Best Practices](https://lcwseven.github.io/jmqx/docs/best-practices/client-best-practices) |
+| **Extensibility (`jmqx-spi`)** | [SPI Portal Guide](https://lcwseven.github.io/jmqx/docs/features/spi-plugins) · [docs/SPI_GUIDE.md](docs/SPI_GUIDE.md) · [examples/spi-plugin-demo](examples/spi-plugin-demo/README.md) |
 | **Benchmarks & API Specs** | [docs/BENCHMARKS.md](docs/BENCHMARKS.md) · [jmqx-bench/README.md](jmqx-bench/README.md) · [OpenAPI 3.0.3](docs/openapi.yaml) |
 | **Contributors & Releases** | [Architecture Design](docs/10-architecture-design.md) · [Code Style](docs/CODE_STYLE.md) · [CHANGELOG.md](CHANGELOG.md) ([中文](CHANGELOG.zh-CN.md)) |
 

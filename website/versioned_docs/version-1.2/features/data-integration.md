@@ -23,18 +23,7 @@ Use this table to pick the right integration mechanism before wiring downstream 
 
 Every built-in rule sink—and every custom SPI rule sink via `SpiRuleSinkAdapter`—extends `AbstractBatchedRuleSink`. Each sink owns its own bounded queue and virtual-thread worker so one sluggish downstream cannot back up other sinks or stall Netty EventLoops:
 
-```mermaid
-flowchart LR
-    A["Matched RuleActionEvent"] --> B["Bounded ArrayBlockingQueue (queueCapacity = 8192)"]
-    B -->|"Queue Full"| D["Increment dropped"]
-    B --> C["Virtual Thread: jmqx-rule-sink-<type>-<id>"]
-    C --> E["Collect Micro-Batch (maxBatchSize = 128 or maxLingerMs = 50 ms)"]
-    E --> F["writeBatch(batch)"]
-    F -->|"Success"| M1["Increment delivered"]
-    F -->|"Failure (attempt <= maxRetries)"| R["Backoff Sleep (20 ms, then 40 ms) + retried++"]
-    R --> F
-    F -->|"Retries Exhausted"| M2["Increment deadLetter + Warning Log"]
-```
+<DocDiagram name="data-integration-flow" />
 
 | Default Constant | Value | Meaning |
 | --- | --- | --- |

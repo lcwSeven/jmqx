@@ -23,12 +23,7 @@ For the full architecture diagram, role comparison matrix, and replication seque
 
 At startup, `JmqxConfig.loadDefault()` flattens YAML resources from the classpath in fixed order, then applies JVM `-D` system properties on top:
 
-```mermaid
-flowchart LR
-  A["Module defaults<br/>(config/broker.yaml, cluster.yaml, admin.yaml, ...)"] --> B["Override file<br/>(jmqx.yaml on classpath)"]
-  B --> C["JVM system properties<br/>(-Djmqx.* flags)"]
-  C --> D["Effective runtime config"]
-```
+<DocDiagram name="cluster-ports-topology" />
 
 The exact classpath load order is:
 

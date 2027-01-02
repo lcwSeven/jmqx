@@ -4,56 +4,25 @@ title: "Domain Model Overview"
 description: "Explore JMQX's five core domain abstractions—Client & Session, Topic & Subscription, Message & QoS, Retained/Will/Rules, and Core/Replicant Cluster—and how they interact."
 ---
 
-JMQX organizes its broker engine around five composable domain abstractions. Together, they bridge wire-level MQTT 3.1/3.1.1/5.0 frames, durable storage in RocksDB, real-time routing, SQL rule processing, and Multi-Raft cluster coordination.
+JMQX is built around five simple, composable building blocks. Together, they turn raw MQTT 3.1/3.1.1/5.0 network packets into reliable message delivery, durable RocksDB storage, SQL rule processing, and multi-node cluster coordination.
 
-Understanding these boundaries makes it much easier to reason about delivery guarantees, offline recovery, access control, and horizontal scaling before diving into individual feature guides.
+Understanding these five roles makes it easy to reason about offline recovery, access control, delivery guarantees, and scaling before diving into detailed feature guides.
 
 ## The Five Core Abstractions
 
-| Abstraction | Primary Responsibility | Key Runtime Components | Deep Dive |
+| Abstraction | Plain-Language Summary | Key Runtime Components | Deep Dive |
 | --- | --- | --- | --- |
-| **Client & Session** | Connection identity, authentication fallback, session expiry, takeover serialization, and offline backpressure | `ConnectProcessor`, `BrokerSessionCoordinator`, `SessionState`, `OfflineMessageQueue` | [Client & Session](client-and-session.md) |
-| **Topic & Subscription** | UTF-8 topic hierarchy, wildcard matching, `$SYS/` & `$share/` isolation, MQTT 5.0 subscription options, and route limits | `SubscriptionProcessor`, `MqttProtocolSupport`, route trie & shared group manager | [Topic & Subscription](topic-and-subscription.md) |
-| **Message & QoS** | QoS 0/1/2 delivery handshakes, timer-wheel retries, Topic Aliases, message expiry, and Request/Response metadata | `PublishAndQosProcessor`, `BrokerInflightManager`, `BrokerTimerWheel`, `TopicAliasTable` | [Message & QoS](message-and-qos.md) |
-| **Retained, Will & Rules** | Last-known-value storage, unexpected-disconnect announcements, and SQL-based filtering/bridging | Unified RocksDB (`cf_retained`, `cf_will`), rule engine pipeline, external data bridges | [Retained & Will](../features/retained-and-will.md) · [Rule Engine](../features/rule-engine.md) |
-| **Core & Replicant Cluster** | Multi-Raft metadata consensus separated from stateless edge connections and striped peer forwarding | Core (`7800`/`17800`), Replicant, `NettyClusterMessageTransport` (`7900`), member leases | [Cluster Topology](cluster-topology.md) |
+| **Client & Session** | A Client is a live connection, while a Session is the account that remembers its subscriptions and unread messages across reconnects. Handles identity, auth fallback, expiry, atomic takeover, and offline backpressure. | `ConnectProcessor`, `BrokerSessionCoordinator`, `SessionState`, `OfflineMessageQueue` | [Client & Session](client-and-session.md) |
+| **Topic & Subscription** | A Topic is a folder-like address for messages, and a Subscription is a filter (with optional wildcards) telling JMQX which addresses a session wants. Enforces `$SYS/` & `$share/` isolation, MQTT 5.0 options, and route limits. | `SubscriptionProcessor`, `MqttProtocolSupport`, route trie & shared group manager | [Topic & Subscription](topic-and-subscription.md) |
+| **Message & QoS** | A Message carries a payload and metadata, while QoS chooses the delivery guarantee—fast fire-and-forget, at-least-once, or exactly-once. Adds timer-wheel retries, Topic Aliases, expiry, and Request/Response headers. | `PublishAndQosProcessor`, `BrokerInflightManager`, `BrokerTimerWheel`, `TopicAliasTable` | [Message & QoS](message-and-qos.md) |
+| **Retained, Will & Rules** | Retained stores the latest value for newcomers, Will announces unexpected disconnects, and Rules filter or forward data using SQL. All durable state shares the unified broker storage engine. | Unified RocksDB (`cf_retained`, `cf_will`), rule engine pipeline, external data bridges | [Retained & Will](../features/retained-and-will.md) · [Rule Engine](../features/rule-engine.md) |
+| **Core & Replicant Cluster** | Core nodes form a small consensus brain for metadata, while Replicant nodes scale out to handle device connections and forward messages directly. Separates coordination from high-volume traffic. | Core (`7800`/`17800`), Replicant, `NettyClusterMessageTransport` (`7900`), member leases | [Cluster Topology](cluster-topology.md) |
 
 ## End-to-End Relationship Map
 
 The diagram below traces how an MQTT client, its session, subscriptions, messages, server-side automation, and cluster layers connect inside JMQX:
 
-```mermaid
-flowchart LR
-  subgraph Edge["Edge Access Layer (Replicant / Standalone)"]
-    C["Client<br/>(MQTT / MQTTS / WS / WSS)"]
-    S["Session<br/>(Expiry · Receive Max · Offline Queue)"]
-    T["Topic & Subscription<br/>(Filters · NL / RAP / RH · SubId)"]
-    M["Message & QoS<br/>(QoS 0/1/2 · Inflight · Topic Alias)"]
-  end
-
-  subgraph State["Broker Services & Durable Engine"]
-    RW["Retained & Will<br/>(Last Value · LWT)"]
-    RE["SQL Rule Engine<br/>(Filter · Transform · Bridge)"]
-    DB["Unified RocksDB<br/>(9 Column Families)"]
-  end
-
-  subgraph Cluster["Distributed Coordination"]
-    CORE["Core Quorum<br/>(Multi-Raft: 7800 / 17800)"]
-    PEER["Peer Forwarding<br/>(Striped TCP: 7900)"]
-  end
-
-  C -->|"CONNECT / Auth"| S
-  S -->|"SUBSCRIBE / UNSUBSCRIBE"| T
-  C -->|"PUBLISH / ACK"| M
-  M -->|"Match route table"| T
-  M -->|"Persist inflight & offline"| DB
-  M -->|"Store retained / trigger LWT"| RW
-  RW -->|"Durable state"| DB
-  M -->|"Evaluate rules"| RE
-  T <-->|"Route sync"| CORE
-  S <-->|"Session uniqueness"| CORE
-  M <-->|"Cross-node delivery"| PEER
-```
+<DocDiagram name="domain-model-map" />
 
 ## How Data Flows Through the Model
 

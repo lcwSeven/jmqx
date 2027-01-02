@@ -23,12 +23,7 @@ JMQX 通过**控制面与接入面分离**解决这一矛盾：由少量 **Core 
 
 启动时，`JmqxConfig.loadDefault()` 按固定顺序从 classpath 加载并展平 YAML 资源，最后用 JVM `-D` 系统属性覆盖：
 
-```mermaid
-flowchart LR
-  A["模块默认配置<br/>(config/broker.yaml, cluster.yaml, admin.yaml 等)"] --> B["环境覆盖文件<br/>(classpath 下的 jmqx.yaml)"]
-  B --> C["JVM 系统属性<br/>(-Djmqx.* 启动参数)"]
-  C --> D["最终生效配置"]
-```
+<DocDiagram name="cluster-ports-topology" />
 
 classpath 的精确加载顺序如下：
 

@@ -32,30 +32,7 @@ Headless Service 设置了 `clusterIP: None` 与 `publishNotReadyAddresses: true
 
 当 Kubernetes 在升级或缩容过程中终止 Pod 时，`lifecycle.preStop` 钩子会在 `SIGTERM` 到达前触发限速连接迁移：
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant K8s as "Kubelet / EndpointSlice"
-  participant Pod as "JMQX Pod (preStop)"
-  participant Drain as "GracefulDrainController (:18081)"
-  participant LB as "Service / 负载均衡器"
-  participant Client as "MQTT 5.0 客户端"
-  participant Peer as "健康 Replicant Pod"
-
-  K8s->>Pod: 启动终止流程 (terminationGracePeriodSeconds: 90)
-  Pod->>Drain: POST /api/v2/node/drain {"ratePerSecond":500}
-  Drain-->>Drain: 置位 draining=true (Broker + 成员心跳)
-  LB->>Drain: GET /readyz
-  Drain-->>LB: HTTP 503 {"status":"DRAINING","remainingSessions":N}
-  LB->>K8s: 从活跃流量池摘除该 Pod
-  loop 按 1s / effectiveRate 限速断开 (默认 500 conn/s)
-    Drain->>Client: DISCONNECT (原因码 0x8B Server Shutting Down)
-    Client->>Peer: 经由 LB 均匀重连至其他节点
-  end
-  Note over Pod: preStop 休眠 15s，排水在虚拟线程持续推进
-  K8s->>Pod: preStop 结束后发送 SIGTERM
-  Pod->>K8s: 在 90s 宽限期内平稳退出
-```
+<DocDiagram name="k8s-graceful-drain" />
 
 `GracefulDrainController` 会将 `ratePerSecond` 限制在 `[10, 50000]`（默认 `500` conn/s），在虚拟线程 `jmqx-graceful-drain` 上拒绝新的 `CONNECT` 请求、通过集群心跳广播 `draining=true`，并向 MQTT 5.0 客户端发送 `DISCONNECT(0x8B)` 报文（MQTT 3.1.1 连接则按相同速率直接关闭）。
 

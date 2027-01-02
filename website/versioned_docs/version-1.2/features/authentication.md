@@ -4,21 +4,11 @@ title: "Authentication"
 description: "Configure JMQX's ordered authentication chain (built_in_database, redis, mysql, postgresql, http) with Caffeine caching, virtual-thread bulkheads, PasswordHashes migration formats, and reconnect-storm defenses."
 ---
 
-JMQX verifies MQTT `CONNECT` credentials through an ordered, fail-fast authentication pipeline shielded by a pre-auth blacklist check, a bounded Caffeine memory cache, and a virtual-thread bulkhead.
+Authentication answers one simple question at connection time: **who is allowed to connect?** JMQX checks client credentials through an ordered, fail-fast pipeline shielded by a pre-auth blacklist check, a bounded Caffeine memory cache, and a virtual-thread bulkhead so a slow identity backend never stalls healthy traffic.
 
 ## Authentication Pipeline {#auth-pipeline}
 
-```mermaid
-flowchart LR
-  C["MQTT CONNECT<br/>(clientId, username, password, IP)"] --> BL{"Blacklist Check<br/>(clientId / IP)"}
-  BL -->|"Hit"| R1["Reject Immediately<br/>(No backend call)"]
-  BL -->|"Miss"| CACHE{"Caffeine Cache<br/>200,000 entries · 60s TTL<br/>key: clientId + username + sha256(pw)"}
-  CACHE -->|"Hit (ALLOW / DENY)"| RES["Return Cached Decision"]
-  CACHE -->|"Miss"| BH{"Virtual-Thread Bulkhead<br/>256 concurrent · 2048 queue<br/>100ms timeout"}
-  BH -->|"Saturated / Timeout"| ERR["Auth Error<br/>(Disconnect / Retry)"]
-  BH -->|"Permit"| CHAIN["Ordered jmqx.auth.chain<br/>1st Allow -> Accept<br/>1st Deny -> Reject<br/>Not Found -> Next Provider"]
-  CHAIN -->|"All Not Found"| REJ["Reject by Default"]
-```
+<DocDiagram name="auth-pipeline" />
 
 Key protections built into every hop:
 

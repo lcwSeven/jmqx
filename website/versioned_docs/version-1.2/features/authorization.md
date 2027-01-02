@@ -4,21 +4,11 @@ title: "Authorization (ACL) & Blacklist"
 description: "Enforce per-topic PUBLISH and SUBSCRIBE permissions with superuser rules, 500k-entry caching, per-channel ordered async ACL checks, file/redis/http backends, and cluster-synced blacklists."
 ---
 
-JMQX enforces topic-level authorization (`PUBLISH` and `SUBSCRIBE`) after authentication, plus a cluster-synchronized **Blacklist** evaluated *before* authentication on `CONNECT`.
+Authorization answers the next question after login: **once connected, which topics can this device publish or subscribe to?** JMQX enforces topic-level ACL rules (`PUBLISH` and `SUBSCRIBE`) after authentication, plus a cluster-synchronized **Blacklist** evaluated *before* authentication on `CONNECT`.
 
 ## Authorization Pipeline {#acl-pipeline}
 
-```mermaid
-flowchart LR
-  OP["PUBLISH / SUBSCRIBE<br/>(clientId, username, topic, action)"] --> SU{"Superuser?"}
-  SU -->|"Yes (and NOT $SYS / $share publish)"| ALLOW["ALLOW"]
-  SU -->|"No (or reserved namespace)"| CACHE{"Caffeine Cache<br/>500,000 entries · 60s TTL<br/>key: (clientId, username, topic, action)"}
-  CACHE -->|"Hit"| DEC["Cached Decision"]
-  CACHE -->|"Miss"| SEQ["ChannelTaskSequencer<br/>(preserves PUBLISH ordering)"]
-  SEQ --> BH{"Virtual-Thread Bulkhead<br/>512 concurrent · 4096 queue<br/>100ms timeout"}
-  BH --> CHAIN["Ordered jmqx.acl.chain<br/>(file · redis · http)"]
-  CHAIN -->|"No match"| DEF["jmqx.acl.defaultAllow<br/>(default: false -> DENY)"]
-```
+<DocDiagram name="acl-pipeline" />
 
 Key runtime behaviors:
 

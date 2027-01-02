@@ -4,21 +4,11 @@ title: "授权（ACL）与黑名单"
 description: "通过超级用户规则、50 万级缓存、每通道保序异步 ACL 校验、file/redis/http 后端以及集群同步黑名单实现主题级 PUBLISH/SUBSCRIBE 权限控制。"
 ---
 
-JMQX 在认证之后执行主题级授权（`PUBLISH` 与 `SUBSCRIBE`），并在 `CONNECT` 认证**之前**先执行集群同步的**黑名单（Blacklist）**拦截。
+授权回答的是登录之后的下一个问题：**设备连上后，可以向哪些主题发布或订阅？** JMQX 在认证之后执行主题级权限控制（`PUBLISH` 与 `SUBSCRIBE`），并在 `CONNECT` 认证**之前**先执行集群同步的**黑名单（Blacklist）**拦截。
 
 ## 授权管线 {#acl-pipeline}
 
-```mermaid
-flowchart LR
-  OP["PUBLISH / SUBSCRIBE<br/>(clientId, username, topic, action)"] --> SU{"是否超级用户？"}
-  SU -->|"是（且非 $SYS / $share 发布）"| ALLOW["ALLOW"]
-  SU -->|"否（或保留命名空间）"| CACHE{"Caffeine 缓存<br/>500,000 条 · 60s TTL<br/>键：(clientId, username, topic, action)"}
-  CACHE -->|"命中"| DEC["返回缓存判定"]
-  CACHE -->|"未命中"| SEQ["ChannelTaskSequencer<br/>（保证 PUBLISH 顺序）"]
-  SEQ --> BH{"虚拟线程舱壁<br/>512 并发 · 4096 队列<br/>100ms 超时"}
-  BH --> CHAIN["有序 jmqx.acl.chain<br/>(file · redis · http)"]
-  CHAIN -->|"无匹配规则"| DEF["jmqx.acl.defaultAllow<br/>（默认：false -> DENY）"]
-```
+<DocDiagram name="acl-pipeline" />
 
 关键运行时行为：
 

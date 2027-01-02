@@ -6,6 +6,16 @@ description: "Understand MQTT QoS 0/1/2 handshakes, BrokerInflightManager timer-
 
 A **Message** carries an application payload, a target topic, a Quality of Service (QoS) level, and optional metadata properties. JMQX enforces broker-wide `maxQos` capping, tracks reliable deliveries with an `O(1)` hashed timer wheel, and preserves MQTT 5.0 properties end to end.
 
+## Understanding QoS Levels
+
+Every MQTT message chooses a **Quality of Service (QoS)** level to trade speed against delivery certainty. Think of it like sending mail:
+
+- **QoS 0 — Regular mail (at most once)**: Fast and lightweight with no receipt. Best for frequent telemetry like temperature updates where losing one reading is harmless.
+- **QoS 1 — Registered mail (at least once)**: The broker confirms delivery and retries until acknowledged, so the message arrives—though a network retry can occasionally cause a duplicate.
+- **QoS 2 — Signed receipt (exactly once)**: A four-step handshake guarantees the message is delivered **once and only once**. Best for billing events, commands, or safety triggers where duplicates are unacceptable.
+
+<DocDiagram name="qos-comparison" />
+
 ## QoS Levels & `maxQos` Capping
 
 | QoS Level | Guarantee | Handshake Packets | Inflight Persistence | Retry Schedule |
@@ -26,26 +36,7 @@ In `jmqx-app/src/main/resources/config/broker.yaml`, `jmqx.broker.maxQos` defaul
 
 For QoS 1, the sender retains the message until it receives `PUBACK` with the matching Packet Identifier (`packetId`):
 
-```mermaid
-sequenceDiagram
-  participant Pub as Publisher
-  participant Broker as JMQX Broker (InflightManager)
-  participant Sub as Subscriber
-
-  Pub->>Broker: PUBLISH (QoS=1, packetId=101)
-  Note over Broker: Route match, ACL, rules & retained
-  Broker->>Pub: PUBACK (packetId=101)
-  Note over Broker: Persist outbound inflight (cf_qos1)
-  Broker->>Sub: PUBLISH (QoS=1, packetId=12, DUP=0)
-  Note over Broker: Schedule retry in BrokerTimerWheel (5000ms)
-  alt Acked in time
-    Sub->>Broker: PUBACK (packetId=12)
-    Note over Broker: Clear inflight state & release timer
-  else Timeout (up to 3 retries)
-    Broker->>Sub: PUBLISH (QoS=1, packetId=12, DUP=1)
-    Note over Broker: After 3 retries: abandon & increment<br/>jmqx_broker_inflight_abandoned_after_retries
-  end
-```
+<DocDiagram name="qos1-sequence" />
 
 Because a retry can cross with a delayed `PUBACK`, QoS 1 subscribers must tolerate duplicate deliveries and make side effects idempotent.
 
@@ -53,29 +44,7 @@ Because a retry can cross with a delayed `PUBACK`, QoS 1 subscribers must tolera
 
 QoS 2 performs a four-step handshake so each message is committed to the application layer exactly once:
 
-```mermaid
-sequenceDiagram
-  participant Pub as Publisher
-  participant Broker as JMQX Broker (InflightManager)
-  participant Sub as Subscriber
-
-  Note over Pub,Broker: Inbound QoS 2 (Publisher -> Broker)
-  Pub->>Broker: PUBLISH (QoS=2, packetId=201)
-  Note over Broker: Store packetId in cf_qos2 (inbound)
-  Broker->>Pub: PUBREC (packetId=201)
-  Pub->>Broker: PUBREL (packetId=201)
-  Note over Broker: Dispatch application publish & remove inbound state
-  Broker->>Pub: PUBCOMP (packetId=201)
-  Note over Pub,Broker: Unknown packetId on PUBREL in MQTT 5.0<br/>returns PUBCOMP (0x92 Packet Identifier Not Found)
-
-  Note over Broker,Sub: Outbound QoS 2 (Broker -> Subscriber)
-  Broker->>Sub: PUBLISH (QoS=2, packetId=44)
-  Note over Broker: Persist outbound inflight (cf_qos2), retry 5000ms x 5
-  Sub->>Broker: PUBREC (packetId=44)
-  Broker->>Sub: PUBREL (packetId=44)
-  Sub->>Broker: PUBCOMP (packetId=44)
-  Note over Broker: Clear outbound inflight state
-```
+<DocDiagram name="qos2-sequence" />
 
 :::note MQTT 5.0 `PUBCOMP (0x92)` handling
 Per MQTT-4.3.3-6, if JMQX receives a `PUBREL` whose `packetId` is not found in inbound QoS 2 state, an MQTT 5.0 client receives `PUBCOMP` with reason code **`0x92` (`Packet Identifier not found`)** instead of `0x00`. This lets the sender detect state mismatch cleanly rather than assuming success.
@@ -108,19 +77,7 @@ Per MQTT-4.3.3-6, if JMQX receives a `PUBREL` whose `packetId` is not found in i
 
 MQTT 5.0 natively supports asynchronous RPC without hardcoding reply topics into payloads. JMQX preserves both **`Response Topic`** and **`Correlation Data`** untouched end to end:
 
-```mermaid
-sequenceDiagram
-  participant Req as Requester (Device / App)
-  participant Broker as JMQX Broker
-  participant Rsp as Responder (Backend Service)
-
-  Req->>Broker: SUBSCRIBE reply/req-client-01
-  Req->>Broker: PUBLISH cmd/door/lock<br/>Response Topic: "reply/req-client-01"<br/>Correlation Data: "corr-98f2"
-  Broker->>Rsp: Deliver PUBLISH (properties preserved)
-  Note over Rsp: Execute command & build reply
-  Rsp->>Broker: PUBLISH reply/req-client-01<br/>Correlation Data: "corr-98f2"
-  Broker->>Req: Deliver reply (match "corr-98f2")
-```
+<DocDiagram name="req-resp-sequence" />
 
 Tips for production Request/Response:
 

@@ -8,6 +8,15 @@ A **Topic** is a UTF-8 hierarchical string that decouples publishers from subscr
 
 This page covers JMQX's topic validation rules, wildcard semantics, system/shared namespace isolation, MQTT 5.0 subscription options, and practical schema design patterns.
 
+## What is a Topic & Wildcard?
+
+Think of an MQTT topic like a **folder path** on your computer—for example, `factory/shanghai/line-1/temp`. Publishers drop messages into a specific path, and subscribers listen to either one exact path or a pattern using wildcards:
+
+- **`+` (single-level wildcard)** matches **one** folder segment: `factory/+/line-1/temp` matches `factory/shanghai/line-1/temp` and `factory/beijing/line-1/temp`, but not `factory/shanghai/area-a/line-1/temp`.
+- **`#` (multi-level wildcard)** matches **all remaining** folder segments at the end of a filter: `factory/shanghai/#` matches every reading under the Shanghai plant.
+
+<DocDiagram name="topic-wildcards" />
+
 ## Topic Grammar & Validation Error Codes
 
 Topics use `/` as the level separator (for example, `factory/shanghai/line-1/temp`). Topic names and filters are case-sensitive, may contain UTF-8 characters, and must **not** contain the null character (`U+0000`).

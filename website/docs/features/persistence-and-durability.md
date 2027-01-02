@@ -4,39 +4,13 @@ title: "Persistence & Durability"
 description: "Unified embedded RocksDB storage with 9 shared column families, configurable durability modes, per-clientId ordered async writes, failure observability, and backup/restore procedures."
 ---
 
+Built-in persistence lets sessions, queued offline messages, retained state, and pending Wills survive broker restarts with zero external database setup. You can tune the trade-off between raw speed and power-loss strictness with a single `jmqx.storage.durability` switch.
+
 JMQX persists durable broker state inside a **single unified embedded RocksDB engine** (`UnifiedRocksDbEngine`) rather than opening separate databases per subsystem. All **9 column families** share one LRU block cache, one write buffer manager, and one bloom filter—eliminating memory and file-descriptor fragmentation while supporting LZ4 compression across levels.
 
 ## Storage Architecture {#architecture}
 
-```mermaid
-flowchart LR
-  subgraph HotPath["Netty Protocol Threads"]
-    P1["QoS 1/2 PUBLISH & PUBACK"]
-    P2["Will / Session / Retained"]
-    P3["SQL Rules & Built-in Users"]
-  end
-
-  subgraph AsyncExec["AsyncStoreExecutor (jmqx.storage.async.*)"]
-    direction TB
-    Router["Hash(clientId) % workerCount<br/>(unkeyed: round-robin)"]
-    Q0["Worker-0 Queue (20,000)<br/>drain batch <= 256"]
-    Q1["Worker-1 Queue (20,000)<br/>drain batch <= 256"]
-    Router --> Q0
-    Router --> Q1
-  end
-
-  subgraph Engine["UnifiedRocksDbEngine (data/jmqx-rocksdb)"]
-    direction TB
-    Shared["Shared: 64 MiB Block Cache · 64 MiB Write Buffer · 10-bit Bloom Filter · LZ4"]
-    CFs["9 Column Families:<br/>default · cf_retained · cf_qos1 · cf_qos2<br/>cf_will · cf_mqueue · cf_session · cf_admin · cf_builtin_auth"]
-  end
-
-  P1 --> Router
-  P2 --> Engine
-  P3 --> Engine
-  Q0 --> Engine
-  Q1 --> Engine
-```
+<DocDiagram name="persistence-architecture" />
 
 ### Column Family Layout
 

@@ -8,6 +8,15 @@ description: "掌握 JMQX 的 MQTT 主题语法、校验错误码、通配符匹
 
 本文详细介绍 JMQX 的主题校验错误码、通配符匹配语义、系统与共享命名空间隔离、MQTT 5.0 订阅选项以及主题层级设计建议。
 
+## 什么是主题（Topic）与通配符？
+
+可以把 MQTT 主题想象成电脑里的**文件夹路径**——例如 `factory/shanghai/line-1/temp`。发布者把消息放进具体路径，订阅者则可以精确监听某个路径，或者使用通配符批量监听：
+
+- **`+`（单层通配符）**匹配**一个**文件夹层级：`factory/+/line-1/temp` 可匹配 `factory/shanghai/line-1/temp` 与 `factory/beijing/line-1/temp`，但不会匹配 `factory/shanghai/area-a/line-1/temp`。
+- **`#`（多层通配符）**位于过滤器末尾，匹配**之后所有**层级：`factory/shanghai/#` 会覆盖上海工厂下的全部上报主题。
+
+<DocDiagram name="topic-wildcards" />
+
 ## 主题语法与校验错误码
 
 主题使用 `/` 作为层级分隔符（如 `factory/shanghai/line-1/temp`），区分大小写，支持 UTF-8 字符，但严禁包含空字符（`U+0000`）。

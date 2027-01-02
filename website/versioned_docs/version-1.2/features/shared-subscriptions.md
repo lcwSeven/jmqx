@@ -6,6 +6,16 @@ description: "Distribute MQTT message workloads across consumer groups using $sh
 
 Shared subscriptions (`$share/{group}/{topicFilter}`) let multiple MQTT consumers cooperate on the same topic stream. Unlike standard MQTT subscriptions—where every matching client receives a duplicate copy of every message—shared subscriptions **fan out across distinct groups** while **load-balancing within each group**.
 
+## What is a Shared Subscription? {#what-is-shared}
+
+Think of a shared subscription like a **bank teller queue**:
+
+- **Normal subscription (broadcast)**: Every subscriber gets a full copy of every message—useful when a dashboard, logger, and alerting rule each need to see the same event.
+- **Shared group (`$share/{group}/{filter}`)**: Multiple workers stand behind the same service queue, and each incoming message is handed to **exactly one** worker in that group—preventing duplicate database writes or double-processed jobs.
+- **Multiple shared groups**: Separate teams can each open their own queue on the same topic (for example, `analytics` and `archive`). Every group still receives its own independent copy of each message, while workers inside each group split the workload.
+
+Use `$share/{group}/{filter}` whenever a single backend consumer cannot keep up with publish throughput and you want to scale out horizontally without duplicate processing.
+
 ## Core Concepts & Architecture {#architecture}
 
 When a message is published to a topic such as `factory/line1/telemetry`, JMQX delivers it independently to:
@@ -18,27 +28,7 @@ Inside a cluster, JMQX uses **two-level round-robin** selection:
 1. **Level 1 (Node selection)**: Among all nodes that hold at least one active subscriber for `(group, topicFilter)`, the publishing node rotates through a deterministically sorted node-order snapshot using a per-group `AtomicLong` cursor.
 2. **Level 2 (Client selection)**: If the chosen node is the local node, `SharedSubscriptionManager` picks one local subscriber in that group. If the chosen node is remote, the publisher sends a **delivery-plan frame** over port `7900` instructing that peer to pick one of its own local members—never shipping the full subscriber list or duplicating the payload across peers.
 
-```mermaid
-flowchart TB
-  Pub["Publisher<br/>PUBLISH factory/line1/telemetry"] --> N1["Node-1 (Ingress Broker)"]
-
-  subgraph GroupA["Shared Group: analytics"]
-    direction LR
-    N1A1["Client A1 (Node-1)"]
-    N1A2["Client A2 (Node-1)"]
-    N2A1["Client A3 (Node-2)"]
-  end
-
-  subgraph GroupB["Shared Group: archive"]
-    direction LR
-    N2B1["Client B1 (Node-2)"]
-  end
-
-  N1 -->|"Level 1: Node RR<br/>Local hit -> Level 2: Client RR"| N1A1
-  N1 -.->|"Port 7900: delivery-plan frame<br/>(analytics, archive)"| N2["Node-2 (Peer Broker)"]
-  N2 -->|"Level 2: Client RR"| N2A1
-  N2 -->|"Independent fan-out"| N2B1
-```
+<DocDiagram name="shared-subscription" />
 
 This design keeps inter-node traffic strictly bounded to one frame per selected remote node per message, even when a group spans thousands of consumers.
 

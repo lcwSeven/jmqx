@@ -47,6 +47,10 @@ net.core.wmem_max = 16777216
 
 在 Kubernetes 环境下，请通过容器运行时或 DaemonSet 设置 `nofile`，并在启动日志中确认已自动选中 `IO_URING` 或 `EPOLL`（也可通过 `-Djmqx.transport.type=io_uring` / `epoll` 显式指定）。参见 [Kubernetes 与 Helm 部署](../deployment-and-ops/kubernetes-and-helm.md)。
 
+:::info[示例基线数据说明]
+下文示例压测表格是在本地开发机上通过回环地址（`127.0.0.1`）测得，仅作为方法论参考。进行生产容量评估时，请务必在与目标硬件规格一致的独立 Linux 主机上运行 `./scripts/bench/run-reproducible-bench.sh` 进行实测。
+:::
+
 ## 3. 真实可复现基准测试报告 {#reproducible-report}
 
 以下全部数据与仓库 [`docs/BENCHMARKS.md`](https://github.com/lcwSeven/jmqx/blob/master/docs/BENCHMARKS.md) 保持逐字一致，由 [`scripts/bench/run-reproducible-bench.sh`](https://github.com/lcwSeven/jmqx/blob/master/scripts/bench/run-reproducible-bench.sh) 自动生成。

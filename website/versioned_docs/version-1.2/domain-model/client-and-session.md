@@ -8,6 +8,17 @@ In MQTT, a **Client** is a network connection bound to a logical **Session** ide
 
 This page details how JMQX handles client identity, authentication fallbacks, expiry semantics, atomic session takeover, and bounded offline delivery.
 
+## What is a Session?
+
+Think of the difference between a **Phone Call** and a **Chat Account**:
+
+- A **TCP / WebSocket connection** is like a **phone call**: it is temporary and disappears the moment the network drops or a device enters a tunnel.
+- A **Session** (identified by `clientId`) is like your **chat account**: even after you hang up, the account remembers which groups you subscribed to, which messages are still waiting for confirmation, and any unread QoS 1/2 messages that arrived while you were offline.
+
+When the device reconnects with a persistent session before its expiry timer runs out, JMQX picks right back up where it left off.
+
+<DocDiagram name="session-lifecycle" />
+
 ## Client Identity & Username Fallback
 
 Every client begins with a `CONNECT` packet processed by `ConnectProcessor`.
@@ -59,28 +70,7 @@ In MQTT 5.0, `cleanStart=false` alone does **not** guarantee persistence. If a c
 
 Two live connections may not share the same `clientId`. When a new client authenticates with an active `clientId`, JMQX performs a serialized takeover coordinated by `BrokerSessionCoordinator` so old disconnect cleanup can never race against new session creation:
 
-```mermaid
-sequenceDiagram
-  participant Old as Old Client (same clientId)
-  participant Broker as JMQX Broker (Coordinator)
-  participant Core as Core Quorum (Cluster Mode)
-  participant New as New Client (same clientId)
-
-  New->>Broker: CONNECT (clientId = "sensor-01")
-  Note over Broker: Auth, blacklist & Will validation pass
-  Broker->>Core: Claim session ownership for "sensor-01"
-  Core-->>Broker: Ownership transferred (old node notified if remote)
-  Broker->>Old: DISCONNECT (0x8E Session Taken Over, MQTT 5.0)
-  Note over Broker,Old: Close old channel and mark takeover flag
-  par Serialized & Idempotent Cleanup
-    Broker->>Broker: Detach old channel WITHOUT deleting new session
-    Note over Broker: Suppress duplicate Will publication on old teardown
-  and New Session Activation
-    Broker->>Broker: Attach new channel & restore subscriptions/inflight
-    Broker->>New: CONNACK (sessionPresent = true/false)
-    Broker->>New: Replay queued offline messages (paced by Receive Maximum)
-  end
-```
+<DocDiagram name="session-takeover" />
 
 Key guarantees during takeover:
 

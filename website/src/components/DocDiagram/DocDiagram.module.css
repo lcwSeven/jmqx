@@ -1,0 +1,40 @@
+.wrapper {
+  margin: 1.5rem 0;
+  border-radius: 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border: 1px solid var(--diag-border);
+  background: var(--diag-bg);
+  box-shadow: 0 12px 32px -24px var(--diag-shadow-color);
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  min-width: 680px;
+  height: auto;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', Helvetica, Arial, sans-serif;
+}
+
+.caption {
+  padding: 0.55rem 1rem 0.7rem;
+  font-size: 0.84rem;
+  color: var(--diag-text-subtle);
+  text-align: center;
+  border-top: 1px solid var(--diag-divider);
+  background: var(--diag-card-subtle);
+}
+
+@media (max-width: 760px) {
+  .svg {
+    min-width: 640px;
+  }
+}
+
+@media (forced-colors: active) {
+  .wrapper {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}

@@ -32,30 +32,7 @@ The Headless Service sets `clusterIP: None` and `publishNotReadyAddresses: true`
 
 When Kubernetes terminates a pod during an upgrade or scale-down, the `lifecycle.preStop` hook orchestrates a rate-limited migration before `SIGTERM` arrives:
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant K8s as "Kubelet / EndpointSlice"
-  participant Pod as "JMQX Pod (preStop)"
-  participant Drain as "GracefulDrainController (:18081)"
-  participant LB as "Service / Load Balancer"
-  participant Client as "MQTT 5.0 Client"
-  participant Peer as "Healthy Replicant Pod"
-
-  K8s->>Pod: Begin termination (terminationGracePeriodSeconds: 90)
-  Pod->>Drain: POST /api/v2/node/drain {"ratePerSecond":500}
-  Drain-->>Drain: Set draining=true (broker + membership heartbeats)
-  LB->>Drain: GET /readyz
-  Drain-->>LB: HTTP 503 {"status":"DRAINING","remainingSessions":N}
-  LB->>K8s: Remove pod from active traffic
-  loop Paced at 1s / effectiveRate (default 500 conn/s)
-    Drain->>Client: DISCONNECT (reason 0x8B Server Shutting Down)
-    Client->>Peer: Reconnect evenly via LB
-  end
-  Note over Pod: preStop sleeps 15s while draining proceeds
-  K8s->>Pod: SIGTERM after preStop finishes
-  Pod->>K8s: Clean exit within 90s grace window
-```
+<DocDiagram name="k8s-graceful-drain" />
 
 `GracefulDrainController` clamps `ratePerSecond` between `10` and `50000` (defaulting to `500` conn/s), runs on a virtual thread (`jmqx-graceful-drain`), rejects new `CONNECT` requests while draining, broadcasts `draining=true` through cluster heartbeats, and sends MQTT 5.0 `DISCONNECT(0x8B)` frames (MQTT 3.1.1 sockets are closed directly at the same paced rate).
 

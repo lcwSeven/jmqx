@@ -24,6 +24,16 @@ import TabItem from '@theme/TabItem';
 
 对于需要在握手阶段携带身份标识的 WebSocket 客户端，JMQX 支持从 `/mqtt?username=<value>` 查询字符串中解析 `username`。
 
+## 30 秒理解发布与订阅 {#pubsub-primer}
+
+首次接触 MQTT？每条消息都只经过简单的三步：
+
+1. **订阅（Subscribe）** — 接收方（如看板或后端服务）订阅一个主题过滤器，例如 `sensors/+/data`（`+` 匹配单层目录，`#` 匹配后续所有层级）。
+2. **发布（Publish）** — 设备向具体主题（如 `sensors/room1/data`）发送消息，并指定投递级别（**QoS 0** 最快、**QoS 1** 至少一次、**QoS 2** 恰好一次）。
+3. **投递（Deliver）** — JMQX 会立即把消息路由给所有匹配的订阅者，发布方无需知道谁在接收。
+
+<DocDiagram name="pubsub-basics" />
+
 ## 多语言接入示例 {#sdk-examples}
 
 <Tabs groupId="mqtt-client">

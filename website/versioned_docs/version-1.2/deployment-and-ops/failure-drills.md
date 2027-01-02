@@ -8,12 +8,7 @@ Run these four standard operating procedures (SOPs) in staging before go-live an
 
 ## 1. Drill Overview {#drill-overview}
 
-```mermaid
-flowchart LR
-  D1["Drill 1: Core Leader Crash (electionTimeoutMs=1000ms)"] --> D2["Drill 2: Core Offline Restart (Raft Snapshot Load)"]
-  D2 --> D3["Drill 3: Replicant Partition (15s Cleanup Threshold)"]
-  D3 --> D4["Drill 4: Graceful Drain (DISCONNECT 0x8B + /readyz 503)"]
-```
+<DocDiagram name="failure-drills-map" />
 
 Export common shell variables before running the drills:
 

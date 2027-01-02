@@ -4,39 +4,13 @@ title: "持久化与耐久性"
 description: "统一嵌入式 RocksDB 引擎（9 个共享列族）、三档耐久性模式、按 clientId 绑定固定线程的有序异步写入管线、写入失败监控以及冷备/快照恢复流程。"
 ---
 
+内置持久化让会话、离线排队消息、保留状态和待发遗嘱无需部署任何外部数据库即可跨重启保留。只需通过 `jmqx.storage.durability` 一个开关，就能按业务需求在极致性能与断电强一致之间自由权衡。
+
 JMQX 使用**单一统一嵌入式 RocksDB 引擎**（`UnifiedRocksDbEngine`）持久化核心运行状态，而不是为每个子系统单独开启一个数据库实例。全部 **9 个列族**共享同一份 LRU Block Cache、Write Buffer Manager 和 Bloom Filter，并默认开启 LZ4 压缩，显著消除内存与文件描述符碎片。
 
 ## 存储架构 {#architecture}
 
-```mermaid
-flowchart LR
-  subgraph HotPath["Netty 协议线程"]
-    P1["QoS 1/2 PUBLISH 与 PUBACK"]
-    P2["遗嘱 / 会话 / 保留消息"]
-    P3["SQL 规则与内置用户"]
-  end
-
-  subgraph AsyncExec["AsyncStoreExecutor（jmqx.storage.async.*）"]
-    direction TB
-    Router["Hash(clientId) % workerCount<br/>（无键任务：轮询）"]
-    Q0["Worker-0 队列（20,000）<br/>单批排空 <= 256"]
-    Q1["Worker-1 队列（20,000）<br/>单批排空 <= 256"]
-    Router --> Q0
-    Router --> Q1
-  end
-
-  subgraph Engine["UnifiedRocksDbEngine（data/jmqx-rocksdb）"]
-    direction TB
-    Shared["共享资源：64 MiB Block Cache · 64 MiB Write Buffer · 10-bit Bloom Filter · LZ4"]
-    CFs["9 个列族：<br/>default · cf_retained · cf_qos1 · cf_qos2<br/>cf_will · cf_mqueue · cf_session · cf_admin · cf_builtin_auth"]
-  end
-
-  P1 --> Router
-  P2 --> Engine
-  P3 --> Engine
-  Q0 --> Engine
-  Q1 --> Engine
-```
+<DocDiagram name="persistence-architecture" />
 
 ### 列族划分
 

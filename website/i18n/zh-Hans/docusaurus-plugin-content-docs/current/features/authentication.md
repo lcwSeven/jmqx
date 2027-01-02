@@ -4,21 +4,11 @@ title: "认证（Authentication）"
 description: "配置 JMQX 有序认证链（built_in_database、redis、mysql、postgresql、http），涵盖 Caffeine 缓存、虚拟线程舱壁、PasswordHashes 迁移格式与重连风暴防护。"
 ---
 
-JMQX 通过一条有序、快速失败的认证管线校验 MQTT `CONNECT` 凭据，并在外部后端前内置黑名单前置拦截、有界 Caffeine 内存缓存以及虚拟线程舱壁保护。
+认证解决的是设备接入时的第一道问题：**谁被允许连上 Broker？** JMQX 通过一条有序、快速失败的认证管线校验 MQTT `CONNECT` 凭据，并在外部后端前内置黑名单前置拦截、有界 Caffeine 内存缓存以及虚拟线程舱壁保护，防止身份库抖动拖垮正常业务。
 
 ## 认证管线 {#auth-pipeline}
 
-```mermaid
-flowchart LR
-  C["MQTT CONNECT<br/>(clientId, username, password, IP)"] --> BL{"黑名单检查<br/>(clientId / IP)"}
-  BL -->|"命中"| R1["立即拒绝<br/>（不访问后端）"]
-  BL -->|"未命中"| CACHE{"Caffeine 缓存<br/>200,000 条 · 60s TTL<br/>键：clientId + username + sha256(pw)"}
-  CACHE -->|"命中（ALLOW / DENY）"| RES["直接返回缓存结果"]
-  CACHE -->|"未命中"| BH{"虚拟线程舱壁<br/>256 并发 · 2048 队列<br/>100ms 超时"}
-  BH -->|"饱和 / 超时"| ERR["认证错误<br/>（断开 / 等待重试）"]
-  BH -->|"获取许可"| CHAIN["有序 jmqx.auth.chain<br/>首个 Allow -> 放行<br/>首个 Deny -> 拒绝<br/>Not Found -> 下一提供方"]
-  CHAIN -->|"全部 Not Found"| REJ["默认拒绝"]
-```
+<DocDiagram name="auth-pipeline" />
 
 每一层的关键保护机制如下：
 

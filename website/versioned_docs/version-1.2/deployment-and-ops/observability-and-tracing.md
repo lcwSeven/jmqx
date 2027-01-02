@@ -15,14 +15,7 @@ Every JMQX node exposes health probes, a Micrometer-backed Prometheus scrape end
 | `GET /metrics` | `200 text/plain; version=0.0.4` | `503 metrics unavailable` | Prometheus scrape endpoint containing all `jmqx_*` gauges and JVM/ZGC binders. |
 | `/api/v2/traces/*` | `200 application/json` | `400` / `404` / `503` | Bounded, live packet/event tracing authenticated via Admin Console `Bearer` token or HTTP Basic. |
 
-```mermaid
-flowchart LR
-  Core["Core Nodes (:18081/metrics)"] --> Prom["Prometheus / ServiceMonitor (15s)"]
-  Rep["Replicant Nodes (:18081/metrics)"] --> Prom
-  Prom --> Graf["Grafana (JMQX Cluster Overview, 12 panels)"]
-  Prom --> Alert["Alertmanager Rules"]
-  Ops["SRE / Console"] -->|"Bearer Token"| Trace["/api/v2/traces (In-Memory Ring Buffer)"]
-```
+<DocDiagram name="observability-pipeline" />
 
 Every metric exported by `BrokerMetricsRegistry` automatically carries two common labels:
 

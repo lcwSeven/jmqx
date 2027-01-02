@@ -23,18 +23,7 @@ JMQX 提供两套互补的出站数据管道：**SQL 规则 Sink** 适合需要�
 
 所有内置规则 Sink（以及经 `SpiRuleSinkAdapter` 包装的自定义 SPI Sink）都继承自 `AbstractBatchedRuleSink`。每个 Sink 拥有独立的有限队列与虚拟线程消费者，避免单一慢下游拖慢其他 Sink 或阻塞 Netty EventLoop：
 
-```mermaid
-flowchart LR
-    A["命中的 RuleActionEvent"] --> B["有界 ArrayBlockingQueue (queueCapacity = 8192)"]
-    B -->|"队列已满"| D["累加 dropped"]
-    B --> C["虚拟线程: jmqx-rule-sink-<type>-<id>"]
-    C --> E["聚合成微批 (maxBatchSize = 128 或 maxLingerMs = 50 ms)"]
-    E --> F["writeBatch(batch)"]
-    F -->|"成功"| M1["累加 delivered"]
-    F -->|"失败 (attempt <= maxRetries)"| R["退避休眠 (20 ms, 然后 40 ms) + retried++"]
-    R --> F
-    F -->|"重试耗尽"| M2["累加 deadLetter + 告警日志"]
-```
+<DocDiagram name="data-integration-flow" />
 
 | 默认常量 | 默认值 | 含义 |
 | --- | --- | --- |

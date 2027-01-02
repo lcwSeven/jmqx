@@ -6,6 +6,16 @@ description: "深入了解 JMQX 的 QoS 0/1/2 握手流程、BrokerInflightManag
 
 **消息（Message）**由应用载荷、目标主题、服务质量等级（QoS）以及可选的元数据属性组成。JMQX 支持通过 `maxQos` 统一限制最高 QoS，使用 `O(1)` 哈希时间轮驱动飞行消息重试，并端到端透传 MQTT 5.0 属性。
 
+## 理解 QoS 等级
+
+每条 MQTT 消息都要选择一个 **QoS（服务质量等级）**，在速度与可靠性之间做权衡。可以类比日常寄信：
+
+- **QoS 0 — 平信（最多一次）**：发出去就不管，速度最快、开销最小，但极端情况下可能丢件。适合温度等高频上报，偶尔少一条无关紧要。
+- **QoS 1 — 挂号信（至少一次）**：必须收到回执才算送达，未确认会自动重发，保证消息不丢；但重试交错时偶尔可能重复一次。
+- **QoS 2 — 签收确认回执（恰好一次）**：通过四步握手确保消息**不丢且仅送达一次**。适合计费、控制指令或安全告警等绝对不能重复的关键场景。
+
+<DocDiagram name="qos-comparison" />
+
 ## QoS 等级与 `maxQos` 封顶
 
 | QoS 等级 | 投递保证 | 握手报文 | 飞行状态持久化 | 重试策略 |
@@ -26,26 +36,7 @@ effectiveQos = min(publishQos, subscriptionGrantedQos, jmqx.broker.maxQos)
 
 在 QoS 1 下，发送方会保留消息直到收到匹配报文标识符（`packetId`）的 `PUBACK`：
 
-```mermaid
-sequenceDiagram
-  participant Pub as 发布者
-  participant Broker as JMQX Broker (InflightManager)
-  participant Sub as 订阅者
-
-  Pub->>Broker: PUBLISH (QoS=1, packetId=101)
-  Note over Broker: 路由匹配、ACL、规则与保留消息处理
-  Broker->>Pub: PUBACK (packetId=101)
-  Note over Broker: 持久化出站飞行状态 (cf_qos1)
-  Broker->>Sub: PUBLISH (QoS=1, packetId=12, DUP=0)
-  Note over Broker: 注册 BrokerTimerWheel 重试定时器 (5000ms)
-  alt 按时确认
-    Sub->>Broker: PUBACK (packetId=12)
-    Note over Broker: 清理飞行状态并取消定时器
-  else 超时重试（最多 3 次）
-    Broker->>Sub: PUBLISH (QoS=1, packetId=12, DUP=1)
-    Note over Broker: 3 次均失败后放弃并累加<br/>jmqx_broker_inflight_abandoned_after_retries
-  end
-```
+<DocDiagram name="qos1-sequence" />
 
 由于重试报文可能与延迟到达的 `PUBACK` 交错，QoS 1 订阅端应当具备幂等消费能力。
 
@@ -53,29 +44,7 @@ sequenceDiagram
 
 QoS 2 通过四步握手确保每条消息在应用层恰好提交一次：
 
-```mermaid
-sequenceDiagram
-  participant Pub as 发布者
-  participant Broker as JMQX Broker (InflightManager)
-  participant Sub as 订阅者
-
-  Note over Pub,Broker: 入站 QoS 2 (发布者 -> Broker)
-  Pub->>Broker: PUBLISH (QoS=2, packetId=201)
-  Note over Broker: 将 packetId 存入 cf_qos2 (入站表)
-  Broker->>Pub: PUBREC (packetId=201)
-  Pub->>Broker: PUBREL (packetId=201)
-  Note over Broker: 分发应用消息并清除入站状态
-  Broker->>Pub: PUBCOMP (packetId=201)
-  Note over Pub,Broker: MQTT 5.0 收到未知 packetId 的 PUBREL 时<br/>返回 PUBCOMP (0x92 Packet Identifier Not Found)
-
-  Note over Broker,Sub: 出站 QoS 2 (Broker -> 订阅者)
-  Broker->>Sub: PUBLISH (QoS=2, packetId=44)
-  Note over Broker: 持久化出站飞行状态 (cf_qos2)，5000ms x 5 重试
-  Sub->>Broker: PUBREC (packetId=44)
-  Broker->>Sub: PUBREL (packetId=44)
-  Sub->>Broker: PUBCOMP (packetId=44)
-  Note over Broker: 清理出站飞行状态
-```
+<DocDiagram name="qos2-sequence" />
 
 :::note MQTT 5.0 `PUBCOMP (0x92)` 语义
 遵循 MQTT-4.3.3-6：如果 JMQX 收到的 `PUBREL` 对应的 `packetId` 不在入站 QoS 2 记录中，会向 MQTT 5.0 客户端回复携带原因码 **`0x92`（`Packet Identifier not found`）** 的 `PUBCOMP`，而非返回 `0x00`，便于发送端准确感知状态不一致。
@@ -108,19 +77,7 @@ sequenceDiagram
 
 MQTT 5.0 原生支持异步 RPC，无需把回复地址硬编码进载荷。JMQX 会原样透传 **`Response Topic`** 与 **`Correlation Data`**：
 
-```mermaid
-sequenceDiagram
-  participant Req as 请求方 (设备 / App)
-  participant Broker as JMQX Broker
-  participant Rsp as 响应方 (后端服务)
-
-  Req->>Broker: SUBSCRIBE reply/req-client-01
-  Req->>Broker: PUBLISH cmd/door/lock<br/>Response Topic: "reply/req-client-01"<br/>Correlation Data: "corr-98f2"
-  Broker->>Rsp: 投递 PUBLISH（完整保留属性）
-  Note over Rsp: 执行命令并构造响应
-  Rsp->>Broker: PUBLISH reply/req-client-01<br/>Correlation Data: "corr-98f2"
-  Broker->>Req: 投递响应（按 "corr-98f2" 关联）
-```
+<DocDiagram name="req-resp-sequence" />
 
 生产环境落地建议：
 

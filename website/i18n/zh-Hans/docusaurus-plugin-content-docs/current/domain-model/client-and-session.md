@@ -8,6 +8,17 @@ description: "深入了解 JMQX 如何分配客户端身份、解析用户名兜
 
 本文详解 JMQX 的客户端身份分配、用户名兜底规则、会话过期矩阵、原子会话接管与有界离线投递机制。
 
+## 什么是会话（Session）？
+
+可以用“**打电话 vs 聊天账号**”来快速理解连接与会话的区别：
+
+- **TCP / WebSocket 连接**就像**打电话**：是临时通道，网络一波动或设备进隧道就会立刻挂断。
+- **会话（Session）**（由 `clientId` 唯一标识）就像你的**聊天账号**：即使电话挂断了，账号依然替你记着订阅了哪些主题、哪些消息还在等确认，以及离线期间收到的 QoS 1/2 未读消息。
+
+只要设备在会话过期之前重新连上，JMQX 就会无缝恢复此前的订阅与离线积压消息。
+
+<DocDiagram name="session-lifecycle" />
+
 ## 客户端身份与用户名兜底
 
 所有客户端都从 `ConnectProcessor` 处理的 `CONNECT` 报文开始。
@@ -59,28 +70,7 @@ description: "深入了解 JMQX 如何分配客户端身份、解析用户名兜
 
 同一时刻不允许两条活跃连接共享同一个 `clientId`。新连接通过鉴权后，`BrokerSessionCoordinator` 会串行化执行接管流程，杜绝旧连接清理与新会话创建之间发生竞态：
 
-```mermaid
-sequenceDiagram
-  participant Old as 旧连接 (相同 clientId)
-  participant Broker as JMQX Broker (Coordinator)
-  participant Core as Core 多数派 (集群模式)
-  participant New as 新连接 (相同 clientId)
-
-  New->>Broker: CONNECT (clientId = "sensor-01")
-  Note over Broker: 鉴权、黑名单与遗嘱校验通过
-  Broker->>Core: 申请 "sensor-01" 会话归属权
-  Core-->>Broker: 归属权转移完成（异地旧节点收到通知）
-  Broker->>Old: DISCONNECT (0x8E Session Taken Over, MQTT 5.0)
-  Note over Broker,Old: 关闭旧通道并标记接管状态
-  par 串行且幂等的旧连接清理
-    Broker->>Broker: 解绑旧通道，绝不误删新会话状态
-    Note over Broker: 抑制旧连接断开触发的重复遗嘱消息
-  and 新会话激活
-    Broker->>Broker: 绑定新通道，恢复订阅与飞行窗口
-    Broker->>New: CONNACK (sessionPresent = true/false)
-    Broker->>New: 回放离线队列（受 Receive Maximum 限速）
-  end
-```
+<DocDiagram name="session-takeover" />
 
 接管流程的核心保障：
 

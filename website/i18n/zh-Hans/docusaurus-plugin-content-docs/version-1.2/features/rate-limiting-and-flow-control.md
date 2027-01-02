@@ -10,20 +10,7 @@ description: "通过多层纵深防御保护 JMQX 与下游客户端：涵盖 CO
 
 入站连接与消息先经过准入限流保护，出站队列则针对消费缓慢的订阅端独立施加背压：
 
-```mermaid
-flowchart TD
-    A["客户端 CONNECT / PUBLISH"] --> B["第 1 层: CONNECT 限流 (globalPerSecond / ipPerSecond)"]
-    B -->|"拒绝"| R1["断开连接 + 记录告警日志"]
-    B -->|"放行"| C["第 2 层: PUBLISH 限流 (clientId / ip)"]
-    C -->|"触发限流"| R2["丢弃 / 拒绝 + 记录告警日志"]
-    C -->|"放行"| D["第 3 层: MQTT 5 Receive Maximum 流控"]
-    D -->|"飞行窗口已满"| Q1["暂存会话队列，等待 PUBACK / PUBCOMP 释放"]
-    D -->|"有可用槽位"| E["第 4 层: Netty 高水位写缓冲背压"]
-    E -->|"Channel 不可写 (QoS 0)"| R3["直接丢弃 + 累加 jmqx_broker_publish_dropped_not_writable"]
-    E -->|"Channel 不可写 (QoS 1/2)"| Q2["缓冲至会话队列; onWritabilityChanged 时排空"]
-    E -->|"可写"| F["投递至订阅端"]
-    Q2 -->|"连续惩罚次数 >= 3"| G["第 5 层: 共享订阅慢消费者剔除"]
-```
+<DocDiagram name="rate-limit-layers" />
 
 | 防护层级 | 作用范围 | 核心保护目标 | 配置位置 |
 | --- | --- | --- | --- |

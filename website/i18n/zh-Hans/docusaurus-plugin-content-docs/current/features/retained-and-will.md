@@ -11,6 +11,20 @@ JMQX 完整实现了 MQTT 协议中的两项核心状态连续性原语：
 
 两者默认均持久化在统一嵌入式 RocksDB 引擎的列族（`cf_retained` 与 `cf_will`）中，详见 [持久化与耐久性](./persistence-and-durability.md)。
 
+## 什么是保留消息？ {#what-is-retained}
+
+可以把保留消息理解为**公告栏置顶帖**。在普通的 MQTT 发布中，消息发完即走——如果监控看板或手机 App 在传感器发送数据**之后**才订阅该主题，它就会错过刚才的状态，只能被动等待下一次上报。
+
+发布时设置 `retain=true`，就像把最新一条状态钉在公告栏上，任何新订阅者一连上就能立刻看到当前值（例如设备 `online` / `offline` 在线状态、固件版本或最新设定温度）。需要撤下这张“置顶帖”时，只需向同一主题发送一条 `retain=true` 的**空（零字节）载荷**消息即可清除。
+
+<DocDiagram name="retained-message" />
+
+## 什么是遗嘱消息（LWT）？ {#what-is-will}
+
+可以把遗嘱消息理解为**入住时留下的紧急通知**。当设备突然断电、死机或脱离蜂窝网络时，它已经没有机会礼貌地发送“我要下线了”——连接会直接消失。
+
+因此，设备可以在 `CONNECT` 握手时预先交给 Broker 一份“紧急通知”（包含主题、载荷和 QoS）。一旦连接日后异常断开，JMQX 会自动代为把这条通知发给订阅者；如果设备是通过 `DISCONNECT(0x00)` 正常下线，这张纸条就会被作废。搭配 MQTT 5.0 的 `Will Delay`，JMQX 还可以先短暂等待一段时间——若只是 Wi-Fi 瞬断且设备很快重连，就不会发出误报的离线告警。
+
 ## 核心概念与流程 {#architecture}
 
 ### 保留消息生命周期
@@ -33,37 +47,7 @@ JMQX 完整实现了 MQTT 协议中的两项核心状态连续性原语：
 
 连接断开后，有效延迟时间取 `min(Will Delay Interval, Session Expiry Interval)`：
 
-```mermaid
-sequenceDiagram
-  participant C as 客户端（device-42）
-  participant B as JMQX Broker
-  participant W as 遗嘱存储（cf_will）
-  participant S as 订阅端
-
-  C->>B: CONNECT (Will="offline", WillDelay=15s, SessionExpiry=30s)
-  B->>B: 校验遗嘱主题 PUBLISH ACL（拒绝则返回 0x87 / 5）
-  B->>W: 持久化遗嘱记录
-  B-->>C: CONNACK（成功）
-
-  alt 正常断开：DISCONNECT(0x00)
-    C->>B: DISCONNECT (reason 0x00)
-    B->>W: 丢弃遗嘱记录
-  else 显式触发遗嘱：DISCONNECT(0x04)
-    C->>B: DISCONNECT (reason 0x04)
-    B->>S: 立即触发遗嘱发布（遵循有效延迟）
-    B->>W: 删除遗嘱记录
-  else 异常断开 + 延迟窗口内重连
-    C--xB: TCP RST / Keepalive 超时
-    B->>B: 启动定时器：min(15s, 30s) = 15s
-    C->>B: 15s 内重新 CONNECT
-    B->>W: 取消待发遗嘱定时器
-  else 异常断开 + 延迟超时
-    C--xB: TCP RST / Keepalive 超时
-    B->>B: 定时器到期（15s）
-    B->>S: 发布遗嘱消息 "offline"
-    B->>W: 删除遗嘱记录
-  end
-```
+<DocDiagram name="will-message-lwt" />
 
 ## 协议语义与边界情况 {#protocol-semantics}
 

@@ -54,13 +54,7 @@ Since `v1.1.0`, unknown provider types in `jmqx.auth.chain` or `jmqx.acl.chain` 
 
 To upgrade a Core + Replicant cluster with zero downtime and avoid reconnect storms, always upgrade in strict order: **Replicants first → Core followers one by one → Core leader last**.
 
-```mermaid
-flowchart LR
-  A["Pre-flight Check (backup, uid 1000, quorum)"] --> B["1. Drain & Upgrade Replicants (one batch at a time)"]
-  B --> C["2. Drain & Upgrade Core Followers (one by one)"]
-  C --> D["3. Drain & Upgrade Core Leader (triggers election)"]
-  D --> E["Verify /readyz, /api/v2/cluster/members & /metrics"]
-```
+<DocDiagram name="rolling-upgrade" />
 
 ### Step-by-Step Runnable Runbook
 

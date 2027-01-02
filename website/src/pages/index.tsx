@@ -33,27 +33,51 @@ function ArchitecturePreview(): ReactNode {
 const VALUE_CARDS = [
   {
     titleId: 'homepage.val1.title',
-    title: 'Low-Latency Java 25 Networking',
+    title: 'Pure Java, Easy to Own',
     descId: 'homepage.val1.desc',
-    desc: 'Built on Java 25 LTS and Netty 4.2 native transports (io_uring, Epoll, KQueue) with ZGC and Compact Object Headers for predictable tail latency.',
+    desc: 'Familiar Java stack for debugging, tuning, and extending; modern Java 25 engine delivers low latency and compact memory at scale.',
   },
   {
     titleId: 'homepage.val2.title',
-    title: 'Zero-Dependency Persistence',
+    title: 'Single Binary, Zero External Dependencies',
     descId: 'homepage.val2.desc',
-    desc: 'Embedded local storage persists offline queues, QoS 1/2 states, retained messages, wills, rules, and built-in users with no external database needed.',
+    desc: 'Built-in local persistence keeps sessions, offline messages, rules, and console state safe across restarts without setting up Redis, ZooKeeper, or external databases.',
   },
   {
     titleId: 'homepage.val3.title',
-    title: 'Core / Replicant Clustering',
+    title: 'Scale Smoothly from Edge to Cluster',
     descId: 'homepage.val3.desc',
-    desc: 'Separates Multi-Raft state coordination (Core) from horizontally scalable connection nodes (Replicant) with direct peer-to-peer message forwarding.',
+    desc: 'Start with a single node in development or edge deployments, and scale out connection nodes horizontally while Core nodes handle automatic failover.',
   },
   {
     titleId: 'homepage.val4.title',
-    title: 'SQL Rules, Console & SPI',
+    title: 'Batteries-Included IoT Platform',
     descId: 'homepage.val4.desc',
-    desc: 'Includes hot-reloaded SQL rule routing (Kafka, JDBC, Webhook), an embedded web console with live log tracing, Prometheus metrics, and jmqx-spi.',
+    desc: 'Visual web console, live message tracing, SQL data routing (Kafka, databases, Webhooks), and standard Java plugins built in.',
+  },
+];
+
+const QUALITY_CARDS = [
+  {
+    badge: 'MQTT 3.1.1 & 5.0',
+    titleId: 'homepage.qual1.title',
+    title: 'Protocol Compatibility',
+    descId: 'homepage.qual1.desc',
+    desc: 'Verified in CI with real Eclipse Paho, MQTT.js, and Mosquitto CLI clients.',
+  },
+  {
+    badge: 'Testcontainers',
+    titleId: 'homepage.qual2.title',
+    title: 'Real Integration Tests',
+    descId: 'homepage.qual2.desc',
+    desc: 'Automated Testcontainers suite against live Redis, PostgreSQL, and Apache Kafka.',
+  },
+  {
+    badge: 'jmqx-bench',
+    titleId: 'homepage.qual3.title',
+    title: 'Built-In Benchmark Suite',
+    descId: 'homepage.qual3.desc',
+    desc: 'Includes jmqx-bench so your team can benchmark directly on production Linux hardware.',
   },
 ];
 
@@ -62,7 +86,7 @@ const DOC_PILLARS = [
     titleId: 'homepage.pillar1.title',
     title: '1. Introduction',
     descId: 'homepage.pillar1.desc',
-    desc: 'Why JMQX, core architecture overview, and complete MQTT 3.1.1 & 5.0 capability matrix.',
+    desc: 'Why JMQX, plain-language architecture overview, and complete MQTT 3.1.1 & 5.0 capability matrix.',
     to: '/docs/introduction/overview',
   },
   {
@@ -83,7 +107,7 @@ const DOC_PILLARS = [
     titleId: 'homepage.pillar4.title',
     title: '4. Features',
     descId: 'homepage.pillar4.desc',
-    desc: 'Authentication chains, ACL & blacklist, SQL rule engine, data sinks, and custom SPI plugin development.',
+    desc: 'Retained & Will messages, authentication chains, ACL, SQL rule engine, data sinks, and SPI plugins.',
     to: '/docs/features/authentication',
   },
   {
@@ -97,7 +121,7 @@ const DOC_PILLARS = [
     titleId: 'homepage.pillar6.title',
     title: '6. Best Practices & Reference',
     descId: 'homepage.pillar6.desc',
-    desc: 'JVM & Linux tuning, capacity planning, reproducible benchmarks, and full YAML configuration reference.',
+    desc: 'JVM & Linux tuning, capacity planning, benchmark tooling, and full YAML configuration reference.',
     to: '/docs/best-practices/configuration-reference',
   },
 ];
@@ -107,12 +131,12 @@ export default function Home(): ReactNode {
     <Layout
       title={translate({
         id: 'homepage.meta.title',
-        message: 'Cloud-Native Distributed MQTT Broker',
+        message: 'MQTT IoT Messaging Platform for Java Teams',
       })}
       description={translate({
         id: 'homepage.meta.desc',
         message:
-          'JMQX is an open-source distributed MQTT 3.1.1 & 5.0 broker built on Java 25 LTS and Netty 4.2 native transport.',
+          'JMQX is an open-source MQTT IoT messaging platform built in pure Java, with zero external dependencies, visual console, SQL routing rules, and elastic clustering.',
       })}>
       <header className={styles.hero}>
         <div className={styles.heroInner}>
@@ -120,14 +144,15 @@ export default function Home(): ReactNode {
             <span>v1.2.0 · Java 25 LTS · Apache 2.0</span>
           </Link>
           <Heading as="h1" className={styles.heroTitle}>
-            <Translate id="homepage.hero.title.prefix">Cloud-native distributed </Translate>
-            <span className={styles.heroAccent}>MQTT 3.1.1 &amp; 5.0</span>
-            <Translate id="homepage.hero.title.suffix"> broker for Java teams</Translate>
+            <Translate id="homepage.hero.title.prefix">The Open-Source </Translate>
+            <span className={styles.heroAccent}>
+              <Translate id="homepage.hero.title.accent">MQTT IoT Messaging Platform</Translate>
+            </span>
+            <Translate id="homepage.hero.title.suffix"> for Java Teams</Translate>
           </Heading>
           <p className={styles.heroSubtitle}>
             <Translate id="homepage.hero.subtitle">
-              Connect devices reliably over TCP, TLS, and WebSocket with zero-external-dependency persistence,
-              Multi-Raft Core/Replicant clustering, built-in SQL rules, live tracing, and SPI extensibility.
+              Connect devices and backend apps in real time with a pure-Java server that runs out of the box—no external database required. Built-in visual console, message routing rules, and elastic clustering your Java team can operate and extend with confidence.
             </Translate>
           </p>
           <div className={styles.heroActions}>
@@ -180,41 +205,31 @@ export default function Home(): ReactNode {
           <div className={styles.sectionInner}>
             <div className={styles.sectionHeader}>
               <span className={styles.sectionKicker}>
-                <Translate id="homepage.bench.kicker">Verified Performance &amp; Interop</Translate>
+                <Translate id="homepage.qual.kicker">Standards &amp; Continuous Verification</Translate>
               </span>
               <Heading as="h2" className={styles.sectionTitle}>
-                <Translate id="homepage.bench.title">Measured numbers, real third-party clients</Translate>
+                <Translate id="homepage.qual.title">Verified protocol compliance and reproducible testing</Translate>
               </Heading>
             </div>
             <div className={styles.metricsGrid}>
-              <div className={styles.metricCard}>
-                <div className={styles.metricValue}>49,692/s</div>
-                <div className={styles.metricLabel}>
-                  <Translate id="homepage.metric1.label">QoS 0 Fan-Out Delivery</Translate>
+              {QUALITY_CARDS.map((card) => (
+                <div key={card.titleId} className={styles.metricCard}>
+                  <div className={styles.qualityBadge}>{card.badge}</div>
+                  <Heading as="h3" className={styles.metricLabel}>
+                    <Translate id={card.titleId}>{card.title}</Translate>
+                  </Heading>
+                  <p className={styles.metricMeta}>
+                    <Translate id={card.descId}>{card.desc}</Translate>
+                  </p>
                 </div>
-                <div className={styles.metricMeta}>3.87 ms P50 · 11.23 ms P99</div>
-              </div>
-              <div className={styles.metricCard}>
-                <div className={styles.metricValue}>14,907/s</div>
-                <div className={styles.metricLabel}>
-                  <Translate id="homepage.metric2.label">QoS 1 Persistent (balanced)</Translate>
-                </div>
-                <div className={styles.metricMeta}>6.17 ms P50 · 11.92 ms P99 · 0 errors</div>
-              </div>
-              <div className={styles.metricCard}>
-                <div className={styles.metricValue}>10,000</div>
-                <div className={styles.metricLabel}>
-                  <Translate id="homepage.metric3.label">Concurrent Connections</Translate>
-                </div>
-                <div className={styles.metricMeta}>354 MiB RSS · ~36 KiB/conn · ZGC</div>
-              </div>
+              ))}
             </div>
             <p className={styles.interopLine}>
               <Translate id="homepage.interop.line">
-                Continuously verified in CI against Eclipse Paho v3/v5, Node.js MQTT.js, Mosquitto CLI, and real Redis / PostgreSQL / Kafka Testcontainers.
+                Want real numbers for your own workload? Run the included benchmark suite on target Linux servers.
               </Translate>{' '}
               <Link to="/docs/best-practices/benchmarks-and-tuning">
-                <Translate id="homepage.interop.link">See reproducible benchmarks →</Translate>
+                <Translate id="homepage.interop.link">Explore benchmark guide →</Translate>
               </Link>
             </p>
           </div>

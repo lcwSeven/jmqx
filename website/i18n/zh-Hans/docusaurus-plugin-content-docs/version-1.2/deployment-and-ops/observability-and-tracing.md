@@ -15,14 +15,7 @@ description: "完整的 Prometheus /metrics 指标字典（全部 28 个 jmqx_* 
 | `GET /metrics` | `200 text/plain; version=0.0.4` | `503 metrics unavailable` | Prometheus 抓取端点，暴露全部 `jmqx_*` 指标与 JVM/ZGC 指标。 |
 | `/api/v2/traces/*` | `200 application/json` | `400` / `404` / `503` | 有界实时报文/事件追踪接口，需使用控制台 `Bearer` 令牌或 HTTP Basic 鉴权。 |
 
-```mermaid
-flowchart LR
-  Core["Core 节点 (:18081/metrics)"] --> Prom["Prometheus / ServiceMonitor (15s)"]
-  Rep["Replicant 节点 (:18081/metrics)"] --> Prom
-  Prom --> Graf["Grafana (JMQX Cluster Overview, 12 面板)"]
-  Prom --> Alert["Alertmanager 告警规则"]
-  Ops["SRE / 控制台"] -->|"Bearer 令牌"| Trace["/api/v2/traces (内存环形缓冲)"]
-```
+<DocDiagram name="observability-pipeline" />
 
 `BrokerMetricsRegistry` 导出的所有指标均自动附带以下两个公共标签：
 

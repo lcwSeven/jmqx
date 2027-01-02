@@ -2,8 +2,8 @@
 
 <p><img src="docs/assets/logo.svg" alt="JMQX" width="96" /></p>
 
-<p><strong>面向 Java 与云原生团队的分布式 MQTT 3.1.1 &amp; 5.0 Broker（Java 25 LTS + Netty 4.2 原生传输）</strong><br />
-低延迟原生网络 · 零外部依赖持久化 · Multi-Raft 存算分离集群 · SQL 规则引擎 / 控制台 / SPI 一体化</p>
+<p><strong>面向 Java 团队的开源 MQTT 物联网消息平台</strong><br />
+纯 Java 构建 · 单包零外部依赖 · 内置可视化控制台与规则引擎 · 弹性高可用集群</p>
 
 <p>
   <a href="README.md">English</a> | <strong>简体中文</strong>
@@ -51,24 +51,16 @@
   </picture>
 </p>
 
-## 实测性能与互通验证
-
-以下单机基线由 [`scripts/bench/run-reproducible-bench.sh`](scripts/bench/run-reproducible-bench.sh) 在 **Apple M3（8 核，16 GiB 内存）** 本机回环实测得出（`JDK 26.0.1`、`-XX:+UseZGC -XX:+UseCompactObjectHeaders`、`durability=balanced`）。完整测试方法、分位延迟与环境说明见 **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**。
-
-| 场景 | 实测吞吐 | 延迟（P99） | 内存 / 错误 |
-| :--- | ---: | ---: | :--- |
-| **10,000 空闲长连接爬坡** | 10,000 在线 | — | `354.0 MiB` RSS（约 `36.2 KiB/连接`）· 0 错误 |
-| **QoS 0 1:1 精确订阅（500 客户端，128 B）** | `47,815.7 pub/s` · `46,157.1 recv/s` | `20.98 ms` | 0 发布失败 · 0 错误 |
-| **QoS 1 持久化 `balanced`（500 客户端，128 B）** | `14,907.4 pub/s` · `14,823.2 recv/s` | `11.92 ms` | 0 发布失败 · 0 错误 |
-| **QoS 0 1:20 扇出（20 通配符订阅者，128 B）** | `49,692.0 recv/s` | `11.23 ms` | 精确 `20.0×` 投递 · 0 错误 |
-| **JMH `topicMatcherExact`（Fork 独立进程）** | `159.7 ops/μs` | — | 已接入 `bench.yml` 回归门禁 |
-
-```bash
-# 一键复现端到端压测 + Fork JMH 微基准
-./scripts/bench/run-reproducible-bench.sh
-```
+## 协议互通与压测工具
 
 **CI 持续验证的第三方互通与真实容器集成**：Eclipse Paho MQTT v3 & v5（TCP/WS）· MQTT.js 5.x（TCP/WS）· Mosquitto CLI（v3.1.1/v5.0）· Testcontainers（**Redis**、**PostgreSQL**、**Apache Kafka**），全部在 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 强制执行。
+
+JMQX 内置可复现压测套件（`jmqx-bench` + JMH 微基准），方便团队在生产规格的 Linux 服务器上按实际业务模型实测吞吐、尾延迟与内存开销。压测方法与本地开发参考记录见 **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**。
+
+```bash
+# 在目标 Linux 服务器上一键复现端到端压测 + Fork JMH 微基准
+./scripts/bench/run-reproducible-bench.sh
+```
 
 ## 30 秒快速开始
 
@@ -122,10 +114,10 @@ java -XX:+UseZGC -XX:+UseCompactObjectHeaders \
 
 | 主题 | 入口 |
 | :--- | :--- |
-| **快速开始与下载** | [快速开始](https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#quickstart) · [下载 v1.2.0](https://github.com/lcwSeven/jmqx/releases/tag/v1.2.0) · [安装指南](https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#download) |
-| **功能特性与配置** | [功能特性](https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#features) · [配置参考](https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#config) |
-| **部署运维与云原生** | [部署与运维](https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#deployment) · [Kubernetes 与 Helm](https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#kubernetes) · [最佳实践](https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#best-practices) |
-| **插件扩展（`jmqx-spi`）** | [官网 SPI 指南](https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#spi-plugins) · [docs/SPI_GUIDE.md](docs/SPI_GUIDE.md) · [examples/spi-plugin-demo](examples/spi-plugin-demo/README.md) |
+| **快速开始与下载** | [快速开始](https://lcwseven.github.io/jmqx/zh-Hans/docs/quick-start/installation) · [下载 v1.2.0](https://github.com/lcwSeven/jmqx/releases/tag/v1.2.0) · [安装指南](https://lcwseven.github.io/jmqx/zh-Hans/docs/quick-start/download) |
+| **功能特性与配置** | [领域模型](https://lcwseven.github.io/jmqx/zh-Hans/docs/domain-model/overview) · [功能特性](https://lcwseven.github.io/jmqx/zh-Hans/docs/features/retained-and-will) · [配置参考](https://lcwseven.github.io/jmqx/zh-Hans/docs/best-practices/configuration-reference) |
+| **部署运维与云原生** | [集群部署](https://lcwseven.github.io/jmqx/zh-Hans/docs/deployment-and-ops/cluster-deployment) · [Kubernetes 与 Helm](https://lcwseven.github.io/jmqx/zh-Hans/docs/deployment-and-ops/kubernetes-and-helm) · [最佳实践](https://lcwseven.github.io/jmqx/zh-Hans/docs/best-practices/client-best-practices) |
+| **插件扩展（`jmqx-spi`）** | [官网 SPI 指南](https://lcwseven.github.io/jmqx/zh-Hans/docs/features/spi-plugins) · [docs/SPI_GUIDE.md](docs/SPI_GUIDE.md) · [examples/spi-plugin-demo](examples/spi-plugin-demo/README.md) |
 | **压测与接口契约** | [docs/BENCHMARKS.md](docs/BENCHMARKS.md) · [jmqx-bench/README.md](jmqx-bench/README.md) · [OpenAPI 3.0.3](docs/openapi.yaml) |
 | **开发者与版本记录** | [架构设计文档](docs/10-architecture-design.md) · [代码规范](docs/CODE_STYLE.md) · [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)（[English](CHANGELOG.md)） |
 

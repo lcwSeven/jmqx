@@ -6,48 +6,16 @@ description: "理解 JMQX 如何将 Multi-Raft 状态协调（Core）与可弹�
 
 JMQX 采用**控制与接入分离**的集群架构：将负责状态协调的 **Core 节点**与负责承接海量设备连接的 **Replicant 节点**解耦，既确保核心多数派小而稳定，又让设备接入能力可以按流量自由水平扩展。
 
+## 为什么要将 Core 与 Replicant 分离？
+
+可以把 JMQX 集群想象成“**指挥中心 + 一线柜台**”：
+
+- **Core 节点就是指挥中心**：只需要 **3 台或 5 台**参与投票的核心节点，共同维护全局唯一真相——哪个节点持有某个 `clientId`、当前有哪些订阅路由、SQL 规则、黑名单以及节点健康租约。由于 **Raft 共识算法**要求每次变更都必须经过投票节点多数派同意，保持核心组精简（`3` 或 `5` 台）才能让协调最快、最稳、最安全；如果把几十台接入节点都拉进投票组，反而会让每一次状态同步都变慢。
+- **Replicant 节点就是一线柜台**：它们**不参与** Raft 投票，只持有一份本地只读路由副本，专心承接海量 MQTT / MQTTS / WS / WSS 设备长连接，并通过 `7900` 端口彼此直连转发消息。连接量翻倍时，只需横向增加更多一线柜台，丝毫不会拖慢指挥中心。
+
 ## 集群架构图
 
-```mermaid
-flowchart TB
-  subgraph Devices["物联网设备与客户端"]
-    D1["网联汽车与网关<br/>(MQTT / MQTTS)"]
-    D2["工厂传感器与边缘节点<br/>(MQTT / MQTTS)"]
-    D3["Web 与手机 App<br/>(WS / WSS /mqtt)"]
-  end
-
-  LB["四层负载均衡器<br/>(HAProxy / Nginx / 云 NLB / K8s Service)<br/>1883 · 8883 · 8083 · 8084"]
-
-  D1 --> LB
-  D2 --> LB
-  D3 --> LB
-
-  subgraph Replicants["Replicant 节点层（弹性接入工作节点）"]
-    R1["Replicant-1<br/>本地路由副本"]
-    R2["Replicant-2<br/>本地路由副本"]
-    RN["Replicant-N<br/>随时扩容 / 优雅排水"]
-  end
-
-  LB --> R1
-  LB --> R2
-  LB --> RN
-
-  R1 <-->|"7900 端口：直连转发 (每对节点 4 条带)"| R2
-  R2 <-->|"7900 端口：直连转发 (每对节点 4 条带)"| RN
-
-  subgraph Cores["Core 节点层（3 或 5 节点 · Multi-Raft 多数派）"]
-    C1["Core-1 (Leader)<br/>元数据 · 规则 · 会话"]
-    C2["Core-2 (Follower)<br/>副本与投票容错"]
-    C3["Core-3 (Follower)<br/>副本与投票容错"]
-  end
-
-  R1 -.->|"7800 端口：元数据同步与重放"| C1
-  R2 -.->|"7800 端口：元数据同步与重放"| C2
-  RN -.->|"7800 端口：元数据同步与重放"| C3
-
-  C1 <-->|"17800 端口：Multi-Raft 共识"| C2
-  C2 <-->|"17800 端口：Multi-Raft 共识"| C3
-```
+<DocDiagram name="cluster-architecture" />
 
 ## Core 与 Replicant 职责对比
 
@@ -63,28 +31,31 @@ flowchart TB
 
 假设**设备 A** 连在 `Replicant-1` 上并向 `factory/line1/temp` 发布消息，**设备 B** 连在 `Replicant-2` 上订阅了该主题：
 
-```mermaid
-sequenceDiagram
-  participant A as 设备 A
-  participant R1 as Replicant-1
-  participant C as Core 集群 (7800/17800)
-  participant R2 as Replicant-2
-  participant B as 设备 B
-
-  B->>R2: SUBSCRIBE factory/line1/temp
-  R2->>C: 上报路由变更 (端口 7800)
-  C-->>C: Multi-Raft 多数派复制 (端口 17800)
-  C-->>R1: 推送路由增量 (端口 7800)
-  A->>R1: PUBLISH factory/line1/temp
-  Note over R1: 本地极速查路由（不经过 Core）
-  R1->>R2: 跨节点直连转发 (端口 7900, 条带化 TCP)
-  R2->>B: 投递给订阅者
-```
+<DocDiagram name="cluster-cross-node-flow" />
 
 1. **订阅登记与同步**：设备 B 在 `Replicant-2` 发起订阅 → `Replicant-2` 通过 `7800` 端口上报 Core → Core 经 `17800` 端口完成多数派复制后，将增量路由推送给 `Replicant-1` 等所有节点。
 2. **设备发布消息**：设备 A 通过 `1883 / 8883 / 8083 / 8084` 将消息发布至 `Replicant-1`。
 3. **本地查路由**：`Replicant-1` 直接读取本地只读路由副本，**不绕行 Core**。
 4. **跨节点直连投递**：`Replicant-1` 通过 `7900` 端口将消息直接转发给 `Replicant-2`，再推送给设备 B（本地订阅者直接在内存中投递）。
+
+## 高可用与自动故障转移原理（多数派与 Leader 选举）
+
+Raft 通过严格的**多数派法定人数（Quorum）**保证一致性：每次元数据写入与 Leader 选举，都必须获得超过半数的投票节点（`floor(N / 2) + 1`）确认：
+
+| Core 节点数 | 多数派所需票数 | 可容忍宕机数 | 生产建议 |
+| --- | --- | --- | --- |
+| **1** | `1 / 1` | **0** | 仅限开发/测试（单点故障） |
+| **2** | `2 / 2` | **0** | **严禁使用**——任意 1 台失联都会丢失多数派，可用性比单节点更差 |
+| **3** | `2 / 3` | **1** | 大多数生产环境的标准多数派配置 |
+| **5** | `3 / 5` | **2** | 高容灾场景（滚动升级期间仍可容忍 1 台意外故障） |
+
+<DocDiagram name="cluster-raft-failover" />
+
+### Core Leader 宕机时会发生什么？
+
+1. **探测并自动选主（约 1 秒）**：Follower 通过 `17800` 端口持续接收 Leader 心跳。一旦 Leader 宕机或网络隔离，超过 `electionTimeoutMs: 1000` 后，健康 Follower 会发起新一轮选举并从其余多数派（`2/3` 或 `3/5`）收集选票。
+2. **元数据写入自动恢复**：新 Leader 选出后立即接管会话归属仲裁、路由更新与规则变更，全程无需人工介入。
+3. **现有 MQTT 消息流量不中断**：这是架构分离最关键的运维收益——因为数据面 `PUBLISH` 直接在 Replicant 之间经 **`7900`** 端口点对点转发，且依赖本地只读路由副本，**Core Leader 选主期间不会中断或丢弃现有设备间的消息转发**；只有新增订阅、会话接管等控制面变更会在约 1 秒的选举窗口内短暂等待。
 
 ## Multi-Raft 分片与快照压缩（`17800` 端口）
 
@@ -122,6 +93,27 @@ Core 节点在 `7800` 端口提供全双工多路复用 Netty RPC 服务（`core
 - **异步分发队列**：默认开启（`dispatch.async.enabled: true`、`queueCapacity: 100000`、`workerCount: 4`、`enqueueTimeoutMs: 2`）。
 - **慢对端保护**：每条带最多积压 **`10,000` 帧**（`MAX_PENDING_PER_STRIPE = 10_000`）。当慢节点或网络分区节点停止排空时，超出上限的帧会被主动丢弃以保护发送端堆内存，并累加 **`jmqx_cluster_frames_dropped_slow_peer`**（Micrometer：`jmqx.cluster.frames.dropped_slow_peer`）。
 - **动态地址解析**：`nodeEndpoints` 提供静态种子映射（如 `node-1=127.0.0.1:7900`），运行时由成员心跳自动刷新。NAT 或 Kubernetes Headless Service 环境下请设置 `message.advertiseEndpoint`。
+
+## Replicant 如何加入、扩容并从网络抖动中恢复
+
+因为 Replicant 是不参与投票的边缘工作节点，你可以随时横向增删节点，无需修改 Core 的 Raft `initialConf`。Core 通过心跳租约追踪每个节点，并平滑应对临时抖动：
+
+<DocDiagram name="cluster-replicant-sync" />
+
+### 如何避免 GC 停顿引发误判下线
+
+- **心跳续租（`5s`）**：每个节点按 `membership.heartbeatIntervalMs: 5000` 周期发送心跳续租。
+- **租约超时（`15s`）**：只有持续 `membership.leaseTtlMs: 15000`（即**连续错过 3 次心跳**）未续租，节点才会被判定失联。
+- **路由清理宽限期（`15s`）**：即便租约到期，Core 还会再等待 `nodeDownCleanupDelayMs: 15000` 才清理该节点的全局路由并通知其它节点。
+
+这双重缓冲窗口让短暂的 GC 停顿或瞬时丢包不会引发不必要的路由抖动与重连风暴。
+
+### 断线重连后的两条恢复路径
+
+Replicant 通过 `7800` 端口连上（或重连）Core 时，Core 会自动选择代价最小且保证一致的同步方式：
+
+1. **短暂网络抖动（增量重放）**：如果该 Replicant 上次确认的事件游标仍落在 Core 的 `replay.maxEvents`（`200,000`）缓冲窗口内，Core **仅重放缺失的增量事件**，随后恢复正常推送。
+2. **冷启动扩容或长时间离线（全量快照）**：如果是新扩容的空白节点，或掉线过久已超出 `200,000` 条重放窗口，Core 会先下发一份**全量路由快照**，让其重建精确的只读路由副本后再无缝衔接增量推送。
 
 ## 成员租约与故障探测
 

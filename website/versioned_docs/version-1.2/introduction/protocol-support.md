@@ -31,21 +31,7 @@ Real-world IoT deployments rarely upgrade every device simultaneously. JMQX brid
 
 When a client connects, takes over an existing `clientId`, or disconnects unexpectedly, JMQX serializes session state transitions to prevent stale disconnect events from wiping a newer session and to ensure Will messages fire at most once:
 
-```mermaid
-sequenceDiagram
-  participant C1 as "Client A (old socket)"
-  participant C2 as "Client A (new socket)"
-  participant B as "JMQX Broker"
-  C1->>B: "CONNECT (MQTT 5.0, clientId=gw-01, Will Delay=30s)"
-  B-->>C1: "CONNACK (TopicAliasMax=64, ReceiveMax omitted=65535)"
-  Note over C1,B: "Will saved in RocksDB (cf_will)"
-  C2->>B: "CONNECT (same clientId=gw-01)"
-  B-->>C1: "DISCONNECT (0x8E Session Taken Over)"
-  B-->>C2: "CONNACK (sessionPresent=true/false)"
-  Note over B: "C1 cleanup serialized; Will & new session stay intact"
-  C2->>B: "DISCONNECT (0x00 Normal)"
-  Note over B: "Will discarded cleanly"
-```
+<DocDiagram name="protocol-takeover" />
 
 - **Clean disconnect** (`DISCONNECT` in 3.1.1, or `DISCONNECT 0x00` in 5.0): discards any pending Will record without publishing it.
 - **Abnormal disconnect or `DISCONNECT 0x04`**: publishes the Will after `min(Will Delay, Session Expiry)`. Reconnecting before the timer fires cancels the Will.
