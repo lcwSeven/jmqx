@@ -41,8 +41,10 @@ JaCoCo XML/HTML coverage reports are written to `<module>/target/site/jacoco/`.
 
 ## Code Style & Quality Guidelines
 
-- Follow existing Java idioms and keep changes focused and minimal.
-- Avoid star imports, unused imports, tabs, redundant modifiers, and undocumented empty catch blocks (enforced by Checkstyle via `config/checkstyle/checkstyle.xml`).
+- Read and follow [docs/CODE_STYLE.md](docs/CODE_STYLE.md) (formatting, license headers, import order, Netty/concurrency rules, logging, and testing).
+- The repository includes `.editorconfig`, **Spotless** (Apache 2.0 header, import order, whitespace), and **Checkstyle** (`config/checkstyle/checkstyle.xml`).
+- Run `./mvnw -B spotless:apply` to auto-format Java files and `./mvnw -B spotless:check` to verify formatting locally.
+- Configure Git to skip bulk formatting commits in blame output: `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 - Add unit or integration tests for new behavior and bug fixes.
 - Write code comments, Javadocs, and commit messages in English.
 - Keep documentation (`docs/`, `website/`, `CHANGELOG.md`) updated when changing configuration, APIs, or user-visible behavior.

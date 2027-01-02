@@ -4,8 +4,10 @@
         "https://checkstyle.org/dtds/configuration_1_3.dtd">
 
 <!--
-  Pragmatic JMQX Checkstyle ruleset focused on high-signal hygiene checks
-  without enforcing opinionated formatting across existing sources.
+  JMQX Checkstyle ruleset enforcing high-signal hygiene, structural safety,
+  and standard Java naming conventions.
+  Formatting (license header, import order, tabs, trailing whitespace, EOF newline)
+  is enforced by Spotless.
 -->
 <module name="Checker">
     <property name="charset" value="UTF-8"/>
@@ -18,16 +20,46 @@
     </module>
 
     <module name="TreeWalker">
+        <!-- Imports -->
         <module name="AvoidStarImport"/>
         <module name="UnusedImports"/>
         <module name="RedundantImport"/>
+
+        <!-- Modifiers & Coding Hygiene -->
         <module name="ModifierOrder"/>
         <module name="RedundantModifier"/>
+        <module name="OuterTypeFilename"/>
+        <module name="OneStatementPerLine"/>
+        <module name="MultipleVariableDeclarations"/>
+        <module name="UpperEll"/>
+        <module name="ArrayTypeStyle"/>
+        <module name="DefaultComesLast"/>
+        <module name="CovariantEquals"/>
         <module name="EqualsHashCode"/>
+        <module name="StringLiteralEquality"/>
         <module name="EmptyCatchBlock">
             <property name="exceptionVariableName" value="expected|ignore|ignored"/>
         </module>
         <module name="SimplifyBooleanExpression"/>
         <module name="SimplifyBooleanReturn"/>
+
+        <!-- Blocks & Whitespace -->
+        <module name="NeedBraces"/>
+        <module name="LeftCurly"/>
+        <module name="RightCurly"/>
+        <module name="GenericWhitespace"/>
+        <module name="NoWhitespaceBefore"/>
+        <module name="WhitespaceAfter"/>
+
+        <!-- Naming Conventions -->
+        <module name="PackageName"/>
+        <module name="TypeName"/>
+        <module name="ConstantName">
+            <property name="format" value="^([A-Z][A-Z0-9]*(_[A-Z0-9]+)*|log|logger)$"/>
+        </module>
+        <module name="MemberName"/>
+        <module name="MethodName"/>
+        <module name="ParameterName"/>
+        <module name="LocalVariableName"/>
     </module>
 </module>
