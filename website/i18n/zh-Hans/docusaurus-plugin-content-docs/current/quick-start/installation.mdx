@@ -1,0 +1,222 @@
+---
+sidebar_position: 2
+title: "安装与启动"
+description: "通过 Docker、Docker Compose、JDK 25 Fat JAR 或 Maven 开发模式启动 JMQX，并完成健康检查、Prometheus 指标抓取与管理控制台登录验证。"
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+本指南介绍 JMQX 的四种启动方式，并带你完成存活/就绪探针、Prometheus 指标与内嵌管理控制台的启动后验证。
+
+:::note[默认安全策略]
+首次启动时，JMQX 会将出厂占位密码（`public`）自动替换为**仅在日志中以 `WARN` 级别打印一次的随机强密码**。请立即保存该密码，或在首次启动前通过 `-Djmqx.admin.auth.password=<你的密码>` 指定初始密码。首次启动完成后，持久化在 RocksDB（`data/admin-state-rocksdb`）中的密码优先生效。
+:::
+
+## 系统要求与默认端口 {#install-ports}
+
+本地评估建议至少具备 **2 vCPU**、**2 GB 内存**（生产环境或多节点 Compose 建议 4 GB 以上）及 **1 GB 可用磁盘空间**（用于 RocksDB 数据目录）。非容器方式运行需预先在 glibc Linux、macOS 或 Windows 上安装 **OpenJDK / Temurin 25 LTS**。
+
+| 端口 | 协议 / 用途 | 默认状态 | 监听地址（JAR / Docker） |
+| --- | --- | --- | --- |
+| `1883` | MQTT over TCP（3.1.1 & 5.0） | 启用 | `0.0.0.0` / `0.0.0.0` |
+| `8883` | MQTTS（MQTT over TLS） | 关闭 | 需配置 `jmqx.broker.tls.*` PEM 证书 |
+| `8083` | MQTT over WebSocket（`/mqtt`） | 启用 | `0.0.0.0` / `0.0.0.0` |
+| `8084` | WSS（WebSocket over TLS，`/mqtt`） | 关闭 | 与 MQTTS 共用 `jmqx.broker.tls.*` 证书 |
+| `18081` | 管理控制台 UI、REST API、`/healthz`、`/readyz`、`/metrics` | 启用 | `127.0.0.1` / `0.0.0.0`（经由 `JMQX_JAVA_OPTS`） |
+
+集群模式还会使用内部端口 `7800`（集群控制）、`7900`（消息转发）与 `17800`（Raft 共识）。
+
+## 启动 JMQX {#install-modes}
+
+按你的运行环境选择对应启动方式：
+
+<Tabs groupId="install-method">
+<TabItem value="docker" label="Docker" default>
+
+官方镜像以非特权用户 `jmqx`（uid `1000`）运行，在 `JMQX_JAVA_OPTS` 中预设 `-Djmqx.admin.panel.host=0.0.0.0` 以便宿主机访问 `18081` 端口，并内置基于 `/healthz` 的 `HEALTHCHECK`。
+
+```bash title="使用命名卷启动 JMQX（推荐）"
+docker run -d --name jmqx \
+  -p 1883:1883 \
+  -p 8083:8083 \
+  -p 18081:18081 \
+  -v jmqx-data:/opt/jmqx/data \
+  ghcr.io/lcwseven/jmqx:1.2.0
+
+# 提取首次启动自动生成的随机管理员密码
+docker logs jmqx | grep -i password
+```
+
+若要在首次启动时自定义初始密码或调整堆内存参数，可覆盖 `JMQX_JAVA_OPTS`——**请务必保留 `-Djmqx.admin.panel.host=0.0.0.0`** 以及 `--add-opens` 参数：
+
+```bash title="自定义初始管理员密码启动容器"
+docker run -d --name jmqx \
+  -p 1883:1883 -p 8083:8083 -p 18081:18081 \
+  -e JMQX_JAVA_OPTS="-Xms1g -Xmx1g -XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED -Djmqx.admin.panel.host=0.0.0.0 -Djmqx.admin.auth.password=ChangeMeNow!" \
+  -v jmqx-data:/opt/jmqx/data \
+  ghcr.io/lcwseven/jmqx:1.2.0
+```
+
+:::tip[绑定挂载宿主机目录]
+使用 Docker 命名卷（`jmqx-data:/opt/jmqx/data`）时会自动获得 uid `1000` 权限。若改用宿主机目录挂载（`-v $(pwd)/data:/opt/jmqx/data`），请先执行授权：
+```bash
+mkdir -p data && sudo chown -R 1000:1000 data
+```
+:::
+
+</TabItem>
+<TabItem value="compose" label="Docker Compose">
+
+克隆仓库即可使用内置的 Compose 编排，覆盖单机、监控栈（`Prometheus` + `Grafana`）与本地多节点集群：
+
+```bash title="克隆仓库"
+git clone https://github.com/lcwSeven/jmqx.git && cd jmqx
+```
+
+**方式 A — 仅启动单机 Broker**：
+
+```bash
+docker compose up -d --build
+docker compose logs jmqx | grep -i password
+```
+
+**方式 B — 单机 + Prometheus（`:9090`）+ Grafana（`:3000`）**：
+
+```bash
+docker compose --profile monitoring up -d --build
+```
+
+Prometheus 会自动抓取 `jmqx:18081/metrics`，Grafana 会预置 JMQX 总览仪表盘（默认账密 `admin` / `admin`，可通过 `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` 覆盖）。
+
+**方式 C — 本地 3 Core + 1 Replicant 集群**：
+
+```bash
+docker compose -f deploy/docker/docker-compose.cluster.yml up -d --build
+```
+
+可按需追加 `--profile monitoring` 一并启动集群监控容器。集群通过 `jmqx-rep-1` 暴露 MQTT 端口（`:1883` / `:8083`），通过 `jmqx-core-1` 暴露管理控制台（`:18081`）。首次启动前设置环境变量 `JMQX_ADMIN_PASSWORD` 可为所有节点统一指定初始密码。
+
+</TabItem>
+<TabItem value="jar" label="Fat JAR（JDK 25）">
+
+运行 JAR 前请先确认当前环境为 Java 25（可使用从 [下载与获取](./download.md) 获取的发行包，或按下面命令源码打包）：
+
+```bash title="检查 JDK 25 并从源码打包（若已下载发行包可跳过打包）"
+java -version
+./mvnw -B -pl jmqx-app -am -DskipTests package
+```
+
+使用 ZGC、紧凑对象头与必需的 `--add-opens` 参数启动：
+
+```bash title="启动 jmqx-app.jar"
+java -Xms2g -Xmx2g \
+  -XX:+UseZGC -XX:+UseCompactObjectHeaders \
+  --add-opens=java.base/java.util=ALL-UNNAMED \
+  --add-opens=java.base/java.lang=ALL-UNNAMED \
+  -jar jmqx-app/target/jmqx-app.jar
+```
+
+如果使用的是解压后的 `jmqx-v1.2.0.tar.gz`，将 `jmqx-app/target/jmqx-app.jar` 替换为 `jmqx-app.jar` 即可。
+
+:::note[非容器环境默认仅绑定回环地址]
+由于管理控制台默认未开启 TLS，裸机模式下 `18081` 默认绑定 `127.0.0.1`。如需对外暴露，请先配置 `jmqx.admin.panel.tls.*`（或置于 TLS 反向代理之后），再传入 `-Djmqx.admin.panel.host=0.0.0.0`。
+:::
+
+</TabItem>
+<TabItem value="dev" label="开发模式（./mvnw）">
+
+开发调试源码或插件时，无需手动执行打包与 `java -jar`，可直接通过 Maven Wrapper 启动：
+
+```bash title="以 Maven 开发模式运行 JMQX"
+./mvnw -pl jmqx-app -am exec:java
+```
+
+可通过 `-Djmqx.admin.auth.password=...` 等系统属性传入初始密码或自定义配置路径；按 `Ctrl+C` 即可优雅停止。
+
+</TabItem>
+</Tabs>
+
+## 启动后验证清单 {#install-verify}
+
+### 1. 检查启动日志 {#verify-logs}
+
+确认日志中出现随机管理员密码、MQTT 监听器与管理控制台启动信息：
+
+```text
+WARN  ... JMQX admin console: generated initial password for user 'admin': <random-token>  (change it in the console, or set -Djmqx.admin.auth.password to choose your own)
+INFO  ... JMQX started on 0.0.0.0:1883
+INFO  ... [ADMIN-PANEL] started at http://127.0.0.1:18081/admin
+```
+
+*（Docker 环境下控制台日志显示监听 `http://0.0.0.0:18081/admin`。）*
+
+### 2. 验证存活与就绪探针 {#verify-probes}
+
+```bash title="存活探针（/healthz）"
+curl -s http://127.0.0.1:18081/healthz
+```
+
+预期返回（`HTTP 200`）：
+
+```json
+{"status":"UP"}
+```
+
+```bash title="就绪探针（/readyz）"
+curl -s http://127.0.0.1:18081/readyz
+```
+
+预期返回（`HTTP 200`）：
+
+```json
+{"status":"READY"}
+```
+
+节点启动中时 `/readyz` 返回 `HTTP 503` 及 `{"status":"STARTING"}`；执行优雅排水期间返回 `HTTP 503` 及 `{"status":"DRAINING","remainingSessions":...}`。
+
+### 3. 抓取 Prometheus 指标 {#verify-metrics}
+
+```bash title="查看 Broker 指标（/metrics）"
+curl -s http://127.0.0.1:18081/metrics | grep '^jmqx_'
+```
+
+示例输出（`text/plain; version=0.0.4`）：
+
+```text
+jmqx_connections_active{node="node-1",role="CORE",} 0.0
+jmqx_sessions_active{node="node-1",role="CORE",} 0.0
+jmqx_bytes_inbound{node="node-1",role="CORE",} 0.0
+jmqx_bytes_outbound{node="node-1",role="CORE",} 0.0
+jmqx_retained_entries{node="node-1",role="CORE",} 0.0
+jmqx_rules_count{node="node-1",role="CORE",} 0.0
+jmqx_node_draining{node="node-1",role="CORE",} 0.0
+```
+
+完整指标清单与告警大盘配置请参阅 [可观测性与管理控制台](../deployment-and-ops/observability-and-console.md)。
+
+### 4. 登录管理控制台 {#verify-console}
+
+在浏览器打开 **`http://127.0.0.1:18081/admin/`**：
+
+1. 输入用户名 `admin` 以及首次启动日志中打印的密码（或通过 `-Djmqx.admin.auth.password` 指定的密码）。
+2. 浏览器会调用 `POST /api/v1/admin/login` 将凭据换取为内存态 Bearer 会话令牌。
+3. 在 **Dashboard** 页面确认节点状态、监听端口与错误计数正常；在共享环境中建议登录后立即修改密码。
+
+所有 REST 接口也可在 [REST API Explorer](/api) 中在线浏览。
+
+## 首次运行常见问题排查 {#install-pitfalls}
+
+| 现象 | 常见原因 | 解决方案 |
+| --- | --- | --- |
+| `BindException: Address already in use` | 已有进程占用了 `1883`、`8083` 或 `18081` 端口 | 停止冲突进程（`lsof -i :1883`），或通过 `-Djmqx.broker.port=11883` / `-Djmqx.admin.panel.port=18082` 改换端口 |
+| Docker 启动时报错 `/opt/jmqx/data` 下 `AccessDeniedException` | 宿主机绑定挂载目录属主为 `root` 而非 uid `1000`（`jmqx`） | 优先使用命名卷（`jmqx-data:/opt/jmqx/data`），或挂载前执行 `sudo chown -R 1000:1000 ./data` |
+| JAR 启动时报 `InaccessibleObjectException` 等反射错误 | JDK 25 运行时缺少必需的 `--add-opens` 参数 | 同时保留 `--add-opens=java.base/java.util=ALL-UNNAMED` 与 `--add-opens=java.base/java.lang=ALL-UNNAMED` |
+| 重启后找不到管理员密码 | 随机初始密码**仅在首次启动时打印一次**，随后持久化至 `data/admin-state-rocksdb` | 检索早期日志（`docker logs jmqx \| grep -i password`）；本地开发重置可停服后清理数据目录（`docker volume rm jmqx-data` 或删除 `data/admin-state-rocksdb`）使其重新生成 |
+| 宿主机无法访问容器 `18081` 端口 | 覆盖 `JMQX_JAVA_OPTS` 时遗漏了 `-Djmqx.admin.panel.host=0.0.0.0` | 在容器环境变量 `JMQX_JAVA_OPTS` 中保留 `-Djmqx.admin.panel.host=0.0.0.0` |
+
+## 下一步 {#install-next}
+
+- 在 [客户端接入与 SDK 示例](./connect-clients.mdx) 中体验 Mosquitto CLI、Java、Python 与 JS 接入。
+- 跟随 [端到端实战教程](./end-to-end-tutorial.mdx) 完整跑通鉴权、ACL、SQL 规则与实时追踪。
+- 阅读 [Kubernetes 与 Helm](../deployment-and-ops/kubernetes-and-helm.md) 部署生产级集群。

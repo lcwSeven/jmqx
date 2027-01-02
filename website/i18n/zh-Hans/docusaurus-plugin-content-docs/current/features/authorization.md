@@ -1,105 +1,46 @@
 ---
-sidebar_position: 2
-title: "发布订阅授权（ACL）与黑名单"
-description: "精细控制每个客户端允许或拒绝执行哪些主题的 PUBLISH 与 SUBSCRIBE 操作。支持本地规则文件、Redis 与 HTTP 回调，并可结合缓存 TTL 调优与全集群黑名单实现秒级异常设备阻断。"
+sidebar_position: 5
+title: "授权（ACL）与黑名单"
+description: "通过超级用户规则、50 万级缓存、每通道保序异步 ACL 校验、file/redis/http 后端以及集群同步黑名单实现主题级 PUBLISH/SUBSCRIBE 权限控制。"
 ---
 
-精细控制每个客户端允许或拒绝执行哪些主题的 PUBLISH 与 SUBSCRIBE 操作。支持本地规则文件、Redis 与 HTTP 回调，并可结合缓存 TTL 调优与全集群黑名单实现秒级异常设备阻断。
+JMQX 在认证之后执行主题级授权（`PUBLISH` 与 `SUBSCRIBE`），并在 `CONNECT` 认证**之前**先执行集群同步的**黑名单（Blacklist）**拦截。
 
-## ACL 评估机制与缓存调优 {#acl-pipeline}
+## 授权管线 {#acl-pipeline}
 
-客户端每次发起 `PUBLISH` 或 `SUBSCRIBE` 操作时，JMQX 按以下规则决定是否放行：
+```mermaid
+flowchart LR
+  OP["PUBLISH / SUBSCRIBE<br/>(clientId, username, topic, action)"] --> SU{"是否超级用户？"}
+  SU -->|"是（且非 $SYS / $share 发布）"| ALLOW["ALLOW"]
+  SU -->|"否（或保留命名空间）"| CACHE{"Caffeine 缓存<br/>500,000 条 · 60s TTL<br/>键：(clientId, username, topic, action)"}
+  CACHE -->|"命中"| DEC["返回缓存判定"]
+  CACHE -->|"未命中"| SEQ["ChannelTaskSequencer<br/>（保证 PUBLISH 顺序）"]
+  SEQ --> BH{"虚拟线程舱壁<br/>512 并发 · 4096 队列<br/>100ms 超时"}
+  BH --> CHAIN["有序 jmqx.acl.chain<br/>(file · redis · http)"]
+  CHAIN -->|"无匹配规则"| DEF["jmqx.acl.defaultAllow<br/>（默认：false -> DENY）"]
+```
 
-- **认证链顺序与兜底策略**：按 `jmqx.acl.chain` 顺序依次检查，首个返回“允许”或“拒绝”的源立即生效；若全部返回“未找到”，则采用 `jmqx.acl.defaultAllow`（默认 `false`，遵循最小权限原则）。当 `jmqx.acl.chain` 留空（`""`）时，默认允许所有发布订阅。
-- **超级用户放行**：由内置用户库或管理员登录标记为超级用户（`superuser=true`）的会话直接跳过 ACL 校验。
-- **内存缓存与异步并发保护**：默认启用 ACL 内存缓存（容量上限 `500,000` 条，TTL 由 `jmqx.acl.cacheMillis` 控制，默认 `60000` ms）。缓存未命中时异步查询后端并受并发上限保护（默认 `512`），同时保持同一客户端的发布消息顺序。
+关键运行时行为：
 
-| 业务场景 | 建议 `cacheMillis` | 权衡说明 |
-| --- | --- | --- |
-| 常规生产环境 | `60000`（默认） | 兼顾权限变更生效速度与外部数据库/HTTP 负载。 |
-| 权限频繁动态调整 | `5000` – `15000` | 权限回收更快，但会增加 Redis / HTTP 查询量。 |
-| 设备主题权限基本固定 | `300000` 或更高 | 最大化命中率，显著降低高频发布场景的后端压力。 |
+- **超级用户跳过（含保留命名空间保护）**：超级用户绕过 ACL 查询，但**不包含**向 `$SYS/` 与 `$share/` 的发布操作。禁止向 `$share/` 发布——即使超级用户也不例外；内部看板会话（客户端 ID 前缀 `admin-`）仅限于订阅看板 `$SYS` 数据流。
+- **内存 ACL 缓存**：`CachedAclAuthorizer` 最多缓存 **`500,000` 条**记录（W-TinyLFU 淘汰，TTL 由 `jmqx.acl.cacheMillis` 控制，默认 `60000` ms），缓存键为 `(clientId, username, topic, action)`。
+- **虚拟线程舱壁**：异步校验运行在 `VirtualThreadBulkheadExecutor("jmqx-publish-acl", 512, 4096, 100L)` 上——最大 **`512` 并发**、**`4096` 队列**、**`100ms` 超时**。
+- **每通道保序（`ChannelTaskSequencer`）**：当某条 `PUBLISH` 缓存未命中并转入异步校验时，同一 Netty 通道上的后续发布会在 `ChannelTaskSequencer` 中排队等待，防止消息 `N+1`（缓存命中）反超消息 `N`（缓存未命中）。
+- **默认策略**：无任何规则或提供方匹配时由 `jmqx.acl.defaultAllow` 决定（默认 `false`，失败关闭）。注意将 `jmqx.acl.chain` 留空（`""`）会关闭 ACL 并放行所有操作。
+- **`CONNECT` 阶段遗嘱主题校验**：JMQX 会在 `CONNECT` 时对客户端遗嘱主题执行 `PUBLISH` ACL 检查（见 [保留消息与遗嘱消息](./retained-and-will.md)）。
 
-## 本地规则文件（`file`） {#acl-file}
+## 支持的提供方与配置 {#providers}
 
-零外部依赖，适合规则相对稳定、通过配置发布管理的环境。文件路径通过 `jmqx.acl.file.path` 指定（默认 `acl-rules.txt`）。规则按从上到下的顺序匹配，**首条命中即生效**。
-
-每行格式为：`   `。支持 `#` 注释，主题过滤器支持 MQTT 通配符 `+`（单层）和 `#`（多层），主题写成 `*` 时等价于 `#`。
-
-```ini title="config/security-acl.yaml"
+```yaml title="config/security-acl.yaml"
 jmqx:
   acl:
-    chain: file
+    # Ordered ACL chain. Empty means no ACL provider configured, which allows all.
+    chain: ""
+    # Default behavior when no ACL rule/plugin match is found.
     defaultAllow: false
+    # ACL cache ttl in milliseconds.
     cacheMillis: 60000
-    file:
-      path: acl-rules.txt
-```
-
-```bash title="acl-rules.txt"
-# 允许设备上报自身遥测数据
-allow publish device-01 sensors/device-01/#
-# 允许业务服务订阅全部传感器的 data 主题
-allow subscribe backend sensors/+/data
-# 禁止普通客户端发布到系统主题
-deny publish * $SYS/#
-# 允许所有客户端订阅 public 下的公开主题
-allow subscribe * public/#
-# 允许网关对所有主题执行发布与订阅
-allow * gateway-01 #
-```
-
-:::warning[关于主题占位符 `%c` 与 `%u` 的说明]
-在 MQTT ACL 设计中，常使用 `%c`（代表 `clientId`）与 `%u`（代表 `username`）动态限制“设备只能访问自己的主题”（如 `devices/%c/telemetry` 或 `users/%u/#`）。请注意：**JMQX 当前内置的 `acl-rules.txt` 文件匹配器仅支持字面量与 `+` / `#` 通配符，暂不会自动替换 `%c` / `%u`**。如需按设备 ID 或用户名动态隔离主题权限，请使用下方的 **Redis ACL** 或 **HTTP ACL**（HTTP 请求体中会直接传入 `${clientId}` 与 `${username}`）。
-:::
-
-## Redis ACL（`redis`） {#acl-redis}
-
-适合需要实时更新成千上万设备权限的场景。每次鉴权时，JMQX 会通过**单次网络往返一次性拉取 6 个候选规则键**，显著降低鉴权延迟。随后按从精确到通配的固定优先级匹配，键值为 `allow` / `true` / `1` 表示允许，`deny` / `false` / `0` 表示拒绝（不区分大小写）。未提供用户名时按 `anonymous` 处理。
-
-```ini title="config/security-acl.yaml"
-jmqx:
-  acl:
-    chain: redis
-    defaultAllow: false
-    cacheMillis: 60000
-    redis:
-      host: 127.0.0.1
-      port: 6379
-      password: ""
-      db: 0
-      keyPrefix: jmqx:acl
-      timeoutMs: 2000
-```
-
-| 优先级 | Redis Key 模式 | 说明 |
-| --- | --- | --- |
-| 1 | `{prefix}:{action}:{username}:{topic}` | 最精确：指定动作 + 用户名 + 主题 |
-| 2 | `{prefix}:{action}:{username}:*` | 指定动作 + 用户名 + 全部主题 |
-| 3 | `{prefix}:{action}:*:{topic}` | 指定动作 + 全部用户 + 指定主题 |
-| 4 | `{prefix}:{action}:*:*` | 指定动作的全局规则 |
-| 5 | `{prefix}:*:{username}:{topic}` | 全部动作 + 用户名 + 主题 |
-| 6 | `{prefix}:*:*:*` | 全局兜底规则 |
-
-```bash title="Redis CLI 示例"
-# 允许 device-01 发布到 sensors/room1/data
-SET jmqx:acl:publish:device-01:sensors/room1/data allow
-# 禁止 device-01 订阅任何主题
-SET jmqx:acl:subscribe:device-01:* deny
-# 全局允许订阅 public/status
-SET jmqx:acl:subscribe:*:public/status allow
-```
-
-## HTTP ACL 配置（`http`） {#acl-http}
-
-适合结合复杂业务规则（如多租户隔离、设备归属关系、动态 `%c` / `%u` 主题校验）的外部授权系统。JMQX 会向配置的 URL 发送 `POST` JSON 请求，支持占位符 `${clientId}`、`${username}`、`${topic}` 与 `${action}`（取值 `publish` 或 `subscribe`）。
-
-```ini title="config/security-acl.yaml"
-jmqx:
-  acl:
-    chain: file,redis,http
-    defaultAllow: false
-    cacheMillis: 60000
+    # HTTP ACL backend.
     http:
       url: http://127.0.0.1:8080/acl/check
       timeoutMs: 2000
@@ -110,39 +51,103 @@ jmqx:
           "topic": "${topic}",
           "action": "${action}"
         }
+    # Redis ACL backend.
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: ""
+      db: 0
+      keyPrefix: jmqx:acl
+      timeoutMs: 2000
+    # File ACL backend.
+    file:
+      path: acl-rules.txt
 ```
 
-HTTP 授权接口返回值约定（不区分大小写）：
+### 1. 文件（`file`）
 
-- **允许**：`{"allow":true}`、`allow` 或 `true`
-- **拒绝**：`{"allow":false}`、`deny` 或 `false`
-- **未找到**：其他响应体、网络失败或超时；会继续评估后续 ACL 源，全部未命中时由 `defaultAllow` 决定。
+从 `jmqx.acl.file.path`（默认 `acl-rules.txt`）加载规则，按**首条匹配生效（first-match wins）**顺序评估。空行和 `#` 注释会被忽略；主题过滤器 `*` 会归一化为 `#`。
 
-## 黑名单与集群即时阻断 {#acl-blacklist}
+格式：`<allow|deny> <publish|subscribe|*> <username|*> <topicFilter>`
 
-对于异常刷量、凭据泄露或已被淘汰的设备，可通过黑名单按 `clientId` 或客户端 `ip`（精确匹配）快速阻断。规则保存后会**自动同步至全集群所有节点**，立即断开命中的在线连接，并直接拒绝后续新建连接。
+```text title="acl-rules.txt"
+# 允许网关用户发布遥测并订阅命令
+allow publish gateway-01 factory/line1/#
+allow subscribe gateway-01 cmd/line1/+
 
-你可以在管理控制台的「黑名单」页面操作，也可以通过管理 API 自动化封禁与解封：
+# 禁止所有人向 $SYS 发布
+deny publish * $SYS/#
 
-```bash title="bash（黑名单管理 API 示例）"
-# 1. 查询当前黑名单
-# 管理接口需要认证（HTTP Basic 或登录换取的 Bearer Token）；ADMIN_PASSWORD 为管理员口令
-curl -s -u admin:$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist
-
-# 2. 按 clientId 拉黑设备（type 支持 clientId 或 ip）
-curl -X POST -u admin:$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist \
-  -H "Content-Type: application/json" \
-  -d '{"type":"clientId","value":"rogue-device-01"}'
-
-# 3. 按客户端 IP 拉黑
-curl -X POST -u admin:$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist \
-  -H "Content-Type: application/json" \
-  -d '{"type":"ip","value":"203.0.113.42"}'
-
-# 4. 解除黑名单（路径参数：{type}/{value}）
-curl -X DELETE -u admin:$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist/clientId/rogue-device-01
+# 兜底拒绝
+deny * * #
 ```
 
-:::note[提示]
-以上 API 调用需携带管理控制台认证凭证（具体地址、端口与令牌配置请参考部署配置）。黑名单仅做精确匹配，若需封禁整个网段，建议在负载均衡器或防火墙层协同拦截。
+:::warning `file` ACL 不支持 `%c` / `%u` 占位符替换
+`FileAclAuthorizer` 仅按字面量匹配 `username`（或 `*` 匹配任意用户），并通过 `TopicMatcher` 匹配主题过滤器，**不会**替换 `%c` 或 `%u` 占位符。如需按客户端 ID 或用户名动态隔离主题，请使用 `redis` 或 `http` 提供方。
 :::
+
+### 2. Redis（`redis`）
+
+通过持久化 Lettuce 连接发起**单次 RTT 的 `MGET`**，按如下 **6 键优先级表**评估（首个命中的键生效；空或缺失的用户名映射为 `anonymous`）：
+
+| 优先级 | Redis 键模式 | 匹配范围 |
+| --- | --- | --- |
+| 1 | `{keyPrefix}:{action}:{username}:{topic}` | 精确动作 + 用户 + 主题 |
+| 2 | `{keyPrefix}:{action}:{username}:*` | 精确动作 + 用户 + 任意主题 |
+| 3 | `{keyPrefix}:{action}:*:{topic}` | 精确动作 + 任意用户 + 精确主题 |
+| 4 | `{keyPrefix}:{action}:*:*` | 精确动作 + 任意用户 + 任意主题 |
+| 5 | `{keyPrefix}:*:{username}:{topic}` | 任意动作 + 精确用户 + 精确主题 |
+| 6 | `{keyPrefix}:*:*:*` | 全局兜底规则 |
+
+支持的值（不区分大小写）：`allow`、`true`、`1` → **ALLOW**；`deny`、`false`、`0` → **DENY**。Redis 异常返回 *not found*（交由下一提供方或 `defaultAllow` 决定）。
+
+### 3. HTTP Webhook（`http`）
+
+使用 `jmqx.acl.http.bodyTemplate` 向外部策略服务发起 HTTP POST。支持的模板占位符：
+
+- `${clientId}` — MQTT 客户端标识
+- `${username}` — 已认证用户名
+- `${topic}` — 目标主题（发布主题或订阅过滤器）
+- `${action}` — `publish` 或 `subscribe`
+
+## 集群同步黑名单（`/api/v1/blacklist`） {#blacklist}
+
+黑名单在 `CONNECT` 认证**之前**直接拦截恶意 `clientId` 或来源 IP，并通过 Core 法定人数在集群内同步。
+
+通过 Admin API（`/api/v1/blacklist`）管理黑名单条目：
+
+```bash
+# 查看当前生效的黑名单
+curl -u "admin:$ADMIN_PASSWORD" \
+  http://127.0.0.1:18081/api/v1/blacklist
+
+# 封禁指定 clientId（type 默认 "clientId"，亦支持 "ip"）
+curl -X POST -u "admin:$ADMIN_PASSWORD" \
+  -H "Content-Type: application/json" \
+  -d '{"type":"clientId","value":"rogue-device-9"}' \
+  http://127.0.0.1:18081/api/v1/blacklist
+
+# 按类型和值移除条目
+curl -X DELETE -u "admin:$ADMIN_PASSWORD" \
+  http://127.0.0.1:18081/api/v1/blacklist/clientId/rogue-device-9
+```
+
+:::tip 端口与 TLS 提示
+端口 `18081` 为默认绑定在回环地址的 `jmqx.admin.panel.port`。认证与 TLS 配置详见 [可观测性与控制台](../deployment-and-ops/observability-and-console.md)。
+:::
+
+## 指标与运维注意事项 {#gotchas}
+
+在 Prometheus 监控以下 ACL 指标：
+
+- `jmqx_security_acl_allow` — 允许的 `PUBLISH` / `SUBSCRIBE` 次数
+- `jmqx_security_acl_deny` — 拒绝次数
+
+运维注意事项：
+
+1. **首次启动管理状态库优先**：与 [认证（Authentication）](./authentication.md#gotchas) 相同，`jmqx.acl.chain` 及后端配置仅在**首次启动且 `data/admin-state-rocksdb` 为空时**从 YAML 或 `-D` 导入；后续重启以持久化的管理状态库为准。
+2. **未知提供方快速失败**：`jmqx.acl.chain` 中出现未知提供方名称会抛出 `IllegalArgumentException` 并终止启动，**绝不会**静默回退为 `allow_all`。
+3. **缓存 TTL 与即时吊销**：`cacheMillis: 60000` 下，规则变更最多需等待 60 秒对已缓存的 `(clientId, username, topic, action)` 生效。需立即断连时请使用黑名单或踢出会话。
+4. **保持 `defaultAllow: false`**：将 `defaultAllow` 设为 `true` 会导致规则拼写错误或 Redis 不可用演变为全量放行。
+
+**相关文档：** [认证（Authentication）](./authentication.md) · [保留消息与遗嘱消息](./retained-and-will.md) · [限流与流控](./rate-limiting-and-flow-control.md) · [可观测性与控制台](../deployment-and-ops/observability-and-console.md) · [故障演练](../deployment-and-ops/failure-drills.md)

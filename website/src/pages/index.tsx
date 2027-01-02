@@ -77,7 +77,7 @@ const DOC_PILLARS = [
     title: '3. Domain Model',
     descId: 'homepage.pillar3.desc',
     desc: 'Understand topics, shared subscriptions, retained messages, persistent sessions, and Core/Replicant topology.',
-    to: '/docs/domain-model/cluster-topology',
+    to: '/docs/domain-model/overview',
   },
   {
     titleId: 'homepage.pillar4.title',

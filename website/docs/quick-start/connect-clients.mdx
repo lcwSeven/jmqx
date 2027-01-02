@@ -1,62 +1,142 @@
 ---
 sidebar_position: 3
 title: "Connecting Clients & SDK Examples"
-description: "Verify TCP and WebSocket connectivity and explore MQTT 5.0 features using Mosquitto CLI, Java Eclipse Paho MQTTv5, Python paho-mqtt v2, and browser/Node.js MQTT.js."
+description: "Connect MQTT 3.1.1 and 5.0 clients to JMQX over TCP and WebSocket using Mosquitto CLI, Java Eclipse Paho MQTTv5, Python paho-mqtt v2, and MQTT.js."
 ---
 
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 
-Verify TCP and WebSocket connectivity and explore MQTT 5.0 features using Mosquitto CLI, Java Eclipse Paho MQTTv5, Python paho-mqtt v2, and browser/Node.js MQTT.js.
+This page covers JMQX's default MQTT listener endpoints and provides complete, runnable MQTT 5.0 examples across CLI, Java, Python, and JavaScript/WebSocket.
+
+:::note[Default Auth & ACL During Quick Start]
+Out of the box, `jmqx.auth.chain` and `jmqx.acl.chain` are empty (`""`), allowing anonymous connections so you can test client SDKs immediately. Before exposing a broker to real devices, configure [Authentication](../features/authentication.md) and [Authorization (ACL)](../features/authorization.md).
+:::
 
 ## Default Listener Endpoints {#sdk-ports}
 
 | Protocol | Default Address | Default State | Notes |
 | --- | --- | --- | --- |
-| MQTT over TCP | `tcp://127.0.0.1:1883` | Enabled | Supports MQTT 3.1.1 and 5.0 |
-| MQTTS (TLS) | `ssl://127.0.0.1:8883` | Disabled | Requires PEM certificate and private key configuration |
-| WebSocket | `ws://127.0.0.1:8083/mqtt` | Enabled | Default handshake path is `/mqtt` |
-| WSS (TLS) | `wss://127.0.0.1:8084/mqtt` | Disabled | Shares the same TLS certificate configuration as MQTTS |
+| MQTT over TCP | `tcp://127.0.0.1:1883` | Enabled | Supports MQTT 3.1.1 and MQTT 5.0 |
+| MQTTS (TLS) | `ssl://127.0.0.1:8883` | Disabled | Requires PEM `certChainFile` and `privateKeyFile` under `jmqx.broker.tls` |
+| WebSocket | `ws://127.0.0.1:8083/mqtt` | Enabled | Default handshake path `/mqtt`; accepts `?username=...` query string for WebSocket clients |
+| WSS (TLS) | `wss://127.0.0.1:8084/mqtt` | Disabled | Shares the same `jmqx.broker.tls` certificate configuration as MQTTS |
 
-## Quick Examples by Client / Language {#sdk-examples}
+For WebSocket clients that pass identity at handshake time, JMQX extracts the `?username=<value>` query parameter on `/mqtt?username=...` when evaluating the connection.
+
+## Multi-Language Client Examples {#sdk-examples}
 
 <Tabs groupId="mqtt-client">
 <TabItem value="cli" label="Mosquitto CLI" default>
 
-```bash
-# Terminal 1: Subscribe with an MQTT 5.0 persistent session (session-expiry=3600s)
+Use `mosquitto_sub` and `mosquitto_pub` (Mosquitto 2.x+) with `-V mqttv5` to test persistent sessions, Message Expiry Interval, User Properties, and shared subscriptions.
+
+```bash title="Terminal 1 — MQTT 5.0 persistent session subscriber"
 mosquitto_sub -h 127.0.0.1 -p 1883 -i sub-01 -V mqttv5 -c \
   -D connect session-expiry-interval 3600 \
   -t 'sensors/+/data' -q 1 -v
+```
 
-# Terminal 2: Publish JSON with Message Expiry Interval and User Properties
+```bash title="Terminal 2 — Publish with Message Expiry & User Properties"
 mosquitto_pub -h 127.0.0.1 -p 1883 -i pub-01 -V mqttv5 \
   -t 'sensors/room1/data' -q 1 \
   -D publish message-expiry-interval 60 \
   -D publish user-property region cn-east \
   -m '{"temp":84.2,"unit":"c"}'
-
-# Verify shared subscriptions (start two consumers to observe load balancing)
-mosquitto_sub -h 127.0.0.1 -p 1883 -t '$share/workers/sensors/+/data' -v
 ```
+
+Expected output in **Terminal 1**:
+
+```text
+sensors/room1/data {"temp":84.2,"unit":"c"}
+```
+
+To verify shared subscription load balancing, start two subscribers in the same `$share/workers/...` group and publish multiple messages:
+
+```bash title="Shared subscription consumers (start in two terminals)"
+mosquitto_sub -h 127.0.0.1 -p 1883 -V mqttv5 \
+  -t '$share/workers/sensors/+/data' -q 1 -v
+```
+
+Each published message matching `sensors/+/data` is delivered to **one** consumer in the `workers` group.
 
 </TabItem>
 <TabItem value="java" label="Java (Paho MQTTv5)">
 
-Demonstrates persistent sessions, Topic Alias, User Properties, and flow control (`Receive Maximum`):
+Add the Eclipse Paho MQTTv5 dependency to your Maven `pom.xml`:
+
+```xml title="pom.xml"
+<dependency>
+    <groupId>org.eclipse.paho</groupId>
+    <artifactId>org.eclipse.paho.mqttv5.client</artifactId>
+    <version>1.2.5</version>
+</dependency>
+```
+
+This complete example configures `Session Expiry Interval`, `Receive Maximum`, `Topic Alias`, `User Properties`, and an incoming message callback via `setCallback`:
 
 ```java title="Mqtt5QuickStart.java"
+import org.eclipse.paho.mqttv5.client.IMqttToken;
+import org.eclipse.paho.mqttv5.client.MqttCallback;
 import org.eclipse.paho.mqttv5.client.MqttClient;
 import org.eclipse.paho.mqttv5.client.MqttConnectionOptions;
+import org.eclipse.paho.mqttv5.client.MqttDisconnectResponse;
+import org.eclipse.paho.mqttv5.client.persist.MemoryPersistence;
+import org.eclipse.paho.mqttv5.common.MqttException;
 import org.eclipse.paho.mqttv5.common.MqttMessage;
 import org.eclipse.paho.mqttv5.common.packet.MqttProperties;
 import org.eclipse.paho.mqttv5.common.packet.UserProperty;
+
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 public class Mqtt5QuickStart {
     public static void main(String[] args) throws Exception {
-        MqttClient client = new MqttClient("tcp://127.0.0.1:1883", "java-dev-01");
+        CountDownLatch received = new CountDownLatch(1);
+        MqttClient client = new MqttClient(
+            "tcp://127.0.0.1:1883",
+            "java-dev-01",
+            new MemoryPersistence()
+        );
+
+        client.setCallback(new MqttCallback() {
+            @Override
+            public void disconnected(MqttDisconnectResponse response) {
+                System.out.println("Disconnected: " + response.getReasonString());
+            }
+
+            @Override
+            public void mqttErrorOccurred(MqttException exception) {
+                exception.printStackTrace();
+            }
+
+            @Override
+            public void messageArrived(String topic, MqttMessage message) {
+                String payload = new String(message.getPayload(), StandardCharsets.UTF_8);
+                List<UserProperty> userProps = message.getProperties().getUserProperties();
+                System.out.printf("[%s] qos=%d payload=%s userProps=%s%n",
+                    topic, message.getQos(), payload, userProps);
+                received.countDown();
+            }
+
+            @Override
+            public void deliveryComplete(IMqttToken token) {
+                // QoS 1/2 delivery acknowledged
+            }
+
+            @Override
+            public void connectComplete(boolean reconnect, String serverURI) {
+                System.out.println("Connected to " + serverURI + " (reconnect=" + reconnect + ")");
+            }
+
+            @Override
+            public void authPacketArrived(int reasonCode, MqttProperties properties) {
+                // Not used for basic CONNECT auth
+            }
+        });
+
         MqttConnectionOptions opts = new MqttConnectionOptions();
         opts.setCleanStart(false);
         opts.setSessionExpiryInterval(3600L);
@@ -77,49 +157,91 @@ public class Mqtt5QuickStart {
         msg.setProperties(props);
 
         client.publish("sensors/gw-a/data", msg);
+        received.await(5, TimeUnit.SECONDS);
+
         client.disconnect();
         client.close();
     }
 }
 ```
 
+Expected stdout:
+
+```text
+Connected to tcp://127.0.0.1:1883 (reconnect=false)
+[sensors/gw-a/data] qos=1 payload={"temp":82.5} userProps=[UserProperty [key=source, value=gateway-a]]
+```
+
 </TabItem>
 <TabItem value="python" label="Python (paho-mqtt v2)">
 
+Install `paho-mqtt` 2.x:
+
+```bash
+pip install paho-mqtt
+```
+
+Run the MQTT 5.0 demo script:
+
 ```python title="mqtt5_demo.py"
 import json
+import threading
 import paho.mqtt.client as mqtt
-from paho.mqtt.properties import Properties
 from paho.mqtt.packettypes import PacketTypes
+from paho.mqtt.properties import Properties
+
+received = threading.Event()
+
+def on_connect(client, userdata, flags, reason_code, properties):
+    print(f"connected reason={reason_code} session_present={flags.session_present}")
+    client.subscribe("sensors/+/data", qos=1)
+
+def on_message(client, userdata, msg):
+    user_props = getattr(msg.properties, "UserProperty", None)
+    print(f"[{msg.topic}] qos={msg.qos} payload={msg.payload.decode()} user_props={user_props}")
+    received.set()
 
 client = mqtt.Client(
     callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
     client_id="py-sensor-01",
     protocol=mqtt.MQTTv5,
 )
-
-def on_message(client, userdata, msg):
-    print(f"[{msg.topic}] qos={msg.qos} payload={msg.payload.decode()}")
-
+client.on_connect = on_connect
 client.on_message = on_message
+
 connect_props = Properties(PacketTypes.CONNECT)
 connect_props.SessionExpiryInterval = 1800
 client.connect("127.0.0.1", 1883, keepalive=60, clean_start=False, properties=connect_props)
-client.subscribe("sensors/+/data", qos=1)
 client.loop_start()
 
 pub_props = Properties(PacketTypes.PUBLISH)
 pub_props.ContentType = "application/json"
+pub_props.MessageExpiryInterval = 120
+pub_props.UserProperty = [("source", "lab-bench")]
 client.publish("sensors/lab/data", json.dumps({"temp": 88.1}), qos=1, properties=pub_props)
-input("Press Enter to exit...\n")
+
+received.wait(timeout=5)
 client.loop_stop()
 client.disconnect()
+```
+
+Expected stdout:
+
+```text
+connected reason=Success session_present=False
+[sensors/lab/data] qos=1 payload={"temp": 88.1} user_props=[('source', 'lab-bench')]
 ```
 
 </TabItem>
 <TabItem value="js" label="JavaScript (MQTT.js / WS)">
 
-Browser clients and the built-in real-time monitor in the admin console both connect via `ws://<host>:8083/mqtt`:
+Install `mqtt` (MQTT.js 5.x) in a Node.js project (with `"type": "module"` in `package.json`, or rename to `ws-demo.mjs`):
+
+```bash
+npm install mqtt
+```
+
+Browser apps and the Admin Console's built-in real-time monitor connect to `ws://<host>:8083/mqtt`. Notice `nl: true` (MQTT 5.0 **No Local** subscription option) prevents the client from receiving its own publications on subscribed topics:
 
 ```javascript title="ws-demo.js"
 import mqtt from "mqtt";
@@ -131,19 +253,45 @@ const client = mqtt.connect("ws://127.0.0.1:8083/mqtt", {
   keepalive: 30,
   properties: {
     sessionExpiryInterval: 300,
-    receiveMaximum: 32
-  }
+    receiveMaximum: 32,
+  },
 });
 
 client.on("connect", (connack) => {
-  console.log("connected, sessionPresent=", connack.sessionPresent);
-  client.subscribe("alerts/#", { qos: 1, nl: true });
+  console.log("connected sessionPresent=", connack.sessionPresent);
+  client.subscribe("alerts/#", { qos: 1, nl: true }, (err) => {
+    if (err) {
+      console.error("subscribe failed:", err);
+      return;
+    }
+    console.log("subscribed to alerts/# (No Local enabled)");
+  });
 });
 
 client.on("message", (topic, payload, packet) => {
-  console.log(topic, payload.toString(), packet.properties?.userProperties);
+  console.log(topic, payload.toString(), packet.properties?.userProperties ?? {});
 });
+```
+
+Expected stdout when another client publishes `{"temp":86.4}` to `alerts/device-01`:
+
+```text
+connected sessionPresent= false
+subscribed to alerts/# (No Local enabled)
+alerts/device-01 {"temp":86.4} {}
 ```
 
 </TabItem>
 </Tabs>
+
+## Client Compatibility Notes {#sdk-compat}
+
+- **Empty `clientId` assignment**: Connecting with an empty `clientId` and `cleanSession=true` (MQTT 3.1.1) or `cleanStart=true` (MQTT 5.0) is supported. In MQTT 5.0, JMQX returns the generated identifier via the `Assigned Client Identifier` property in `CONNACK`.
+- **Eclipse Paho MQTTv5 `1.2.5` `RECEIVE_MAXIMUM` quirk**: Paho v5 `1.2.5` decodes MQTT 5.0 property `0x21` (`Receive Maximum`) as a signed short, turning the default value `65535` into `-1` and causing every publish to fail with `MqttException(32202)`. Per MQTT 5.0 §3.2.2.3.3, JMQX omits `RECEIVE_MAXIMUM` from `CONNACK` when it is at its default (`65535`), so Paho `1.2.5` works out of the box with no client workarounds.
+- **No Local behavior**: By default, `jmqx.broker.publish.noLocalEnabled` is `false` so standard MQTT 3.1.1/5.0 self-delivery works as expected. Set `nl: true` per subscription in MQTT 5.0 whenever you want to suppress loopback.
+
+## Next Steps {#sdk-next}
+
+- Walk through a full IoT pipeline in the [End-to-End Tutorial](./end-to-end-tutorial.mdx).
+- Check the full MQTT 3.1.1 & 5.0 feature matrix in [Protocol Support](../introduction/protocol-support.md).
+- Secure client connections with [Authentication](../features/authentication.md) and [Authorization (ACL)](../features/authorization.md).

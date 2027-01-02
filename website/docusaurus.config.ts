@@ -165,7 +165,7 @@ const config: Config = {
             },
             {
               label: 'Domain Model',
-              to: '/docs/domain-model/cluster-topology',
+              to: '/docs/domain-model/overview',
             },
             {
               label: 'Configuration Reference',

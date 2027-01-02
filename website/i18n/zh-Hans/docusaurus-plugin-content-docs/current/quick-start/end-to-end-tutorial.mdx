@@ -1,0 +1,399 @@
+---
+sidebar_position: 4
+title: "端到端实战教程"
+description: "在 JMQX 上完整跑通一条可执行的物联网遥测链路：启动 Broker、配置内置认证与文件 ACL、通过 SQL 规则引擎路由高温告警、校验指标并开启实时日志追踪。"
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+本教程通过一个完整的 5 步物联网场景，带你约 10 分钟跑通 JMQX 核心能力：启用内置数据库认证与文件 ACL、热加载 SQL 规则引擎将高温告警重发布至告警主题、查询规则指标，并使用实时日志追踪定位设备报文。
+
+```mermaid
+flowchart LR
+  D["device-01<br/>(MQTT 5.0)"] -->|"PUBLISH sensors/device-01/data"| S["认证与文件 ACL<br/>(defaultAllow: false)"]
+  S -->|"校验通过"| R["SQL 规则引擎<br/>payload.temp &gt; 80"]
+  S -.->|"sensors/other/data"| X["拒绝"]
+  R -->|"republish sink"| A["alerts/device-01<br/>(QoS 1)"]
+  R -->|"log sink"| L["服务端日志"]
+  D -.->|"clientid 过滤"| T["实时日志追踪<br/>(tut-trace)"]
+```
+
+### 前置条件 {#tut-prereqs}
+
+- Docker 24+ **或** OpenJDK / Temurin **25 LTS**（含 `jmqx-app.jar`）。
+- `curl`、`jq`（可选，用于格式化 JSON）以及 Mosquitto CLI（`mosquitto_pub` / `mosquitto_sub` 2.x+）。
+
+---
+
+## 第 1 步：启动 JMQX 并获取管理员密码 {#tut-step-1}
+
+先创建教程工作目录和 ACL 规则文件，然后启动 JMQX：
+
+<Tabs groupId="install-method">
+<TabItem value="docker" label="Docker" default>
+
+```bash title="创建工作目录与 acl-rules.txt 并启动 Docker"
+mkdir -p jmqx-tutorial && cd jmqx-tutorial
+
+cat <<'EOF' > acl-rules.txt
+# 允许 device-01 向自己的遥测主题发布并订阅自己的告警
+allow publish device-01 sensors/device-01/#
+allow subscribe device-01 alerts/device-01
+# 允许 monitor-01 在教程期间订阅全部告警主题
+allow subscribe monitor-01 alerts/#
+# 显式拒绝系统主题
+deny publish * $SYS/#
+deny subscribe * $SYS/#
+EOF
+
+docker run -d --name jmqx-tut \
+  -p 1883:1883 -p 8083:8083 -p 18081:18081 \
+  -v jmqx-tut-data:/opt/jmqx/data \
+  -v "$(pwd)/acl-rules.txt:/opt/jmqx/acl-rules.txt:ro" \
+  ghcr.io/lcwseven/jmqx:1.2.0
+
+# 等待数秒以便首次启动打印随机密码
+sleep 5
+docker logs jmqx-tut | grep -i password
+```
+
+导出日志中打印的管理员密码：
+
+```bash
+export ADMIN_PASSWORD='<粘贴日志生成的密码>'
+```
+
+</TabItem>
+<TabItem value="jar" label="Fat JAR（JDK 25）">
+
+```bash title="创建工作目录与 acl-rules.txt 并启动 Fat JAR"
+mkdir -p jmqx-tutorial && cd jmqx-tutorial
+
+cat <<'EOF' > acl-rules.txt
+# 允许 device-01 向自己的遥测主题发布并订阅自己的告警
+allow publish device-01 sensors/device-01/#
+allow subscribe device-01 alerts/device-01
+# 允许 monitor-01 在教程期间订阅全部告警主题
+allow subscribe monitor-01 alerts/#
+# 显式拒绝系统主题
+deny publish * $SYS/#
+deny subscribe * $SYS/#
+EOF
+
+export ADMIN_PASSWORD='TutAdminChangeMe!'
+java -Xms1g -Xmx1g \
+  -XX:+UseZGC -XX:+UseCompactObjectHeaders \
+  --add-opens=java.base/java.util=ALL-UNNAMED \
+  --add-opens=java.base/java.lang=ALL-UNNAMED \
+  -Djmqx.admin.auth.password="${ADMIN_PASSWORD}" \
+  -jar /path/to/jmqx-app.jar
+```
+
+打开第二个终端，进入 `jmqx-tutorial` 目录并执行 `export ADMIN_PASSWORD='TutAdminChangeMe!'`。
+
+</TabItem>
+</Tabs>
+
+继续之前，先确认节点存活且已就绪：
+
+```bash
+curl -s http://127.0.0.1:18081/healthz
+curl -s http://127.0.0.1:18081/readyz
+```
+
+预期输出：
+
+```json
+{"status":"UP"}
+{"status":"READY"}
+```
+
+---
+
+## 第 2 步：配置内置认证与文件 ACL {#tut-step-2}
+
+接下来启用 `built_in_database` 认证与 `file` ACL 后端，采用最小权限兜底（`aclDefaultAllow: false`），并创建两个客户端账号：`device-01`（遥测设备）与 `monitor-01`（告警观察者）。
+
+:::warning[管理状态库优先级说明]
+内嵌管理控制台初始化 RocksDB（`data/admin-state-rocksdb`）后，通过控制台或 `PUT /api/v1/security/config` 写入的安全配置在重启后**优先于**静态 YAML 默认值（`config/security-auth.yaml` 与 `config/security-acl.yaml`）。下面通过 REST API 更新会立即热生效，无需重启。
+:::
+
+### 2.1 创建 `device-01` 与 `monitor-01` 用户 {#tut-create-users}
+
+```bash title="写入内置数据库用户"
+curl -sf -u "admin:${ADMIN_PASSWORD}" \
+  -X POST http://127.0.0.1:18081/api/v1/auth/built-in/users \
+  -H 'Content-Type: application/json' \
+  -d '{"userId":"device-01","password":"dev-secret","superuser":false}'
+
+curl -sf -u "admin:${ADMIN_PASSWORD}" \
+  -X POST http://127.0.0.1:18081/api/v1/auth/built-in/users \
+  -H 'Content-Type: application/json' \
+  -d '{"userId":"monitor-01","password":"mon-secret","superuser":false}'
+```
+
+### 2.2 启用认证链与文件 ACL 链 {#tut-enable-security}
+
+```bash title="应用 Built-in Auth + File ACL（defaultAllow: false）"
+curl -sf -u "admin:${ADMIN_PASSWORD}" \
+  -X PUT http://127.0.0.1:18081/api/v1/security/config \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "authEnabled": true,
+    "authChain": ["built_in_database"],
+    "aclEnabled": true,
+    "aclChain": ["file"],
+    "aclDefaultAllow": false,
+    "aclFile": {
+      "path": "acl-rules.txt"
+    },
+    "cacheTtlMs": 5000
+  }'
+```
+
+*（如果全新部署倾向声明式 YAML，可在 `config/security-auth.yaml` 设置 `jmqx.auth.chain: built_in_database`，并在 `config/security-acl.yaml` 设置 `jmqx.acl.chain: file`、`jmqx.acl.defaultAllow: false`、`jmqx.acl.file.path: acl-rules.txt`。）*
+
+### 2.3 验证 ACL 拦截效果 {#tut-verify-acl}
+
+对比验证授权主题正常发布，而越权发布到 `sensors/other/data` 会被拒绝（返回 MQTT 5.0 原因码 `0x87` / `Not authorized`）：
+
+```bash title="授权发布 vs 越权发布"
+# 授权：命中 "allow publish device-01 sensors/device-01/#"
+mosquitto_pub -h 127.0.0.1 -p 1883 -V mqttv5 \
+  -i device-01 -u device-01 -P dev-secret \
+  -t 'sensors/device-01/status' -q 1 -m '{"online":true}' -d
+
+# 越权：无匹配规则 + aclDefaultAllow=false -> Not authorized
+mosquitto_pub -h 127.0.0.1 -p 1883 -V mqttv5 \
+  -i device-01 -u device-01 -P dev-secret \
+  -t 'sensors/other/data' -q 1 -m '{"temp":99}' -d
+```
+
+**越权发布**的预期关键调试日志：
+
+```text
+Client device-01 sending PUBLISH (d0, q1, r0, m1, 'sensors/other/data', ... (11 bytes))
+Client device-01 received PUBACK (Mid: 1, RC:135)
+```
+
+原因码 `135`（`0x87`）表明 JMQX 已在 ACL 层拦截该越权发布。如需接入 Redis、MySQL、PostgreSQL 或 HTTP Webhook，请参阅 [身份认证](../features/authentication.md) 与 [访问控制（ACL）](../features/authorization.md)。
+
+---
+
+## 第 3 步：通过 REST API 注册 SQL 规则 {#tut-step-3}
+
+创建规则 `high_temp_alert`：监听 `sensors/+/data` 中 `payload.temp > 80` 的报文，通过 `upper(coalesce(payload.unit, 'c'))` 规范化单位字段，以 QoS 1 重发布至 `alerts/${clientid}` 并同时输出结构化日志：
+
+```bash title="POST /api/v2/rules"
+curl -sf -u "admin:${ADMIN_PASSWORD}" \
+  -X POST http://127.0.0.1:18081/api/v2/rules \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "id": "high_temp_alert",
+    "sql": "SELECT clientid, topic, payload.temp AS temp, upper(coalesce(payload.unit, '\''c'\'')) AS unit FROM \"sensors/+/data\" WHERE payload.temp > 80",
+    "enabled": true,
+    "sinks": [
+      {
+        "id": "repub-alert",
+        "type": "republish",
+        "topic": "alerts/${clientid}",
+        "qos": 1,
+        "retain": false
+      },
+      {
+        "id": "log-alert",
+        "type": "log"
+      }
+    ]
+  }'
+```
+
+预期响应：
+
+```json
+{"saved":true,"id":"high_temp_alert","enabled":true}
+```
+
+:::tip[可选：追加 Webhook Sink]
+如需同时将命中告警推送到外部 HTTP 服务，只需在 `"sinks"` 数组中添加：
+```json
+{
+  "id": "hook-alert",
+  "type": "webhook",
+  "url": "http://127.0.0.1:9000/hook",
+  "timeoutMs": 3000
+}
+```
+Kafka、JDBC 与自定义 SPI Sink 详情见 [SQL 规则引擎](../features/rule-engine.md)。
+:::
+
+---
+
+## 第 4 步：发送遥测并验证告警路由与指标 {#tut-step-4}
+
+在**终端 2** 启动订阅者监听 `alerts/#`：
+
+```bash title="终端 2 — 以 monitor-01 订阅 alerts/#"
+mosquitto_sub -h 127.0.0.1 -p 1883 -V mqttv5 \
+  -i monitor-01 -u monitor-01 -P mon-secret \
+  -t 'alerts/#' -q 1 -v
+```
+
+在**终端 1** 依次发送一条正常温度（`24.5`）与一条高温告警（`86.4`）：
+
+```bash title="终端 1 — 先发正常报文，再发高温报文"
+# 1. 正常温度 -> 被评估但未命中（不触发告警）
+mosquitto_pub -h 127.0.0.1 -p 1883 -V mqttv5 \
+  -i device-01 -u device-01 -P dev-secret \
+  -t 'sensors/device-01/data' -q 1 -m '{"temp":24.5}'
+
+# 2. 高温读数 -> 命中规则并重发布至 alerts/device-01
+mosquitto_pub -h 127.0.0.1 -p 1883 -V mqttv5 \
+  -i device-01 -u device-01 -P dev-secret \
+  -t 'sensors/device-01/data' -q 1 -m '{"temp":86.4,"unit":"c"}'
+```
+
+**终端 2** 预期输出（仅收到 **1** 条告警报文）：
+
+```text
+alerts/device-01 {"clientid":"device-01","topic":"sensors/device-01/data","temp":86.4,"unit":"C"}
+```
+
+随后调用 `GET /api/v2/rules` 检查规则执行指标：
+
+```bash title="查看 SQL 规则计数指标"
+curl -sf -u "admin:${ADMIN_PASSWORD}" http://127.0.0.1:18081/api/v2/rules
+```
+
+预期 JSON 输出（关注 `evaluated: 2`、`matched: 1`、`delivered: 1`）：
+
+```json
+{
+  "rules": [
+    {
+      "id": "high_temp_alert",
+      "sql": "SELECT clientid, topic, payload.temp AS temp, upper(coalesce(payload.unit, 'c')) AS unit FROM \"sensors/+/data\" WHERE payload.temp > 80",
+      "enabled": true,
+      "metrics": {
+        "evaluated": 2,
+        "matched": 1,
+        "failed": 0
+      },
+      "sinks": [
+        {
+          "id": "repub-alert",
+          "type": "republish",
+          "metrics": {
+            "enqueued": 1,
+            "delivered": 1,
+            "dropped": 0,
+            "deadLetter": 0,
+            "retried": 0
+          }
+        },
+        {
+          "id": "log-alert",
+          "type": "log",
+          "metrics": {
+            "enqueued": 1,
+            "delivered": 1,
+            "dropped": 0,
+            "deadLetter": 0,
+            "retried": 0
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+*（说明：`evaluated` 仅统计匹配 `FROM "sensors/+/data"` 主题过滤器的发布报文，第 2 步中发往 `sensors/device-01/status` 的消息不会被计入。）*
+
+---
+
+## 第 5 步：开启实时日志追踪并清理资源 {#tut-step-5}
+
+在生产排查异常设备时，无需开启全局 DEBUG 日志，只需针对目标 `clientid` 开启有界的内存态实时日志追踪。
+
+### 5.1 创建面向 `device-01` 的实时追踪 {#tut-trace-start}
+
+```bash title="POST /api/v2/traces"
+curl -sf -u "admin:${ADMIN_PASSWORD}" \
+  -X POST http://127.0.0.1:18081/api/v2/traces \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "tut-trace",
+    "type": "clientid",
+    "filter": "device-01",
+    "payloadFormat": "text",
+    "durationMinutes": 10
+  }'
+```
+
+### 5.2 发送测试报文并拉取追踪日志 {#tut-trace-read}
+
+```bash title="发送测试消息并查询最近 20 条追踪记录"
+mosquitto_pub -h 127.0.0.1 -p 1883 -V mqttv5 \
+  -i device-01 -u device-01 -P dev-secret \
+  -t 'sensors/device-01/data' -q 1 -m '{"temp":91.2,"unit":"c"}'
+
+curl -sf -u "admin:${ADMIN_PASSWORD}" \
+  'http://127.0.0.1:18081/api/v2/traces/tut-trace/logs?limit=20'
+```
+
+预期返回结构（节选）：
+
+```json
+{
+  "trace": {
+    "name": "tut-trace",
+    "type": "clientid",
+    "filter": "device-01",
+    "status": "running",
+    "payloadFormat": "text",
+    "entryCount": 4,
+    "matchedCount": 4,
+    "droppedCount": 0
+  },
+  "entries": [
+    {
+      "level": "INFO",
+      "event": "mqtt_connected",
+      "clientId": "device-01",
+      "username": "device-01",
+      "detail": "protocol=MQTT_5 cleanStart=true keepAlive=60 sessionPresent=false"
+    },
+    {
+      "level": "INFO",
+      "event": "mqtt_publish_received",
+      "clientId": "device-01",
+      "username": "device-01",
+      "topic": "sensors/device-01/data",
+      "qos": 1,
+      "payloadPreview": "{\"temp\":91.2,\"unit\":\"c\"}"
+    }
+  ]
+}
+```
+
+### 5.3 停止并清理教程资源 {#tut-cleanup}
+
+停止并删除追踪任务、移除规则，如使用 Docker 可一并清理临时容器与数据卷：
+
+```bash title="停止并删除追踪与规则"
+curl -sf -u "admin:${ADMIN_PASSWORD}" -X POST http://127.0.0.1:18081/api/v2/traces/tut-trace/stop
+curl -sf -u "admin:${ADMIN_PASSWORD}" -X DELETE http://127.0.0.1:18081/api/v2/traces/tut-trace
+curl -sf -u "admin:${ADMIN_PASSWORD}" -X DELETE http://127.0.0.1:18081/api/v2/rules/high_temp_alert
+
+# 如通过 Docker 运行，可选清理容器与命名卷：
+docker rm -f jmqx-tut && docker volume rm jmqx-tut-data
+```
+
+## 下一步 {#tut-next}
+
+- 在 [REST API Explorer](/api) 中交互式探索全部管理接口。
+- 前往 [领域模型概览](../domain-model/overview.md) 深入理解集群架构与持久化语义。
+- 在 [可观测性与管理控制台](../deployment-and-ops/observability-and-console.md) 中配置 Prometheus / Grafana 大盘与告警。
+- 通过 [Kubernetes 与 Helm](../deployment-and-ops/kubernetes-and-helm.md) 部署多节点 Core + Replicant 集群。

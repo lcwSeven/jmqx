@@ -1,105 +1,46 @@
 ---
-sidebar_position: 2
+sidebar_position: 5
 title: "Authorization (ACL) & Blacklist"
-description: "Control which topics each client can PUBLISH or SUBSCRIBE to using local rule files, Redis, or HTTP webhooks. Combine cache TTL tuning with the cluster-wide Blacklist to revoke compromised devices instantly."
+description: "Enforce per-topic PUBLISH and SUBSCRIBE permissions with superuser rules, 500k-entry caching, per-channel ordered async ACL checks, file/redis/http backends, and cluster-synced blacklists."
 ---
 
-Control which topics each client can PUBLISH or SUBSCRIBE to using local rule files, Redis, or HTTP webhooks. Combine cache TTL tuning with the cluster-wide Blacklist to revoke compromised devices instantly.
+JMQX enforces topic-level authorization (`PUBLISH` and `SUBSCRIBE`) after authentication, plus a cluster-synchronized **Blacklist** evaluated *before* authentication on `CONNECT`.
 
-## ACL Evaluation & Cache TTL Tuning {#acl-pipeline}
+## Authorization Pipeline {#acl-pipeline}
 
-Every MQTT `PUBLISH` and `SUBSCRIBE` operation is evaluated as follows:
+```mermaid
+flowchart LR
+  OP["PUBLISH / SUBSCRIBE<br/>(clientId, username, topic, action)"] --> SU{"Superuser?"}
+  SU -->|"Yes (and NOT $SYS / $share publish)"| ALLOW["ALLOW"]
+  SU -->|"No (or reserved namespace)"| CACHE{"Caffeine Cache<br/>500,000 entries · 60s TTL<br/>key: (clientId, username, topic, action)"}
+  CACHE -->|"Hit"| DEC["Cached Decision"]
+  CACHE -->|"Miss"| SEQ["ChannelTaskSequencer<br/>(preserves PUBLISH ordering)"]
+  SEQ --> BH{"Virtual-Thread Bulkhead<br/>512 concurrent · 4096 queue<br/>100ms timeout"}
+  BH --> CHAIN["Ordered jmqx.acl.chain<br/>(file · redis · http)"]
+  CHAIN -->|"No match"| DEF["jmqx.acl.defaultAllow<br/>(default: false -> DENY)"]
+```
 
-- **Ordered chain & fallback**: Providers listed in `jmqx.acl.chain` run in order, stopping on the first *allow* or *deny*. If every provider returns *not found*, `jmqx.acl.defaultAllow` decides (default `false`, following least privilege). Leaving `jmqx.acl.chain` empty (`""`) allows all publish and subscribe operations.
-- **Superuser bypass**: Sessions marked `superuser=true` in the built-in user store or admin login bypass ACL checks directly.
-- **In-memory cache & concurrency protection**: Decisions are cached in memory by default (up to `500,000` entries, TTL set by `jmqx.acl.cacheMillis`, default `60000` ms). Cache misses run asynchronously with bounded concurrency (default max `512`) while preserving per-client publish ordering.
+Key runtime behaviors:
 
-| Workload | Suggested `cacheMillis` | Trade-off |
-| --- | --- | --- |
-| General production | `60000` (default) | Balanced freshness and low external backend load. |
-| Frequently changing permissions | `5000` – `15000` | Faster revocation at the cost of higher Redis / HTTP query volume. |
-| Mostly static device fleets | `300000` or higher | Maximizes cache hit rate for high-throughput publishing. |
+- **Superuser bypass (with reserved-namespace guards)**: Superuser accounts bypass ACL lookups **except** for `$SYS/` and `$share/` publish attempts. Publishing to `$share/` is forbidden even for superusers; internal dashboard sessions (client ID prefix `admin-`) are scoped strictly to the dashboard `$SYS` feed.
+- **In-memory ACL cache**: `CachedAclAuthorizer` stores up to **`500,000` entries** (W-TinyLFU eviction, TTL `jmqx.acl.cacheMillis`, default `60000` ms), keyed by `(clientId, username, topic, action)`.
+- **Virtual-thread bulkhead**: Async checks run on `VirtualThreadBulkheadExecutor("jmqx-publish-acl", 512, 4096, 100L)`—max **`512` concurrent**, **`4096` queued**, **`100ms` timeout**.
+- **Per-channel ordering preservation (`ChannelTaskSequencer`)**: When a `PUBLISH` misses the ACL cache and runs asynchronously, subsequent publishes on the same Netty channel queue behind it inside `ChannelTaskSequencer` so message `N+1` (cache hit) can never overtake message `N` (cache miss).
+- **Default policy**: When no rule or provider matches, `jmqx.acl.defaultAllow` decides (`false` by default—fail closed). Note that leaving `jmqx.acl.chain: ""` disables ACL enforcement and allows all actions.
+- **Will topic check during `CONNECT`**: JMQX also runs `PUBLISH` ACL evaluation on the client's Will topic during `CONNECT` (see [Retained & Will](./retained-and-will.md)).
 
-## Local Rule File (`file`) {#acl-file}
+## Supported Providers & Configuration {#providers}
 
-Best when rules are stable and managed alongside your deployment config, with zero external dependencies. Set the path via `jmqx.acl.file.path` (default `acl-rules.txt`). Rules are evaluated from top to bottom; the **first matching rule wins**.
-
-Each line uses the format `   `. Lines starting with `#` are comments. Topic filters support MQTT wildcards `+` (single level) and `#` (multi-level); a topic filter of `*` is treated as `#`.
-
-```ini title="config/security-acl.yaml"
+```yaml title="config/security-acl.yaml"
 jmqx:
   acl:
-    chain: file
+    # Ordered ACL chain. Empty means no ACL provider configured, which allows all.
+    chain: ""
+    # Default behavior when no ACL rule/plugin match is found.
     defaultAllow: false
+    # ACL cache ttl in milliseconds.
     cacheMillis: 60000
-    file:
-      path: acl-rules.txt
-```
-
-```bash title="acl-rules.txt"
-# Allow device-01 to publish its own telemetry
-allow publish device-01 sensors/device-01/#
-# Allow backend service to subscribe to all sensors' data topics
-allow subscribe backend sensors/+/data
-# Deny regular clients from publishing to system topics
-deny publish * $SYS/#
-# Allow all clients to subscribe under public/
-allow subscribe * public/#
-# Allow gateway-01 to publish and subscribe on all topics
-allow * gateway-01 #
-```
-
-:::warning[Note on Topic Placeholders (`%c` and `%u`)]
-In MQTT ACL patterns, `%c` (for `clientId`) and `%u` (for `username`) are commonly used to isolate per-device topics such as `devices/%c/telemetry` or `users/%u/#`. **JMQX's built-in `acl-rules.txt` matcher currently evaluates literal topic filters with `+` / `#` wildcards and does not dynamically expand `%c` or `%u`.** For dynamic per-client or per-user topic isolation, use **Redis ACL** or the **HTTP ACL webhook** (which receives `${clientId}` and `${username}` in the request payload).
-:::
-
-## Redis ACL (`redis`) {#acl-redis}
-
-Ideal for large fleets whose topic permissions change dynamically. For each check, JMQX fetches all 6 candidate rule keys in a **single network round trip** to keep latency low. Rules are evaluated in fixed precedence order from most specific to fallback. Accepted values (case-insensitive) are `allow` / `true` / `1` to permit and `deny` / `false` / `0` to deny. Missing usernames default to `anonymous`.
-
-```ini title="config/security-acl.yaml"
-jmqx:
-  acl:
-    chain: redis
-    defaultAllow: false
-    cacheMillis: 60000
-    redis:
-      host: 127.0.0.1
-      port: 6379
-      password: ""
-      db: 0
-      keyPrefix: jmqx:acl
-      timeoutMs: 2000
-```
-
-| Priority | Redis Key Pattern | Description |
-| --- | --- | --- |
-| 1 | `{prefix}:{action}:{username}:{topic}` | Most specific: exact action + user + topic |
-| 2 | `{prefix}:{action}:{username}:*` | Exact action + user + all topics |
-| 3 | `{prefix}:{action}:*:{topic}` | Exact action + all users + exact topic |
-| 4 | `{prefix}:{action}:*:*` | Global rule for a specific action |
-| 5 | `{prefix}:*:{username}:{topic}` | All actions + user + topic |
-| 6 | `{prefix}:*:*:*` | Global fallback rule |
-
-```bash title="Redis CLI example"
-# Allow device-01 to publish to sensors/room1/data
-SET jmqx:acl:publish:device-01:sensors/room1/data allow
-# Deny device-01 from subscribing to any topic
-SET jmqx:acl:subscribe:device-01:* deny
-# Globally allow subscribing to public/status
-SET jmqx:acl:subscribe:*:public/status allow
-```
-
-## HTTP ACL Configuration (`http`) {#acl-http}
-
-Use an HTTP webhook for custom authorization logic such as multi-tenant isolation, device ownership checks, or dynamic `%c` / `%u` topic policies. JMQX sends a `POST` JSON request with template variables `${clientId}`, `${username}`, `${topic}`, and `${action}` (`publish` or `subscribe`).
-
-```ini title="config/security-acl.yaml"
-jmqx:
-  acl:
-    chain: file,redis,http
-    defaultAllow: false
-    cacheMillis: 60000
+    # HTTP ACL backend.
     http:
       url: http://127.0.0.1:8080/acl/check
       timeoutMs: 2000
@@ -110,39 +51,103 @@ jmqx:
           "topic": "${topic}",
           "action": "${action}"
         }
+    # Redis ACL backend.
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: ""
+      db: 0
+      keyPrefix: jmqx:acl
+      timeoutMs: 2000
+    # File ACL backend.
+    file:
+      path: acl-rules.txt
 ```
 
-Accepted HTTP response payloads (case-insensitive):
+### 1. File (`file`)
 
-- **Allow**: `{"allow":true}`, `allow`, or `true`
-- **Deny**: `{"allow":false}`, `deny`, or `false`
-- **Not found**: Any other response, network error, or timeout; continues to the next provider or falls back to `defaultAllow`.
+Reads rules from `jmqx.acl.file.path` (default `acl-rules.txt`) and evaluates them in **first-match-wins** order. Blank lines and `#` comments are ignored; `*` as a topic filter normalizes to `#`.
 
-## Blacklist & Cluster-Wide Blocking {#acl-blacklist}
+Format: `<allow|deny> <publish|subscribe|*> <username|*> <topicFilter>`
 
-Block misbehaving, compromised, or decommissioned devices immediately by exact `clientId` or client `ip`. Every change is **synchronized automatically across all cluster nodes**, disconnects matching online sessions right away, and rejects new connection attempts.
+```text title="acl-rules.txt"
+# Allow gateway user to publish telemetry and subscribe to commands
+allow publish gateway-01 factory/line1/#
+allow subscribe gateway-01 cmd/line1/+
 
-Manage entries in the admin console's **Blacklist** page or automate blocking via the REST API:
+# Deny everyone from publishing to $SYS
+deny publish * $SYS/#
 
-```bash title="bash (Blacklist API examples)"
-# 1. List current blacklist entries
-# The admin API requires authentication (HTTP Basic or a Bearer token from the login endpoint); ADMIN_PASSWORD is the admin password
-curl -s -u admin:$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist
-
-# 2. Block by clientId (type accepts "clientId" or "ip")
-curl -X POST -u admin:$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist \
-  -H "Content-Type: application/json" \
-  -d '{"type":"clientId","value":"rogue-device-01"}'
-
-# 3. Block by client IP
-curl -X POST -u admin:$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist \
-  -H "Content-Type: application/json" \
-  -d '{"type":"ip","value":"203.0.113.42"}'
-
-# 4. Remove a blacklist entry (/api/v1/blacklist/{type}/{value})
-curl -X DELETE -u admin:$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist/clientId/rogue-device-01
+# Fallback deny
+deny * * #
 ```
 
-:::note[Note]
-Include your admin console authentication credentials when calling these endpoints (confirm your host, port, and auth settings in your deployment config). Blacklist rules use exact matching; to block IP ranges/CIDRs, enforce them at your load balancer or firewall.
+:::warning No `%c` / `%u` Placeholder Substitution in `file` ACL
+`FileAclAuthorizer` matches the `username` column literally (or `*` for any user) and matches the topic filter with `TopicMatcher`. It does **not** substitute `%c` or `%u` placeholders in topic filters or usernames. Use `redis` or `http` when you need dynamic per-client or per-username topic rules.
 :::
+
+### 2. Redis (`redis`)
+
+Issues a **single-RTT `MGET`** over a persistent Lettuce connection to evaluate a **6-key priority table** (first key present wins; empty/missing username maps to `anonymous`):
+
+| Priority | Redis Key Pattern | Scope |
+| --- | --- | --- |
+| 1 | `{keyPrefix}:{action}:{username}:{topic}` | Exact action + user + topic |
+| 2 | `{keyPrefix}:{action}:{username}:*` | Exact action + user + any topic |
+| 3 | `{keyPrefix}:{action}:*:{topic}` | Exact action + any user + exact topic |
+| 4 | `{keyPrefix}:{action}:*:*` | Exact action + any user + any topic |
+| 5 | `{keyPrefix}:*:{username}:{topic}` | Any action + exact user + exact topic |
+| 6 | `{keyPrefix}:*:*:*` | Global fallback |
+
+Accepted values (case-insensitive): `allow`, `true`, `1` → **ALLOW**; `deny`, `false`, `0` → **DENY**. A Redis error returns *not found* (falls through to the next provider or `defaultAllow`).
+
+### 3. HTTP Webhook (`http`)
+
+Calls an external policy endpoint via HTTP POST using `jmqx.acl.http.bodyTemplate`. Supported template placeholders:
+
+- `${clientId}` — MQTT client identifier
+- `${username}` — authenticated username
+- `${topic}` — target topic (publish topic or subscription filter)
+- `${action}` — `publish` or `subscribe`
+
+## Cluster-Synced Blacklist (`/api/v1/blacklist`) {#blacklist}
+
+The blacklist blocks abusive `clientId` values or source IP addresses **before Authentication** on `CONNECT` and synchronizes across the cluster through the Core quorum.
+
+Manage blacklist entries through the Admin API (`/api/v1/blacklist`):
+
+```bash
+# List active blacklist entries
+curl -u "admin:$ADMIN_PASSWORD" \
+  http://127.0.0.1:18081/api/v1/blacklist
+
+# Block a clientId (type defaults to "clientId"; also supports "ip")
+curl -X POST -u "admin:$ADMIN_PASSWORD" \
+  -H "Content-Type: application/json" \
+  -d '{"type":"clientId","value":"rogue-device-9"}' \
+  http://127.0.0.1:18081/api/v1/blacklist
+
+# Remove an entry by type and value
+curl -X DELETE -u "admin:$ADMIN_PASSWORD" \
+  http://127.0.0.1:18081/api/v1/blacklist/clientId/rogue-device-9
+```
+
+:::tip Port & TLS Note
+Port `18081` is the default `jmqx.admin.panel.port` bound to loopback. See [Observability & Console](../deployment-and-ops/observability-and-console.md) for authentication and TLS setup.
+:::
+
+## Metrics & Operational Gotchas {#gotchas}
+
+Track ACL decisions via Prometheus:
+
+- `jmqx_security_acl_allow` — permitted `PUBLISH` / `SUBSCRIBE` checks
+- `jmqx_security_acl_deny` — denied checks
+
+Operational gotchas:
+
+1. **First-start admin state store precedence**: Just like [Authentication](./authentication.md#gotchas), `jmqx.acl.chain` and backend settings are imported from YAML/`-D` **only on the very first start** when `data/admin-state-rocksdb` is empty. Subsequent restarts load the persisted admin state store.
+2. **Fail-fast unknown provider**: Any unrecognized provider name in `jmqx.acl.chain` throws `IllegalArgumentException` and fails startup—it never silently falls back to `allow_all`.
+3. **Cache TTL vs revocation speed**: With `cacheMillis: 60000`, rule changes in `file`, `redis`, or `http` take up to 60 seconds to reflect for cached `(clientId, username, topic, action)` tuples. Use the blacklist or kick a session when immediate cutoff is required.
+4. **Keep `defaultAllow: false`**: Setting `defaultAllow: true` turns any typo in a provider rule—or an unreachable Redis backend—into open access.
+
+**Related docs:** [Authentication](./authentication.md) · [Retained & Will](./retained-and-will.md) · [Rate Limiting & Flow Control](./rate-limiting-and-flow-control.md) · [Observability & Console](../deployment-and-ops/observability-and-console.md) · [Failure Drills](../deployment-and-ops/failure-drills.md)

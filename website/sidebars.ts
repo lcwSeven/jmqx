@@ -9,6 +9,7 @@ const sidebars: SidebarsConfig = {
       items: [
         'introduction/overview',
         'introduction/protocol-support',
+        'introduction/release-and-upgrade',
       ],
     },
     {
@@ -19,6 +20,7 @@ const sidebars: SidebarsConfig = {
         'quick-start/download',
         'quick-start/installation',
         'quick-start/connect-clients',
+        'quick-start/end-to-end-tutorial',
       ],
     },
     {
@@ -26,8 +28,10 @@ const sidebars: SidebarsConfig = {
       label: 'Domain Model',
       collapsed: false,
       items: [
-        'domain-model/topics-and-routing',
-        'domain-model/sessions-and-storage',
+        'domain-model/overview',
+        'domain-model/client-and-session',
+        'domain-model/topic-and-subscription',
+        'domain-model/message-and-qos',
         'domain-model/cluster-topology',
       ],
     },
@@ -36,8 +40,12 @@ const sidebars: SidebarsConfig = {
       label: 'Features',
       collapsed: false,
       items: [
+        'features/shared-subscriptions',
+        'features/retained-and-will',
+        'features/persistence-and-durability',
         'features/authentication',
         'features/authorization',
+        'features/rate-limiting-and-flow-control',
         'features/rule-engine',
         'features/data-integration',
         'features/spi-plugins',

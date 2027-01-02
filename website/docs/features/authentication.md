@@ -1,33 +1,47 @@
 ---
-sidebar_position: 1
+sidebar_position: 4
 title: "Authentication"
-description: "JMQX provides an ordered authentication chain that combines the built-in user store, Redis, MySQL, PostgreSQL, and external HTTP webhooks. Built-in in-memory caching and concurrency protection shield your databases and APIs during mass device reconnects."
+description: "Configure JMQX's ordered authentication chain (built_in_database, redis, mysql, postgresql, http) with Caffeine caching, virtual-thread bulkheads, PasswordHashes migration formats, and reconnect-storm defenses."
 ---
 
-JMQX provides an ordered authentication chain that combines the built-in user store, Redis, MySQL, PostgreSQL, and external HTTP webhooks. Built-in in-memory caching and concurrency protection shield your databases and APIs during mass device reconnects.
+JMQX verifies MQTT `CONNECT` credentials through an ordered, fail-fast authentication pipeline shielded by a pre-auth blacklist check, a bounded Caffeine memory cache, and a virtual-thread bulkhead.
 
-## Execution Flow & Protection Mechanisms {#auth-pipeline}
+## Authentication Pipeline {#auth-pipeline}
 
-When a client sends an MQTT `CONNECT` packet, JMQX verifies its identity in the following order:
+```mermaid
+flowchart LR
+  C["MQTT CONNECT<br/>(clientId, username, password, IP)"] --> BL{"Blacklist Check<br/>(clientId / IP)"}
+  BL -->|"Hit"| R1["Reject Immediately<br/>(No backend call)"]
+  BL -->|"Miss"| CACHE{"Caffeine Cache<br/>200,000 entries · 60s TTL<br/>key: clientId + username + sha256(pw)"}
+  CACHE -->|"Hit (ALLOW / DENY)"| RES["Return Cached Decision"]
+  CACHE -->|"Miss"| BH{"Virtual-Thread Bulkhead<br/>256 concurrent · 2048 queue<br/>100ms timeout"}
+  BH -->|"Saturated / Timeout"| ERR["Auth Error<br/>(Disconnect / Retry)"]
+  BH -->|"Permit"| CHAIN["Ordered jmqx.auth.chain<br/>1st Allow -> Accept<br/>1st Deny -> Reject<br/>Not Found -> Next Provider"]
+  CHAIN -->|"All Not Found"| REJ["Reject by Default"]
+```
 
-1. **Blacklist check first**: Before calling any authentication backend, JMQX checks whether the `clientId` or client IP is blacklisted. Matches are rejected immediately without touching external services.
-2. **In-memory authentication cache**: An in-memory cache is enabled by default (up to `200,000` entries, TTL controlled by `jmqx.auth.cacheMillis`, default `60000` ms). Both positive and negative results are cached to prevent reconnect storms from overwhelming external databases or HTTP servers.
-3. **Async concurrency protection**: On a cache miss, external lookups run asynchronously with bounded concurrency (default max `256` concurrent requests). Even if a database or webhook slows down, active MQTT sessions remain responsive.
-4. **Ordered chain evaluation**: Providers listed in `jmqx.auth.chain` (comma-separated) are evaluated sequentially:
-  - **Allow**: Stops immediately and accepts the connection.
-  - **Deny** (for example, a matched user with a wrong password): Stops immediately and rejects the connection without falling through to later providers.
-  - **Not found** (for example, the account does not exist in this backend): Continues to the next provider in the chain.
-  - **All providers return not found**: Rejects the connection by default.
+Key protections built into every hop:
 
-:::note[Default Behavior & Recommended Ordering]
-Leaving `jmqx.auth.chain` empty (`""`) disables authentication and allows all connections. In production, enable at least one provider and place **fastest / highest-hit-rate** sources first (for example, `built_in_database,redis,http`).
+1. **Blacklist check first**: Denied `clientId` or source IP entries (see [Authorization & Blacklist](./authorization.md#blacklist)) are dropped before touching caches or external databases.
+2. **Credential-triple Caffeine cache**: `CachedAuthProvider` keeps up to **`200,000` entries** (W-TinyLFU eviction, TTL `jmqx.auth.cacheMillis`, default `60000` ms) keyed by `clientId + \0 + username + \0 + sha256(password)`. Storing only the SHA-256 digest keeps clear-text passwords out of the heap, and including all three fields prevents a wrong password from poisoning a legitimate client's cache slot—or an attacker reusing someone else's `clientId`.
+3. **Virtual-thread bulkhead**: Cache misses run inside `VirtualThreadBulkheadExecutor("jmqx-connect-auth", 256, 2048, 100L)`—max **`256` concurrent lookups**, **`2048` queued**, **`100ms` acquire timeout**—so a slow database or webhook never blocks Netty I/O threads serving active sessions.
+4. **Ordered chain evaluation**:
+   - **Allow**: Stops immediately and accepts the connection.
+   - **Deny** (e.g. account exists, wrong password): Stops immediately and rejects without falling through.
+   - **Not found**: Proceeds to the next provider in `jmqx.auth.chain`.
+   - **All providers return Not found**: Rejects the connection.
+
+:::note Empty Chain Default
+Leaving `jmqx.auth.chain: ""` disables authentication and allows all clients. Always configure at least one provider in production and order the **fastest / highest-hit-rate** provider first (for example, `built_in_database,redis,http`).
 :::
 
-## Built-In Database (`built_in_database`) {#auth-builtin}
+## Supported Providers & YAML Configuration {#providers}
 
-Built-in user records are stored persistently in JMQX and synchronized automatically across cluster nodes, making them ideal for small-to-medium device fleets, gateways, and operator credentials. Add, edit, or bulk-import users from the **User Management** page in the admin console.
+### 1. Built-In Database (`built_in_database`)
 
-```ini title="config/security-auth.yaml"
+Persists user records in `cf_builtin_auth` inside the unified RocksDB engine and replicates them across cluster nodes. Manage users from the console's **User Management** page or Admin API.
+
+```yaml title="config/security-auth.yaml"
 jmqx:
   auth:
     chain: built_in_database
@@ -38,17 +52,11 @@ jmqx:
       saltPosition: suffix           # disable / prefix / suffix
 ```
 
-| Setting | Default | Description |
-| --- | --- | --- |
-| `accountType` | `username` | Uses either MQTT `username` or `clientId` as the account lookup key. |
-| `passwordHashAlgorithm` | `sha256` | Password hashing algorithm. `plain`, `md5`, `sha`, `sha256`, and `sha512` have low verification overhead; `bcrypt` offers stronger protection for sensitive accounts. |
-| `saltPosition` | `suffix` | Controls how the salt is combined with the password: `disable`, `prefix`, or `suffix`. |
+### 2. Redis (`redis`)
 
-## Redis Authentication (`redis`) {#auth-redis}
+Uses a persistent multiplexed Lettuce connection to fetch the stored password from `{keyPrefix}:{username}` and verify it using [`PasswordHashes`](#password-hashes). A missing key returns *not found*; a mismatch or Redis failure returns *deny*.
 
-JMQX reuses a persistent connection to Redis to avoid per-connect overhead during bursts. It reads the expected password from `{keyPrefix}:{username}` and compares it with the client password. A missing key returns *not found* (falling through to the next provider); a password mismatch, timeout, or Redis error returns *deny*.
-
-```ini title="config/security-auth.yaml"
+```yaml title="config/security-auth.yaml"
 jmqx:
   auth:
     chain: redis
@@ -62,29 +70,14 @@ jmqx:
       timeoutMs: 2000
 ```
 
-```bash title="Redis data example"
-# Key format: {keyPrefix}:{username}, value is the expected password
-SET jmqx:auth:device-01 "secret-pass"
-SET jmqx:auth:sensor-gate-02 "g8Kp!2vQ"
-```
+### 3. MySQL (`mysql`)
 
-## MySQL / PostgreSQL Authentication (`mysql` / `postgresql`) {#auth-db}
+Backed by a HikariCP connection pool. Your SQL query must return the stored password hash/value in the first column for the supplied username parameter (`?`), verified via [`PasswordHashes`](#password-hashes).
 
-Use an existing device or user table directly in MySQL or PostgreSQL. JMQX manages a built-in database connection pool configured under `pool`. Your `query` must include a single `?` placeholder (bound to `username`) and return the expected password in the first column.
-
-```sql title="SQL schema & sample row"
-CREATE TABLE mqtt_user (
-  username VARCHAR(128) PRIMARY KEY,
-  password VARCHAR(255) NOT NULL
-);
-
-INSERT INTO mqtt_user (username, password) VALUES ('device-01', 'secret-pass');
-```
-
-```ini title="config/security-auth.yaml"
+```yaml title="config/security-auth.yaml"
 jmqx:
   auth:
-    chain: mysql   # or postgresql
+    chain: mysql
     cacheMillis: 60000
     mysql:
       url: jdbc:mysql://127.0.0.1:3306/jmqx
@@ -97,6 +90,17 @@ jmqx:
         connectionTimeoutMs: 3000
         idleTimeoutMs: 60000
         maxLifetimeMs: 600000
+```
+
+### 4. PostgreSQL (`postgresql`)
+
+Shares the same HikariCP pooling and `PasswordHashes` verification semantics as MySQL:
+
+```yaml title="config/security-auth.yaml"
+jmqx:
+  auth:
+    chain: postgresql
+    cacheMillis: 60000
     postgresql:
       url: jdbc:postgresql://127.0.0.1:5432/jmqx
       user: postgres
@@ -110,19 +114,14 @@ jmqx:
         maxLifetimeMs: 600000
 ```
 
-:::tip[Password Hash Formats & Database Security]
-The MySQL and PostgreSQL providers support constant-time verification for `pbkdf2`, salted `sha256`, and `bcrypt` password hashes in addition to plaintext values, and return *not found* when no row matches so later providers in the chain can run. Always use a least-privilege read-only database account over a private network or TLS.
-:::
+### 5. HTTP Webhook (`http`)
 
-## External HTTP Authentication & Chaining (`http`) {#auth-http}
+Delegates authentication to an external identity service using pooled HTTP connections with optional rate limiting and pipelining:
 
-Integrate with your existing IAM, OAuth gateway, or device registry using an HTTP webhook. Supports custom HTTP methods (`POST` / `PUT` / `GET`), headers, TLS, JSON templates (`${clientId}`, `${username}`, `${password}`), connection pooling, and rate limiting.
-
-```ini title="config/security-auth.yaml"
+```yaml title="config/security-auth.yaml"
 jmqx:
   auth:
-    # Order from fastest / highest-hit-rate source to external fallback
-    chain: built_in_database,redis,http
+    chain: http
     cacheMillis: 60000
     http:
       method: POST
@@ -131,25 +130,56 @@ jmqx:
       tlsEnabled: false
       bodyTemplate: |
         {
-          "clientId": "${clientId}",
           "username": "${username}",
           "password": "${password}"
         }
       poolSize: 4
-      rateLimitPerSecond: 0     # 0 disables rate limiting; tune to backend capacity
+      rateLimitPerSecond: 0
       requestTimeoutMs: 2000
       connectTimeoutMs: 1500
       pipelineCount: 2
 ```
 
-Accepted HTTP response payloads (case-insensitive):
+## External Password Hash Formats (`PasswordHashes`) {#password-hashes}
 
-| Decision | Accepted Response Bodies | Next Step |
+For **MySQL**, **PostgreSQL**, and **Redis**, JMQX automatically detects the hash format from the stored value itself—letting you migrate a legacy table from plain text to salted PBKDF2 **row by row without any configuration flag**:
+
+| Format | Example Shape | Notes |
 | --- | --- | --- |
-| **Allow** | `{"allow":true}`, `allow`, or `true` | Accepts the connection. |
-| **Not found** | `{"notFound":true}`, `{"not_found":true}`, `not_found`, or `notfound` | Continues to the next provider in the chain. |
-| **Deny** | Any other response, timeout, network error, or rate-limit rejection | Rejects the connection immediately. |
+| **PBKDF2-HMAC-SHA256** *(recommended)* | ``pbkdf2-sha256$<iterations>$<salt>$<hex>`` | 256-bit derived key; supports up to `10,000,000` iterations. |
+| **Salted Digest** | ``sha256$<salt>$<hex>`` / ``sha512$<salt>$<hex>`` / ``sha1$<salt>$<hex>`` | Computes digest over `salt + rawPassword`. Ideal for tables shared with existing systems. |
+| **bcrypt** | ``$2a$...`` / ``$2b$...`` / ``$2y$...`` | Verified via `BCrypt.checkpw`. |
+| **Plain Text** *(legacy fallback)* | Any other string without a recognized prefix | Compared in **constant time** via `MessageDigest.isEqual` to resist timing side-channels. |
 
-:::note[Protecting Backends During Reconnect Storms]
-When tens of thousands of devices power on or reconnect after a network blip, increase `jmqx.auth.cacheMillis` (for example, `60000`–`300000` ms), set `rateLimitPerSecond` on your HTTP auth backend, and add randomized jitter to device reconnect timers.
-:::
+## Verification & Metrics {#verification}
+
+Test a `CONNECT` credential against a broker with `built_in_database` or `redis` enabled:
+
+```bash
+# Example: seed a Redis key (plain text or pbkdf2-sha256$... recommended)
+redis-cli SET 'jmqx:auth:sensor-01' 'pbkdf2-sha256$120000$mysalt$<hex_digest>'
+
+# Verify MQTT client connects successfully
+mosquitto_pub -V mqttv5 -h 127.0.0.1 -p 1883 \
+  -i dev-01 -u sensor-01 -P 's3cr3t' \
+  -t 'test/auth' -m 'ok'
+```
+
+Monitor authentication outcomes on the Prometheus scrape endpoint:
+
+- `jmqx_security_auth_success` — accepted `CONNECT` requests
+- `jmqx_security_auth_failure` — rejected credentials
+- `jmqx_security_auth_error` — backend errors or bulkhead timeouts
+
+See [Observability & Console](../deployment-and-ops/observability-and-console.md) and the [End-to-End Tutorial](../quick-start/end-to-end-tutorial.mdx) for console workflows.
+
+## Operational Gotchas {#gotchas}
+
+1. **First-start admin state store precedence**: JMQX imports `jmqx.auth.chain` (and provider settings) from YAML or `-D` flags **only on the very first start** when `data/admin-state-rocksdb` is empty. On every subsequent restart, the persisted admin state store wins. To change providers after bootstrap, update them via the Admin Console / API (or reset the admin state store in non-production environments).
+2. **Unknown provider fails startup (fail-fast)**: Specifying an unrecognized provider name in `jmqx.auth.chain` throws `IllegalArgumentException` and aborts startup. JMQX **never** silently falls back to `allow_all`.
+3. **Reconnect storm protections**:
+   - Keep `jmqx.auth.cacheMillis` non-zero (default `60000` ms) so both positive and negative outcomes absorb retry bursts.
+   - Use `jmqx.auth.http.rateLimitPerSecond` and `jmqx.broker.rateLimit.connect.*` (see [Rate Limiting & Flow Control](./rate-limiting-and-flow-control.md)) to cap bursty reconnect waves.
+   - Avoid excessive PBKDF2 iteration counts or high bcrypt cost factors on CPU-constrained edge nodes when cold-cache storms are expected; benchmark your target cost first.
+
+**Related docs:** [Authorization & Blacklist](./authorization.md) · [Rate Limiting & Flow Control](./rate-limiting-and-flow-control.md) · [End-to-End Tutorial](../quick-start/end-to-end-tutorial.mdx) · [Observability & Console](../deployment-and-ops/observability-and-console.md) · [Failure Drills](../deployment-and-ops/failure-drills.md)

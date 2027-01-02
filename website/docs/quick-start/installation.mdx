@@ -1,0 +1,222 @@
+---
+sidebar_position: 2
+title: "Installation & Startup"
+description: "Start JMQX with Docker, Docker Compose, the standalone JDK 25 fat JAR, or Maven dev mode, then verify health probes, Prometheus metrics, and Admin Console access."
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+This guide walks you through starting a JMQX broker using any of four supported launch modes, verifying liveness/readiness probes and Prometheus metrics, and signing in to the embedded Admin Console.
+
+:::note[Default Security Posture]
+On the very first start, JMQX replaces the factory default console password (`public`) with a **cryptographically random password printed once** in the logs at `WARN` level. Save that password immediately, or pass `-Djmqx.admin.auth.password=<your-password>` before the first boot. After the first boot, the persisted password in RocksDB (`data/admin-state-rocksdb`) takes precedence.
+:::
+
+## System Requirements & Default Ports {#install-ports}
+
+Minimum recommended resources for local evaluation: **2 vCPU**, **2 GB RAM** (4 GB for production or multi-node Compose), and **1 GB free disk space** for RocksDB state. Running outside Docker requires **OpenJDK / Temurin 25 LTS** on glibc Linux, macOS, or Windows.
+
+| Port | Protocol / Purpose | Default State | Bind Address (JAR / Docker) |
+| --- | --- | --- | --- |
+| `1883` | MQTT over TCP (3.1.1 & 5.0) | Enabled | `0.0.0.0` / `0.0.0.0` |
+| `8883` | MQTTS (MQTT over TLS) | Disabled | Requires `jmqx.broker.tls.*` PEM files |
+| `8083` | MQTT over WebSocket (`/mqtt`) | Enabled | `0.0.0.0` / `0.0.0.0` |
+| `8084` | WSS (WebSocket over TLS, `/mqtt`) | Disabled | Shares `jmqx.broker.tls.*` PEM files |
+| `18081` | Admin Console UI, REST API, `/healthz`, `/readyz`, `/metrics` | Enabled | `127.0.0.1` / `0.0.0.0` (via `JMQX_JAVA_OPTS`) |
+
+Cluster deployments also use internal ports `7800` (cluster control), `7900` (message forwarding), and `17800` (Raft consensus).
+
+## Launch JMQX {#install-modes}
+
+Choose the launch mode that fits your environment:
+
+<Tabs groupId="install-method">
+<TabItem value="docker" label="Docker" default>
+
+The official image runs as unprivileged user `jmqx` (uid `1000`), sets `-Djmqx.admin.panel.host=0.0.0.0` inside `JMQX_JAVA_OPTS` so port `18081` is reachable from the host, and ships a built-in `HEALTHCHECK` against `/healthz`.
+
+```bash title="Run JMQX with a named volume (recommended)"
+docker run -d --name jmqx \
+  -p 1883:1883 \
+  -p 8083:8083 \
+  -p 18081:18081 \
+  -v jmqx-data:/opt/jmqx/data \
+  ghcr.io/lcwseven/jmqx:1.2.0
+
+# Capture the one-time random admin password generated on first start
+docker logs jmqx | grep -i password
+```
+
+To choose your own initial password on first boot (or customize heap flags), override `JMQX_JAVA_OPTS` — **remember to keep `-Djmqx.admin.panel.host=0.0.0.0`** and the `--add-opens` flags:
+
+```bash title="Run Docker with custom initial admin password"
+docker run -d --name jmqx \
+  -p 1883:1883 -p 8083:8083 -p 18081:18081 \
+  -e JMQX_JAVA_OPTS="-Xms1g -Xmx1g -XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED -Djmqx.admin.panel.host=0.0.0.0 -Djmqx.admin.auth.password=ChangeMeNow!" \
+  -v jmqx-data:/opt/jmqx/data \
+  ghcr.io/lcwseven/jmqx:1.2.0
+```
+
+:::tip[Bind-Mounting a Host Directory]
+A Docker named volume (`jmqx-data:/opt/jmqx/data`) gets uid `1000` ownership automatically. If you bind-mount a host directory instead (`-v $(pwd)/data:/opt/jmqx/data`), prepare ownership first:
+```bash
+mkdir -p data && sudo chown -R 1000:1000 data
+```
+:::
+
+</TabItem>
+<TabItem value="compose" label="Docker Compose">
+
+Clone the repository to use the pre-wired Compose stacks for standalone evaluation, observability (`Prometheus` + `Grafana`), or a local multi-node cluster:
+
+```bash title="Clone repository"
+git clone https://github.com/lcwSeven/jmqx.git && cd jmqx
+```
+
+**Option A — Standalone broker only**:
+
+```bash
+docker compose up -d --build
+docker compose logs jmqx | grep -i password
+```
+
+**Option B — Standalone + Prometheus (`:9090`) + Grafana (`:3000`)**:
+
+```bash
+docker compose --profile monitoring up -d --build
+```
+
+Prometheus scrapes `jmqx:18081/metrics` automatically, and Grafana provisions the JMQX overview dashboard (default credentials `admin` / `admin`, override via `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD`).
+
+**Option C — Local 3 Core + 1 Replicant cluster**:
+
+```bash
+docker compose -f deploy/docker/docker-compose.cluster.yml up -d --build
+```
+
+Optionally append `--profile monitoring` to attach cluster-wide Prometheus and Grafana containers. The cluster exposes MQTT on `:1883` / `:8083` via `jmqx-rep-1` and the Admin Console on `:18081` via `jmqx-core-1`. Set `JMQX_ADMIN_PASSWORD` in your environment before the first boot to apply a shared initial password across nodes.
+
+</TabItem>
+<TabItem value="jar" label="Fat JAR (JDK 25)">
+
+Verify Java 25 is active before running the JAR (either downloaded from [Download JMQX](./download.md) or packaged from source):
+
+```bash title="Verify JDK 25 and package from source (skip if you downloaded the tarball)"
+java -version
+./mvnw -B -pl jmqx-app -am -DskipTests package
+```
+
+Launch with ZGC, compact object headers, and the required `--add-opens` module flags:
+
+```bash title="Start jmqx-app.jar"
+java -Xms2g -Xmx2g \
+  -XX:+UseZGC -XX:+UseCompactObjectHeaders \
+  --add-opens=java.base/java.util=ALL-UNNAMED \
+  --add-opens=java.base/java.lang=ALL-UNNAMED \
+  -jar jmqx-app/target/jmqx-app.jar
+```
+
+If you extracted `jmqx-v1.2.0.tar.gz`, replace `jmqx-app/target/jmqx-app.jar` with `jmqx-app.jar`.
+
+:::note[Loopback Default Outside Containers]
+In bare-metal mode, the Admin Console binds to `127.0.0.1:18081` by default because TLS is off. To expose it on another interface, enable TLS (`jmqx.admin.panel.tls.*`) and pass `-Djmqx.admin.panel.host=0.0.0.0` (or place it behind a TLS reverse proxy).
+:::
+
+</TabItem>
+<TabItem value="dev" label="Dev Mode (./mvnw)">
+
+When iterating on source code or debugging plugins, run `jmqx-app` directly through the Maven Wrapper without manually executing a separate `java -jar` command:
+
+```bash title="Run JMQX in Maven dev mode"
+./mvnw -pl jmqx-app -am exec:java
+```
+
+Pass JVM system properties such as an initial console password with `-Djmqx.admin.auth.password=...` or custom config file paths as needed. Press `Ctrl+C` for a clean shutdown.
+
+</TabItem>
+</Tabs>
+
+## Post-Startup Verification Checklist {#install-verify}
+
+### 1. Check Startup Logs {#verify-logs}
+
+Confirm the MQTT listener, Admin Console, and generated password lines appear:
+
+```text
+WARN  ... JMQX admin console: generated initial password for user 'admin': <random-token>  (change it in the console, or set -Djmqx.admin.auth.password to choose your own)
+INFO  ... JMQX started on 0.0.0.0:1883
+INFO  ... [ADMIN-PANEL] started at http://127.0.0.1:18081/admin
+```
+
+*(In Docker, the Admin Console binds `http://0.0.0.0:18081/admin`.)*
+
+### 2. Verify Health & Readiness Probes {#verify-probes}
+
+```bash title="Liveness probe (/healthz)"
+curl -s http://127.0.0.1:18081/healthz
+```
+
+Expected response (`HTTP 200`):
+
+```json
+{"status":"UP"}
+```
+
+```bash title="Readiness probe (/readyz)"
+curl -s http://127.0.0.1:18081/readyz
+```
+
+Expected response (`HTTP 200`):
+
+```json
+{"status":"READY"}
+```
+
+During startup `/readyz` returns `HTTP 503` with `{"status":"STARTING"}`. During a graceful drain it returns `HTTP 503` with `{"status":"DRAINING","remainingSessions":...}`.
+
+### 3. Scrape Prometheus Metrics {#verify-metrics}
+
+```bash title="Inspect broker metrics (/metrics)"
+curl -s http://127.0.0.1:18081/metrics | grep '^jmqx_'
+```
+
+Sample output (`text/plain; version=0.0.4`):
+
+```text
+jmqx_connections_active{node="node-1",role="CORE",} 0.0
+jmqx_sessions_active{node="node-1",role="CORE",} 0.0
+jmqx_bytes_inbound{node="node-1",role="CORE",} 0.0
+jmqx_bytes_outbound{node="node-1",role="CORE",} 0.0
+jmqx_retained_entries{node="node-1",role="CORE",} 0.0
+jmqx_rules_count{node="node-1",role="CORE",} 0.0
+jmqx_node_draining{node="node-1",role="CORE",} 0.0
+```
+
+See [Observability & Admin Console](../deployment-and-ops/observability-and-console.md) for the full metrics catalog and alerting dashboard setup.
+
+### 4. Sign In to the Admin Console {#verify-console}
+
+Open **`http://127.0.0.1:18081/admin/`** in your browser:
+
+1. Enter username `admin` and the password printed on first startup (or the value you passed via `-Djmqx.admin.auth.password`).
+2. The browser exchanges your credentials via `POST /api/v1/admin/login` for an in-memory Bearer session token.
+3. Verify the **Dashboard** shows active node status, listener ports, and zero errors, then update the password from the console if you are running a shared environment.
+
+You can also browse every REST endpoint interactively at the [REST API Explorer](/api).
+
+## Common First-Run Pitfalls {#install-pitfalls}
+
+| Symptom | Likely Cause | Fix |
+| --- | --- | --- |
+| `BindException: Address already in use` | Another broker or process is already listening on `1883`, `8083`, or `18081` | Stop the conflicting process (`lsof -i :1883`) or override ports via `-Djmqx.broker.port=11883` / `-Djmqx.admin.panel.port=18082` |
+| Docker container crashes with `AccessDeniedException` under `/opt/jmqx/data` | Host bind-mount directory is owned by `root` instead of uid `1000` (`jmqx`) | Prefer a named volume (`jmqx-data:/opt/jmqx/data`), or run `sudo chown -R 1000:1000 ./data` before mounting |
+| `InaccessibleObjectException` or reflection error on JAR startup | Missing `--add-opens` JVM flags required by Netty / runtime libraries on JDK 25 | Include both `--add-opens=java.base/java.util=ALL-UNNAMED` and `--add-opens=java.base/java.lang=ALL-UNNAMED` |
+| Cannot find the admin password after restart | The random initial password is **printed once** on very first boot and then persisted in `data/admin-state-rocksdb` | Search earlier logs (`docker logs jmqx \| grep -i password`). For local dev resets, stop the broker and wipe the data directory (`docker volume rm jmqx-data` or delete `data/admin-state-rocksdb`) to regenerate on next boot |
+| Port `18081` refuses connections from host into Docker | Overrode `JMQX_JAVA_OPTS` without `-Djmqx.admin.panel.host=0.0.0.0` | Keep `-Djmqx.admin.panel.host=0.0.0.0` in `JMQX_JAVA_OPTS` when running inside a container |
+
+## Next Steps {#install-next}
+
+- Connect MQTT 3.1.1 / 5.0 clients across CLI, Java, Python, and JS in [Connecting Clients & SDK Examples](./connect-clients.mdx).
+- Walk through a complete Auth + ACL + SQL Rule + Live Trace scenario in the [End-to-End Tutorial](./end-to-end-tutorial.mdx).
+- Deploy to production clusters with [Kubernetes & Helm](../deployment-and-ops/kubernetes-and-helm.md).
