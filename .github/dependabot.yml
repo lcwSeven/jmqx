@@ -18,6 +18,9 @@ updates:
           - "io.micrometer:*"
       testing:
         dependency-type: "development"
+    ignore:
+      - dependency-name: "org.apache.kafka:kafka-clients"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -36,3 +39,8 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "maven"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
