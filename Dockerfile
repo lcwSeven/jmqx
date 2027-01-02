@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM maven:3.9.11-eclipse-temurin-25 AS build
+FROM --platform=$BUILDPLATFORM maven:3.10.2-eclipse-temurin-27 AS build
 
 WORKDIR /workspace
 
