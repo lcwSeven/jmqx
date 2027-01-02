@@ -103,6 +103,32 @@ class Mqtt5WireConformanceTest {
         // MQTT-3.2.2.3.10: Topic Alias Maximum is advertised, so aliases below may be used.
         assertEquals(64, ((MqttProperties.IntegerProperty) connAck.properties()
             .getProperty(MqttProperties.MqttPropertyType.TOPIC_ALIAS_MAXIMUM.value())).value());
+        // Default RECEIVE_MAXIMUM (65535) is omitted per MQTT 5.0 §3.2.2.3.3 to preserve Paho v5 1.2.5 interop.
+        assertNull(connAck.properties().getProperty(MqttProperties.MqttPropertyType.RECEIVE_MAXIMUM.value()));
+    }
+
+    @Test
+    void shouldHandleEmptyClientIdPerMqtt311Rules() {
+        Wire cleanClient = wire(MqttVersion.MQTT_3_1_1);
+        cleanClient.send(MqttMessageBuilders.connect()
+            .protocolVersion(MqttVersion.MQTT_3_1_1)
+            .clientId("")
+            .cleanSession(true)
+            .build());
+        assertEquals(MqttConnectReturnCode.CONNECTION_ACCEPTED, connAckHeader(cleanClient).connectReturnCode());
+
+        Wire persistentClient = wire(MqttVersion.MQTT_3_1_1);
+        persistentClient.send(MqttMessageBuilders.connect()
+            .protocolVersion(MqttVersion.MQTT_3_1_1)
+            .clientId("")
+            .cleanSession(false)
+            .build());
+        MqttConnAckVariableHeader rejected =
+            (MqttConnAckVariableHeader) persistentClient.receive(MqttMessageType.CONNACK).variableHeader();
+        assertEquals(
+            MqttConnectReturnCode.CONNECTION_REFUSED_IDENTIFIER_REJECTED,
+            rejected.connectReturnCode()
+        );
     }
 
     @Test

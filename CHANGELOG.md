@@ -17,6 +17,7 @@ Each release section lists the upgrade notes first, followed by Security, Added,
 
 ### Fixed
 
+- Accept zero-length `ClientId` with `cleanSession=true` in MQTT 3.1.1 per §3.1.3.1 by assigning a unique server ClientId (`jmqx-<uuid>`), fixing default `mosquitto_pub`/`mosquitto_sub -V 311` connections without `-i`; zero-length `ClientId` with `cleanSession=false` continues to be rejected with `IDENTIFIER_REJECTED`.
 - Omit the default `RECEIVE_MAXIMUM` (`65535`) property from MQTT 5.0 `CONNACK` per MQTT 5.0 §3.2.2.3.3 (where absent defaults to `65535`). This avoids an Eclipse Paho MQTT v5 1.2.5 interoperability defect where property `0x21` is decoded as a signed short (`-1`), rejecting every publish with `MqttException(32202)`.
 - `RocksDbAdminStateStore.replayPersistedState()` now replays `cluster-summary:` entries before `cluster-config:` entries so persisted cluster display names and seed core nodes are preserved across restarts instead of being shadowed by placeholder summaries.
 

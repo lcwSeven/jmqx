@@ -17,6 +17,7 @@ JMQX 的重要功能变更与架构调整都记录在这里。更新日志以[�
 
 ### 修复
 
+- 按 MQTT 3.1.1 规范 §3.1.3.1，在 `cleanSession=true` 时允许空 `ClientId` 并由服务端分配唯一标识（`jmqx-<uuid>`），修复 `mosquitto_pub`/`mosquitto_sub -V 311` 未传 `-i` 时的连接拒绝问题；`cleanSession=false` 时的空 `ClientId` 仍返回 `IDENTIFIER_REJECTED`。
 - 按 MQTT 5.0 规范 §3.2.2.3.3，在 `CONNACK` 中省略默认值 `RECEIVE_MAXIMUM`（`65535`，缺省即表示 `65535`），修复与 Eclipse Paho MQTT v5 1.2.5 客户端的互通问题（该版本将属性 `0x21` 按有符号 `short` 解析为 `-1`，导致首次发布即报 `MqttException(32202)`）。
 - 修复 `RocksDbAdminStateStore.replayPersistedState()` 在重启回放时因 `cluster-config:` 字典序早于 `cluster-summary:` 而先生成占位摘要、导致原集群显示名与 seed 节点被覆盖的问题。
 

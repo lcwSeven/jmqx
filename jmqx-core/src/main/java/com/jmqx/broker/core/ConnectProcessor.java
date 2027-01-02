@@ -167,7 +167,9 @@ final class ConnectProcessor {
         String clientId = message.payload().clientIdentifier();
         boolean serverAssignedClientId = false;
         if (clientId == null || clientId.isBlank()) {
-            if (mqtt5 && cleanStart) {
+            // MQTT 3.1.1 §3.1.3.1 & MQTT 5.0 §3.1.3.1: allow zero-length ClientId when clean session/start
+            // is true by assigning a unique server identifier (used by mosquitto_pub/sub -V 311 without -i).
+            if ((mqtt5 || mqttVersion == MqttVersion.MQTT_3_1_1) && cleanStart) {
                 clientId = "jmqx-" + UUID.randomUUID();
                 serverAssignedClientId = true;
             } else {
