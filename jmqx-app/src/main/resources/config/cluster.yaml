@@ -54,4 +54,6 @@ jmqx:
       initialConf: 127.0.0.1:17800
       dataPath: data/raft-metadata
       electionTimeoutMs: 1000
-      snapshotIntervalSecs: 30
+      # 0 disables raft snapshots (default). The metadata projections are rebuilt by replaying the
+      # raft log after a restart, and snapshots are refused by the engine anyway to keep the log intact.
+      snapshotIntervalSecs: 0

@@ -91,6 +91,7 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -109,6 +110,8 @@ public class JmqxApplication {
     private static final Logger LOG = Loggers.getLogger(JmqxApplication.class);
     // Upper bound on how long shutdown waits for the shared event loops to drain in-flight client work.
     private static final long EVENT_LOOP_SHUTDOWN_TIMEOUT_SECONDS = 15L;
+    /** Client id prefix of the admin console's live-data MQTT connection. */
+    public static final String DASHBOARD_CLIENT_ID_PREFIX = "admin-";
 
     public static void main(String[] args) throws InterruptedException {
         LoggingBootstrap.initialize();
@@ -119,7 +122,7 @@ public class JmqxApplication {
         // Start the runtime in well-defined phases.
         RuntimeComponents runtimeComponents = startRuntime(context);
         // Register graceful shutdown in reverse dependency order.
-        registerShutdownHook(runtimeComponents);
+        ShutdownCoordinator.register(runtimeComponents);
         // Print a startup summary that shows the effective runtime config.
         printStartupSummary(context);
         // Keep the process alive until a shutdown signal arrives.
@@ -242,8 +245,15 @@ public class JmqxApplication {
 
             @Override
             public void onMemberRemoved(String nodeId) {
-                if (nodeId != null && !localNodeId.equals(nodeId)) {
-                    clusterDispatchRuntime.transport().removeNodeEndpoint(nodeId);
+                if (nodeId == null || localNodeId.equals(nodeId)) {
+                    return;
+                }
+                clusterDispatchRuntime.transport().removeNodeEndpoint(nodeId);
+                // Route cleanup keys off the membership lease, not off the metadata sync channel:
+                // a node whose sync connection merely dropped but which is still alive keeps its routes.
+                Consumer<String> nodeDownHandler = metadataRuntime.nodeDownHandler();
+                if (nodeDownHandler != null) {
+                    nodeDownHandler.accept(nodeId);
                 }
             }
         });
@@ -296,6 +306,10 @@ public class JmqxApplication {
             brokerMessageHandler.setPersistentSessionStore(new RocksDbPersistentSessionStore(stores.unifiedRocksDbEngine()));
         }
         bridgeRuntime.brokerMessageHandlerRef().set(brokerMessageHandler);
+        if (metadataRuntime.replicator() instanceof NettyMetadataReplicantSyncClient syncClient) {
+            // Every metadata RESET from the Core is followed by re-announcing this node's local routes.
+            syncClient.setAfterResetAction(brokerMessageHandler::reregisterGlobalRoutes);
+        }
         adminReporter.setSecurityMetricsSupplier(() -> {
             MqttBrokerMessageHandler current = bridgeRuntime.brokerMessageHandlerRef().get();
             return current == null ? null : current.securityPipelineMetricsSnapshot();
@@ -341,6 +355,11 @@ public class JmqxApplication {
                 membershipRegistry,
                 ruleEngine,
                 drainController
+        );
+        metricsRegistry.registerDeliveryLossCounters(
+                brokerMessageHandler.publishRouter()::qos0DroppedNotWritable,
+                brokerMessageHandler.inflightManager()::inflightAbandonedAfterRetries,
+                com.jmqx.cluster.netty.NettyClusterMessageTransport::framesDroppedSlowPeerTotal
         );
         RocksDbRuleStore ruleStore = new RocksDbRuleStore(stores.unifiedRocksDbEngine());
         AdminApiV2Router apiV2Router = new AdminApiV2Router(
@@ -690,7 +709,7 @@ public class JmqxApplication {
             ConnectionMetrics connectionMetrics,
             AdminReporter adminReporter
     ) {
-        return new MqttBrokerMessageHandler(
+        MqttBrokerMessageHandler handler = new MqttBrokerMessageHandler(
                 context.sessionRegistry(),
                 context.subscriptionRegistry(),
                 stores.retainedMessageStore(),
@@ -729,6 +748,8 @@ public class JmqxApplication {
                         context.brokerProperties().getRateLimitIdleSeconds()
                 )
         );
+        handler.setPersistentSessionExpirySeconds(context.brokerProperties().getPersistentSessionExpirySeconds());
+        return handler;
     }
 
     private static AdminPanelServer buildAdminPanelServer(
@@ -1037,75 +1058,6 @@ public class JmqxApplication {
     /**
      * Registers graceful shutdown in reverse dependency order.
      */
-    private static void registerShutdownHook(RuntimeComponents runtimeComponents) {
-        Thread hook = new Thread(() -> shutdown(runtimeComponents), "jmqx-shutdown");
-        Runtime.getRuntime().addShutdownHook(hook);
-    }
-
-    /**
-     * Stops the runtime so that no component ever touches a dependency that has already been released.
-     *
-     * <p>Order matters. The control plane goes first, then the network endpoints are stopped and their
-     * event loops are awaited, which guarantees every in-flight client callback (and therefore every
-     * RocksDB write issued from a protocol thread) has finished before the broker handler, the cluster
-     * runtime, the stores and finally the RocksDB engine are released. Each step is isolated so that a
-     * failing close cannot skip the remaining ones.</p>
-     */
-    private static void shutdown(RuntimeComponents c) {
-        long startedAt = System.nanoTime();
-        LOG.info("JMQX shutting down");
-        // 1. Control plane: no new admin requests, dashboard publications or metric scrapes.
-        runShutdownStep("admin panel", c.adminPanelServer()::stop);
-        runShutdownStep("metrics registry", () -> {
-            if (c.metricsRegistry() != null) {
-                c.metricsRegistry().close();
-            }
-        });
-        runShutdownStep("dashboard publisher", c.dashboardPublisher()::shutdownNow);
-        // 2. Data plane: close the listeners, then wait until every client channel has been torn down.
-        //    The last channelInactive callback is the last protocol callback that may write to storage.
-        runShutdownStep("endpoint servers", c.endpointServers()::stopAll);
-        // 3. No protocol callback can arrive from here on.
-        runShutdownStep("broker handler", c.brokerMessageHandler()::shutdown);
-        runShutdownStep("rule engine", () -> {
-            if (c.ruleEngine() != null) {
-                c.ruleEngine().close();
-            }
-        });
-        runShutdownStep("cluster message dispatcher", () -> closeQuietly(c.clusterMessageDispatcherCloser()));
-        runShutdownStep("cluster message transport", c.clusterMessageTransport()::stop);
-        runShutdownStep("membership heartbeat", () -> {
-            if (c.membershipHeartbeatService() != null) {
-                c.membershipHeartbeatService().stop();
-            }
-        });
-        runShutdownStep("metadata replicator", c.metadataRuntime().replicator()::stop);
-        runShutdownStep("metadata gateway", c.metadataRuntime().gateway()::close);
-        // 4. Extensions.
-        runShutdownStep("auth provider", c.authProvider()::close);
-        runShutdownStep("message bridge", c.messageBridge()::close);
-        // 5. Storage: stores, then the async executor (it drains pending writes), then the engine.
-        runShutdownStep("retained message store", c.retainedMessageStore()::close);
-        runShutdownStep("will message store", c.willMessageStore()::close);
-        runShutdownStep("built-in user store", () -> BuiltInUserStoreRegistry.unregister(c.builtInAuthDbPath()));
-        runShutdownStep("storage executor", () -> closeQuietly(c.storageAsyncExecutorCloser()));
-        runShutdownStep("rocksdb engine", () -> closeQuietly(c.unifiedRocksDbEngine()));
-        LOG.info("JMQX shutdown complete in {} ms", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt));
-    }
-
-    /**
-     * Runs one shutdown step, isolating it so a failure cannot abort the remaining cleanup.
-     */
-    private static void runShutdownStep(String name, Runnable step) {
-        long startedAt = System.nanoTime();
-        try {
-            step.run();
-        } catch (Throwable throwable) {
-            LOG.warn("Shutdown step '{}' failed: {}", name, throwable.toString());
-        }
-        LOG.debug("Shutdown step '{}' took {} ms", name, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt));
-    }
-
     private static void printStartupSummary(StartupContext context) {
         BrokerProperties brokerProperties = context.brokerProperties();
         ClusterRoleProvider clusterRoleProvider = context.clusterRoleProvider();
@@ -1287,7 +1239,21 @@ public class JmqxApplication {
                 getBooleanProperty(config, "jmqx.admin.panel.persistence.enabled", true),
                 getStringProperty(config, "jmqx.admin.panel.persistence.rocksdb.path", "data/admin-state-rocksdb"),
                 getStringProperty(config, "jmqx.admin.panel.internalToken", ""),
-                getIntProperty(config, "jmqx.admin.panel.maxRequestBodyBytes", AdminPanelServer.DEFAULT_MAX_REQUEST_BODY_BYTES)
+                getIntProperty(config, "jmqx.admin.panel.maxRequestBodyBytes", AdminPanelServer.DEFAULT_MAX_REQUEST_BODY_BYTES),
+                AdminPanelServer.Options.defaults(),
+                new AdminPanelServer.Options(
+                        getBooleanProperty(config, "jmqx.admin.panel.tls.enabled", false),
+                        getStringProperty(config, "jmqx.admin.panel.tls.certChainFile", ""),
+                        getStringProperty(config, "jmqx.admin.panel.tls.privateKeyFile", ""),
+                        getStringProperty(config, "jmqx.admin.panel.tls.privateKeyPassword", ""),
+                        getLongProperty(config, "jmqx.admin.panel.session.idleTimeoutSeconds", 1800L),
+                        getLongProperty(config, "jmqx.admin.panel.session.absoluteTimeoutSeconds", 43200L),
+                        getIntProperty(config, "jmqx.admin.panel.session.maxSessions", 100),
+                        getIntProperty(config, "jmqx.admin.panel.login.maxFailures", 5),
+                        getLongProperty(config, "jmqx.admin.panel.login.windowSeconds", 60L),
+                        getLongProperty(config, "jmqx.admin.panel.login.baseLockSeconds", 30L),
+                        getLongProperty(config, "jmqx.admin.panel.login.maxLockSeconds", 600L)
+                )
         );
     }
 
@@ -1441,6 +1407,7 @@ public class JmqxApplication {
         server.setEndpointsReady(false);
         server.setInternalToken(settings.internalToken());
         server.setMaxRequestBodyBytes(settings.maxRequestBodyBytes());
+        server.configure(settings.consoleOptions());
         if (settings.enabled()) {
             server.start();
         }
@@ -1464,9 +1431,19 @@ public class JmqxApplication {
                 return persisted.normalize();
             }
         }
+        String configuredPassword = adminAuthSettings == null ? null : adminAuthSettings.password();
+        if (isWellKnownDefaultPassword(configuredPassword)) {
+            // First boot with the factory default: issue a random password instead of keeping one that
+            // is printed in every README. It is logged once here and persisted below; later boots use the
+            // persisted value. Operators who want a fixed password set -Djmqx.admin.auth.password.
+            configuredPassword = AdminAuthRuntime.randomToken();
+            LOG.warn("JMQX admin console: generated initial password for user '{}': {}  "
+                    + "(change it in the console, or set -Djmqx.admin.auth.password to choose your own)",
+                adminAuthSettings == null ? "admin" : adminAuthSettings.username(), configuredPassword);
+        }
         AdminAuthRuntime.Config fallback = new AdminAuthRuntime.Config(
                 adminAuthSettings == null ? "admin" : adminAuthSettings.username(),
-                adminAuthSettings == null ? "public" : adminAuthSettings.password(),
+                configuredPassword,
                 adminAuthSettings == null ? "super_admin" : adminAuthSettings.role()
         ).normalize();
         if (adminStateRepository != null && !adminStateRepository.hasAdminAuthConfig()) {
@@ -1574,13 +1551,22 @@ public class JmqxApplication {
                     clusterReplicantPushBatchSize,
                     clusterNodeDownCleanupDelayMs
             );
+            coreServer.setNodeAlivePredicate(nodeId -> {
+                ClusterMember member = membershipRegistry.get(nodeId);
+                return member != null && !member.isExpired(System.currentTimeMillis());
+            });
             consensusEngine.registerApplier(coreServer);
             MetadataCommandGateway coreWriteGateway = buildCoreWriteGateway(
                     consensusEngine,
                     clusterRoleProvider.coreEndpoints(),
                     clusterRequestTimeoutMs
             );
-            return new MetadataRuntime(coreWriteGateway, new CompositeMetadataReplicator(consensusEngine, coreServer), commandApplier);
+            return new MetadataRuntime(
+                    coreWriteGateway,
+                    new CompositeMetadataReplicator(consensusEngine, coreServer),
+                    commandApplier,
+                    coreServer::onNodeDown
+            );
         }
         MetadataCommandGateway gateway = new NettyMetadataCommandGateway(
                 clusterRoleProvider.coreEndpoints(),
@@ -1595,7 +1581,7 @@ public class JmqxApplication {
                 commandApplier::apply,
                 globalSubscriptionRegistry::clear
         );
-        return new MetadataRuntime(gateway, replicator, commandApplier);
+        return new MetadataRuntime(gateway, replicator, commandApplier, null);
     }
 
     private static MetadataCommandGateway buildCoreWriteGateway(
@@ -1639,6 +1625,9 @@ public class JmqxApplication {
     }
 
     private static MetadataSnapshot buildRouteSnapshot(GlobalSubscriptionRegistry globalSubscriptionRegistry) {
+        // Read the base before copying the table. Events applied in between are then both in the copy
+        // and re-sent by the stream (registration is idempotent); the other order could skip them.
+        long baseLogIndex = globalSubscriptionRegistry.appliedLogIndex();
         Map<String, Set<String>> nodeToTopicKeys = globalSubscriptionRegistry.snapshotNodeToTopicKeys();
         List<MetadataCommand> commands = new ArrayList<>();
         nodeToTopicKeys.forEach((nodeId, topicKeys) -> {
@@ -1659,7 +1648,7 @@ public class JmqxApplication {
                 ));
             }
         });
-        return new MetadataSnapshot(globalSubscriptionRegistry.appliedLogIndex(), commands);
+        return new MetadataSnapshot(baseLogIndex, commands);
     }
 
     private static EmbeddedAdminStateStore.SecurityConfig buildInitialSecurityConfig(
@@ -2010,6 +1999,10 @@ public class JmqxApplication {
         return config.getInt(key, defaultValue);
     }
 
+    private static long getLongProperty(JmqxConfig config, String key, long defaultValue) {
+        return config.getLong(key, defaultValue);
+    }
+
     private static boolean getBooleanProperty(JmqxConfig config, String key, boolean defaultValue) {
         return config.getBoolean(key, defaultValue);
     }
@@ -2052,13 +2045,28 @@ public class JmqxApplication {
         if (adminAuthRuntime == null) {
             return false;
         }
-        if (clientId == null || !clientId.startsWith("admin-")) {
+        if (clientId == null || !clientId.startsWith(DASHBOARD_CLIENT_ID_PREFIX)) {
             return false;
         }
-        return adminAuthRuntime.matches(username, password);
+        // The console authenticates with a per-process random token, never with the admin password:
+        // the admin password must not grant data-plane access, and must not travel over the MQTT
+        // listener. The resulting session is restricted to $SYS/dashboard/# by the broker handler.
+        return adminAuthRuntime.matchesDashboardToken(password);
     }
 
-    private static void closeQuietly(AutoCloseable closeable) {
+    /**
+     * True when the configured password is blank or the factory default AND the operator did not set it
+     * explicitly as a system property (the only configuration channel besides the YAML files).
+     */
+    static boolean isWellKnownDefaultPassword(String configuredPassword) {
+        if (System.getProperty("jmqx.admin.auth.password") != null) {
+            return false;
+        }
+        return configuredPassword == null || configuredPassword.isBlank()
+            || AdminAuthRuntime.DEFAULT_PASSWORD.equals(configuredPassword.trim());
+    }
+
+    static void closeQuietly(AutoCloseable closeable) {
         if (closeable == null) {
             return;
         }
@@ -2158,14 +2166,20 @@ public class JmqxApplication {
             boolean persistenceEnabled,
             String persistenceRocksdbPath,
             String internalToken,
-            int maxRequestBodyBytes
+            int maxRequestBodyBytes,
+            /** Hard-coded fallbacks, kept so the panel can be built from code without a config file. */
+            AdminPanelServer.Options defaultOptions,
+            AdminPanelServer.Options options
     ) {
+        AdminPanelServer.Options consoleOptions() {
+            return options == null ? defaultOptions : options;
+        }
     }
 
     /**
      * Group of broker endpoint servers.
      */
-    private record EndpointServers(
+    record EndpointServers(
             NettyMqttEndpointServer mqttServer,
             NettyMqttEndpointServer mqttTlsServer,
             NettyMqttEndpointServer mqttWebSocketServer,
@@ -2173,7 +2187,7 @@ public class JmqxApplication {
             EventLoopGroup sharedBossGroup,
             EventLoopGroup sharedWorkerGroup
     ) {
-        private void stopAll() {
+        void stopAll() {
             // Stop accepting first, then close the shared worker group and wait for it: every client
             // channel lives there, and their channelInactive callbacks are the last protocol callbacks
             // that may still write to storage.
@@ -2205,7 +2219,7 @@ public class JmqxApplication {
     /**
      * Full runtime component graph that must be released during shutdown.
      */
-    private record RuntimeComponents(
+    record RuntimeComponents(
             StartupContext startupContext,
             MetadataRuntime metadataRuntime,
             NettyClusterMessageTransport clusterMessageTransport,
@@ -2230,12 +2244,14 @@ public class JmqxApplication {
     /**
      * Metadata gateway plus replicator lifecycle.
      */
-    private record MetadataRuntime(
+    record MetadataRuntime(
             MetadataCommandGateway gateway,
             MetadataReplicator replicator,
-            ClusterMetadataCommandApplier commandApplier
+            ClusterMetadataCommandApplier commandApplier,
+            // Core only: schedules the cleanup of a node's routes once its membership lease expired.
+            Consumer<String> nodeDownHandler
     ) {
-        private MetadataRuntime {
+        MetadataRuntime {
             gateway = Objects.requireNonNull(gateway, "gateway");
             replicator = Objects.requireNonNull(replicator, "replicator");
             commandApplier = Objects.requireNonNull(commandApplier, "commandApplier");

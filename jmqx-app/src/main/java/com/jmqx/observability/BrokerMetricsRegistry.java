@@ -63,12 +63,19 @@ public final class BrokerMetricsRegistry implements AutoCloseable {
             Gauge.builder("jmqx.sessions.active", sessionRegistry, r -> r.list().size())
                 .register(this.registry);
         }
+        // Failures the broker survives but that mean acknowledged data was not, or is no longer, held.
+        Gauge.builder("jmqx.storage.rocksdb.write_failures", com.jmqx.store.rocksdb.RocksDbWriteFailures.COUNT,
+                java.util.concurrent.atomic.AtomicLong::get).register(this.registry);
         if (retainedMessageStore != null) {
             Gauge.builder("jmqx.retained.entries", retainedMessageStore, s -> s.metrics().entries())
                 .register(this.registry);
             Gauge.builder("jmqx.retained.bytes", retainedMessageStore, s -> s.metrics().bytes())
                 .register(this.registry);
             Gauge.builder("jmqx.retained.evicted", retainedMessageStore, s -> s.metrics().evictedCount())
+                .register(this.registry);
+            Gauge.builder("jmqx.retained.rejected_too_large", retainedMessageStore, s -> s.metrics().rejectedTooLargeCount())
+                .register(this.registry);
+            Gauge.builder("jmqx.retained.rejected_capacity", retainedMessageStore, s -> s.metrics().rejectedCapacityCount())
                 .register(this.registry);
         }
         this.securityMetricsSupplier = securityMetricsSupplier;
@@ -107,6 +114,26 @@ public final class BrokerMetricsRegistry implements AutoCloseable {
             Gauge.builder("jmqx.node.draining", drainController, d -> d.isDraining() ? 1 : 0)
                 .register(this.registry);
         }
+    }
+
+    /**
+     * Delivery-loss counters of the broker core, registered once the handler exists.
+     *
+     * @param qos0DroppedNotWritable QoS 0 messages dropped because a subscriber's socket buffer was full
+     * @param inflightAbandoned      QoS 1/2 messages abandoned after exhausting their retries
+     * @param clusterFramesDropped   cluster frames dropped for a peer that kept not draining
+     */
+    public void registerDeliveryLossCounters(
+        Supplier<Number> qos0DroppedNotWritable,
+        Supplier<Number> inflightAbandoned,
+        Supplier<Number> clusterFramesDropped
+    ) {
+        Gauge.builder("jmqx.broker.publish.dropped_not_writable", qos0DroppedNotWritable, s -> s.get().longValue())
+            .register(this.registry);
+        Gauge.builder("jmqx.broker.inflight.abandoned_after_retries", inflightAbandoned, s -> s.get().longValue())
+            .register(this.registry);
+        Gauge.builder("jmqx.cluster.frames.dropped_slow_peer", clusterFramesDropped, s -> s.get().longValue())
+            .register(this.registry);
     }
 
     public record ClusterForwardMetricsSnapshot(long dispatched, long dropped, int queueSize) {

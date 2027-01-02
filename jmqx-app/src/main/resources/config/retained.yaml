@@ -21,6 +21,10 @@ jmqx:
     maxEntries: 100000
     maxBytes: 268435456
     maxPayloadBytes: 1048576
+    # Limits of what is kept on disk (0 = unlimited). Exceeded limits follow overflowStrategy as well:
+    # evict_lru deletes the least recently used retained messages from disk, reject_new refuses new ones.
+    maxPersistedEntries: 1000000
+    maxPersistedBytes: 1073741824
     # Overflow policy: evict_lru or reject_new.
     overflowStrategy: evict_lru
   # QoS1 outbound inflight persistence (uses cf_qos1 in unified engine).

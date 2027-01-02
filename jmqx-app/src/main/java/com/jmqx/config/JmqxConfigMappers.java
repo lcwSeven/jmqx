@@ -32,6 +32,7 @@ public final class JmqxConfigMappers {
         properties.setReaderIdleSeconds(config.getInt("jmqx.broker.readerIdleSeconds", properties.getReaderIdleSeconds()));
         properties.setMaxQos(config.getInt("jmqx.broker.maxQos", properties.getMaxQos()));
         properties.setPublishNoLocalEnabled(config.getBoolean("jmqx.broker.publish.noLocalEnabled", properties.isPublishNoLocalEnabled()));
+        properties.setPersistentSessionExpirySeconds(config.getLong("jmqx.broker.session.persistentExpirySeconds", properties.getPersistentSessionExpirySeconds()));
         properties.setMaxWillPayloadBytes(config.getInt("jmqx.broker.maxWillPayloadBytes", properties.getMaxWillPayloadBytes()));
         properties.setMaxSubscriptionsPerClient(config.getInt("jmqx.broker.maxSubscriptionsPerClient", properties.getMaxSubscriptionsPerClient()));
         properties.setWebsocketEnabled(config.getBoolean("jmqx.broker.websocket.enabled", properties.isWebsocketEnabled()));
@@ -163,6 +164,8 @@ public final class JmqxConfigMappers {
         properties.setMaxEntries(config.getInt("jmqx.retained.maxEntries", properties.getMaxEntries()));
         properties.setMaxBytes(config.getLong("jmqx.retained.maxBytes", properties.getMaxBytes()));
         properties.setMaxPayloadBytes(config.getInt("jmqx.retained.maxPayloadBytes", properties.getMaxPayloadBytes()));
+        properties.setMaxPersistedEntries(config.getLong("jmqx.retained.maxPersistedEntries", properties.getMaxPersistedEntries()));
+        properties.setMaxPersistedBytes(config.getLong("jmqx.retained.maxPersistedBytes", properties.getMaxPersistedBytes()));
         String overflow = config.getString("jmqx.retained.overflowStrategy", properties.getOverflowStrategy().name());
         try {
             properties.setOverflowStrategy(RetainedOverflowStrategy.valueOf(overflow.toUpperCase()));
@@ -193,7 +196,7 @@ public final class JmqxConfigMappers {
                 config.getString("jmqx.cluster.raft.initialConf", raftServerId),
                 config.getString("jmqx.cluster.raft.dataPath", "data/raft-metadata"),
                 config.getInt("jmqx.cluster.raft.electionTimeoutMs", 1000),
-                config.getInt("jmqx.cluster.raft.snapshotIntervalSecs", 30),
+                config.getInt("jmqx.cluster.raft.snapshotIntervalSecs", 0),
                 config.getInt("jmqx.cluster.raft.routeShards", 4),
                 config.getInt("jmqx.cluster.raft.sessionShards", 4),
                 config.getInt("jmqx.cluster.message.stripesPerPeer", 4),

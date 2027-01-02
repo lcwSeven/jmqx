@@ -22,16 +22,17 @@ class JmqxConfigMappersTest {
     void shouldLoadNoLocalPublishFlagFromDefaultConfig() {
         BrokerProperties properties = JmqxConfigMappers.loadBrokerProperties(JmqxConfig.loadDefault());
 
-        assertTrue(properties.isPublishNoLocalEnabled());
+        // Off by default: broker-wide loopback suppression is not MQTT behavior.
+        assertFalse(properties.isPublishNoLocalEnabled());
     }
 
     @Test
     void shouldAllowSystemPropertyToOverrideNoLocalPublishFlag() {
-        System.setProperty(NO_LOCAL_KEY, "false");
+        System.setProperty(NO_LOCAL_KEY, "true");
 
         BrokerProperties properties = JmqxConfigMappers.loadBrokerProperties(JmqxConfig.loadDefault());
 
-        assertFalse(properties.isPublishNoLocalEnabled());
+        assertTrue(properties.isPublishNoLocalEnabled());
     }
 
     @Test

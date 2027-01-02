@@ -11,9 +11,16 @@ jmqx:
     readerIdleSeconds: 120
     # Maximum QoS supported by broker (0/1/2).
     maxQos: 2
-    # Skip loopback delivery when a client publishes to a topic it also subscribes to.
+    # Broker-wide loopback suppression: a client never receives its own publications, whatever its
+    # subscription options. Off by default because it is not MQTT behavior (the MQTT 5 "No Local"
+    # subscription option is honored either way; MQTT 3.1.1 clients and subscriptions without the
+    # option receive their own publications). Turn on only if you relied on the previous default.
     publish:
-      noLocalEnabled: true
+      noLocalEnabled: false
+    # How long an MQTT 3.1.1 cleanSession=0 session survives after disconnecting (seconds). 0 keeps
+    # it forever. MQTT 5 sessions follow their own Session Expiry Interval.
+    session:
+      persistentExpirySeconds: 604800
     # Maximum number of topic subscriptions allowed per client.
     maxSubscriptionsPerClient: 1000
     # Maximum allowed WILL payload bytes. CONNECT is rejected when exceeded.
