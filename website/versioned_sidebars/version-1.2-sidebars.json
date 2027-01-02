@@ -70,7 +70,12 @@
         "best-practices/client-best-practices",
         "best-practices/benchmarks-and-tuning",
         "best-practices/configuration-reference",
-        "best-practices/developer-and-contributing"
+        "best-practices/developer-and-contributing",
+        {
+          "type": "link",
+          "label": "REST API Reference",
+          "href": "/api"
+        }
       ]
     }
   ]

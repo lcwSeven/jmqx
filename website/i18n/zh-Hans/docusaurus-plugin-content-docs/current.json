@@ -19,5 +19,8 @@
   },
   "sidebar.docsSidebar.category.Best Practices & Reference": {
     "message": "最佳实践与参考"
+  },
+  "sidebar.docsSidebar.link.REST API Reference": {
+    "message": "REST API 参考"
   }
 }

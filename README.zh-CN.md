@@ -1,6 +1,6 @@
 <div align="center">
 
-<p><img src="docs/assets/logo.svg" alt="JMQX" width="96" /></p>
+<h1 align="center">JMQX</h1>
 
 <p><strong>面向 Java 团队的开源 MQTT 物联网消息平台</strong><br />
 纯 Java 构建 · 单包零外部依赖 · 内置可视化控制台与规则引擎 · 弹性高可用集群</p>

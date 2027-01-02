@@ -67,13 +67,13 @@ const config: Config = {
             '1.2': {
               label: 'v1.2 (Latest)',
               banner: 'none',
-              badge: true,
+              badge: false,
             },
             current: {
               label: 'next (master)',
               path: 'next',
               banner: 'unreleased',
-              badge: true,
+              badge: false,
             },
           },
         },
@@ -93,7 +93,7 @@ const config: Config = {
     },
     docs: {
       sidebar: {
-        hideable: true,
+        hideable: false,
         autoCollapseCategories: false,
       },
     },
@@ -104,13 +104,7 @@ const config: Config = {
       },
     },
     navbar: {
-      title: '',
-      logo: {
-        alt: 'JMQX',
-        src: 'img/logo.svg',
-        width: 34,
-        height: 34,
-      },
+      title: 'JMQX',
       items: [
         {
           type: 'docsVersionDropdown',
@@ -118,11 +112,6 @@ const config: Config = {
           label: 'Docs',
           versions: ['1.2', 'current'],
           dropdownActiveClassDisabled: false,
-        },
-        {
-          to: '/api',
-          label: 'REST API',
-          position: 'right',
         },
         {
           to: '/docs/quick-start/download',
@@ -143,13 +132,6 @@ const config: Config = {
     },
     footer: {
       style: 'dark',
-      logo: {
-        alt: 'JMQX',
-        src: 'img/logo.svg',
-        width: 36,
-        height: 36,
-        href: '/',
-      },
       links: [
         {
           title: 'Documentation',

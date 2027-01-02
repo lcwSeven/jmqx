@@ -1,25 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="JMQX Grid Logo">
-  <defs>
-    <linearGradient id="ag-em" x1="16" y1="16" x2="104" y2="104" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#10b981"/>
-      <stop offset="100%" stop-color="#0d9488"/>
-    </linearGradient>
-    <linearGradient id="ag-cy" x1="72" y1="72" x2="112" y2="112" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#06b6d4"/>
-      <stop offset="100%" stop-color="#0284c7"/>
-    </linearGradient>
-  </defs>
-  <!-- Top-left: J -->
-  <path d="M44 18v24c0 8.5-6.2 14-14 14-5.2 0-9.6-2.4-12-6.5"
-        fill="none" stroke="url(#ag-em)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- Top-right: M -->
-  <path d="M72 55V18l18 22 18-22v37"
-        fill="none" stroke="url(#ag-em)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- Bottom-left: Q -->
-  <circle cx="36" cy="91" r="18" fill="none" stroke="url(#ag-em)" stroke-width="9"/>
-  <path d="M43 99l13 13"
-        fill="none" stroke="url(#ag-cy)" stroke-width="9" stroke-linecap="round"/>
-  <!-- Bottom-right: X (accented routing focal mark) -->
-  <path d="M74 74l32 34M106 74l-32 34"
-        fill="none" stroke="url(#ag-cy)" stroke-width="9" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-label="JMQX">
+  <rect x="0" y="0" width="32" height="32" rx="8" fill="#0f172a"/>
+  <path d="M19.5 7.5v11.2c0 3.7-2.2 5.8-5.9 5.8-2.4 0-4.2-1-5.2-2.6l2.9-2c.6.9 1.3 1.4 2.3 1.4 1.4 0 2.2-.9 2.2-2.7V7.5h3.7z" fill="#ffffff"/>
+  <circle cx="23.5" cy="22.5" r="2.5" fill="#10b981"/>
 </svg>

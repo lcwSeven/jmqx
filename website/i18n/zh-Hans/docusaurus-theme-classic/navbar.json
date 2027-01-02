@@ -2,9 +2,6 @@
   "item.label.Docs": {
     "message": "文档"
   },
-  "item.label.REST API": {
-    "message": "REST API"
-  },
   "item.label.Download": {
     "message": "下载"
   }

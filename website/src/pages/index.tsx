@@ -6,7 +6,7 @@ import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 import CodeBlock from '@theme/CodeBlock';
 import Heading from '@theme/Heading';
-import HomeBusinessDiagram from '@site/src/components/HomeBusinessDiagram';
+import HomeAnimatedFlow from '@site/src/components/HomeAnimatedFlow';
 import styles from './index.module.css';
 
 const VALUE_CARDS = [
@@ -138,12 +138,9 @@ export default function Home(): ReactNode {
             <Link className="button button--outline button--primary button--lg" to="/docs/introduction/overview">
               <Translate id="homepage.hero.ctaDocs">Read the Docs</Translate>
             </Link>
-            <Link className="button button--secondary button--lg" to="/api">
-              <Translate id="homepage.hero.ctaApi">REST API</Translate>
-            </Link>
           </div>
           <div className={styles.archFrame}>
-            <HomeBusinessDiagram />
+            <HomeAnimatedFlow />
           </div>
         </div>
       </header>

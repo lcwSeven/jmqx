@@ -1,6 +1,6 @@
 <div align="center">
 
-<p><img src="docs/assets/logo.svg" alt="JMQX" width="96" /></p>
+<h1 align="center">JMQX</h1>
 
 <p><strong>The open-source MQTT IoT messaging platform for Java teams</strong><br />
 Pure Java · Zero external dependencies · Built-in visual console &amp; SQL rules · Elastic clustering</p>

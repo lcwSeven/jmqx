@@ -47,6 +47,14 @@ export function useDiagramUid(): string {
   return useContext(DiagramUidContext);
 }
 
+function estimateWidth(text: string, fontSize: number): number {
+  let width = 0;
+  for (const ch of text) {
+    width += ch.charCodeAt(0) > 127 ? fontSize * 1.12 : fontSize * 0.62;
+  }
+  return Math.ceil(width);
+}
+
 export interface LegendItem {
   label: string;
   tone: Tone;
@@ -78,6 +86,23 @@ export function DiagramFrame({
   const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const titleId = `title-${uid}`;
 
+  // Precompute legend positions right-to-left using CJK-safe width estimates + generous gaps.
+  const legendLayout = (() => {
+    if (!legend || legend.length === 0) {
+      return [];
+    }
+    const items: Array<{item: LegendItem; x: number}> = [];
+    let cursor = width - 28;
+    for (let i = legend.length - 1; i >= 0; i -= 1) {
+      const item = legend[i];
+      const itemWidth = 24 + estimateWidth(item.label, 10.8);
+      cursor -= itemWidth;
+      items.push({item, x: cursor});
+      cursor -= 22;
+    }
+    return items.reverse();
+  })();
+
   return (
     <figure className={styles.wrapper} role="group" aria-labelledby={titleId}>
       <DiagramUidContext.Provider value={uid}>
@@ -92,26 +117,6 @@ export function DiagramFrame({
           className={styles.svg}>
           <title id={titleId}>{ariaLabel ?? title}</title>
           <defs>
-            <pattern id={`dot-${uid}`} width="24" height="24" patternUnits="userSpaceOnUse">
-              <circle cx="1.5" cy="1.5" r="1.05" fill="var(--diag-dot)" />
-            </pattern>
-            <radialGradient id={`glow-e-${uid}`} cx="28%" cy="46%" r="38%">
-              <stop offset="0%" stopColor="var(--diag-glow-emerald)" stopOpacity="1" />
-              <stop offset="100%" stopColor="var(--diag-glow-emerald)" stopOpacity="0" />
-            </radialGradient>
-            <radialGradient id={`glow-c-${uid}`} cx="74%" cy="52%" r="38%">
-              <stop offset="0%" stopColor="var(--diag-glow-sky)" stopOpacity="1" />
-              <stop offset="100%" stopColor="var(--diag-glow-sky)" stopOpacity="0" />
-            </radialGradient>
-            <filter id={`sh-${uid}`} x="-8%" y="-8%" width="116%" height="124%">
-              <feDropShadow
-                dx="0"
-                dy="5"
-                stdDeviation="8"
-                floodColor="#0f172a"
-                floodOpacity="0.08"
-              />
-            </filter>
             {(Object.keys(TONE_COLOR) as Tone[]).map((tone) => (
               <marker
                 key={tone}
@@ -119,76 +124,62 @@ export function DiagramFrame({
                 viewBox="0 0 10 10"
                 refX="8.5"
                 refY="5"
-                markerWidth="6.5"
-                markerHeight="6.5"
+                markerWidth="5.5"
+                markerHeight="5.5"
                 orient="auto-start-reverse">
-                <path d="M0 1.4L9 5L0 8.6z" fill={TONE_COLOR[tone].main} />
+                <path d="M0 1.6L8.8 5L0 8.4z" fill={TONE_COLOR[tone].main} />
               </marker>
             ))}
           </defs>
 
-          <rect x="0" y="0" width={width} height={height} rx="15" fill="var(--diag-bg)" />
-          <rect x="0" y="0" width={width} height={height} rx="15" fill={`url(#dot-${uid})`} />
-          <rect x="0" y="0" width={width} height={height} rx="15" fill={`url(#glow-e-${uid})`} />
-          <rect x="0" y="0" width={width} height={height} rx="15" fill={`url(#glow-c-${uid})`} />
+          <rect x="0" y="0" width={width} height={height} fill="var(--diag-bg)" />
 
-          {/* Header */}
+          {/* Minimalist Header */}
           <text
             x="28"
             y="34"
             fontFamily={FONT_SANS}
-            fontSize="16.5"
+            fontSize="15.5"
             fontWeight="700"
+            letterSpacing="-0.2"
             fill="var(--diag-text)">
             {title}
           </text>
           {subtitle && (
             <text
               x="28"
-              y="53"
+              y="52"
               fontFamily={FONT_SANS}
-              fontSize="11.2"
-              fontWeight="450"
+              fontSize="11"
+              fontWeight="400"
               fill="var(--diag-text-subtle)">
               {subtitle}
             </text>
           )}
 
-          {legend && legend.length > 0 && (
-            <g transform={`translate(${width - 28}, 36)`}>
-              {(() => {
-                let offset = 0;
-                return [...legend].reverse().map((item, i) => {
-                  const approxW = Math.max(54, item.label.length * 9.2 + 28);
-                  offset += approxW;
-                  const x = -offset;
-                  return (
-                    <g key={i} transform={`translate(${x}, 0)`}>
-                      <line
-                        x1="0"
-                        y1="-4"
-                        x2="20"
-                        y2="-4"
-                        stroke={TONE_COLOR[item.tone].main}
-                        strokeWidth="2.5"
-                        strokeDasharray={item.dashed ? '4 3' : undefined}
-                        strokeLinecap="round"
-                      />
-                      <text
-                        x="26"
-                        y="0"
-                        fontFamily={FONT_SANS}
-                        fontSize="10.5"
-                        fontWeight="500"
-                        fill="var(--diag-text-muted)">
-                        {item.label}
-                      </text>
-                    </g>
-                  );
-                });
-              })()}
+          {legendLayout.map(({item, x}, i) => (
+            <g key={i} transform={`translate(${x}, 35)`}>
+              <line
+                x1="0"
+                y1="-4"
+                x2="18"
+                y2="-4"
+                stroke={TONE_COLOR[item.tone].main}
+                strokeWidth="2"
+                strokeDasharray={item.dashed ? '4 3' : undefined}
+                strokeLinecap="round"
+              />
+              <text
+                x="24"
+                y="0"
+                fontFamily={FONT_SANS}
+                fontSize="10.8"
+                fontWeight="500"
+                fill="var(--diag-text-muted)">
+                {item.label}
+              </text>
             </g>
-          )}
+          ))}
 
           <line
             x1="28"
@@ -229,6 +220,8 @@ export function GroupZone({
   dashed = false,
 }: GroupZoneProps): ReactNode {
   const c = TONE_COLOR[tone];
+  const badgeW = badge ? Math.max(52, estimateWidth(badge, 9.2) + 16) : 0;
+
   return (
     <g>
       <rect
@@ -236,31 +229,30 @@ export function GroupZone({
         y={y}
         width={w}
         height={h}
-        rx="14"
+        rx="10"
         fill="var(--diag-zone-bg)"
-        stroke={tone === 'neutral' ? 'var(--diag-zone-border)' : c.main}
-        strokeOpacity={tone === 'neutral' ? 1 : 0.45}
-        strokeWidth="1.25"
-        strokeDasharray={dashed ? '6 4' : undefined}
+        stroke="var(--diag-zone-border)"
+        strokeWidth="1"
+        strokeDasharray={dashed ? '5 4' : undefined}
       />
       <text
         x={x + 14}
-        y={y + 21}
+        y={y + 20}
         fontFamily={FONT_SANS}
-        fontSize="11.2"
-        fontWeight="700"
+        fontSize="11"
+        fontWeight="650"
         fill={tone === 'neutral' ? 'var(--diag-text-muted)' : c.text}>
         {label}
       </text>
       {badge && (
         <Pill
-          x={x + w - 12 - Math.max(52, badge.length * 7.8 + 18)}
-          y={y + 8}
-          w={Math.max(52, badge.length * 7.8 + 18)}
+          x={x + w - 12 - badgeW}
+          y={y + 7}
+          w={badgeW}
           h={18}
           label={badge}
           tone={tone}
-          fontSize={9.2}
+          fontSize={9}
         />
       )}
     </g>
@@ -296,71 +288,70 @@ export function NodeCard({
   accent = 'top',
   align = 'center',
   subtle = false,
-  titleSize = 12.2,
-  lineSize = 10.2,
+  titleSize = 12,
+  lineSize = 10,
   monoLine = false,
 }: NodeCardProps): ReactNode {
-  const uid = useDiagramUid();
   const c = TONE_COLOR[tone];
   const lineCount = lines.length;
   const hasBadge = Boolean(badge);
   const badgeH = hasBadge ? 20 : 0;
-  const contentH = badgeH + titleSize + 6 + lineCount * (lineSize + 5);
-  const startY = y + Math.max(14, (h - contentH) / 2);
-  const tx = align === 'center' ? x + w / 2 : x + (accent === 'left' ? 18 : 14);
+  const contentH = badgeH + titleSize + 5 + lineCount * (lineSize + 5);
+  const startY = y + Math.max(12, (h - contentH) / 2);
+  const tx = align === 'center' ? x + w / 2 : x + (accent === 'left' ? 16 : 14);
   const anchor = align === 'center' ? 'middle' : 'start';
 
+  // Restrained editorial borders: emphasize only key states while keeping neutral cards calm.
+  const isAccentBorder = tone === 'emerald' || tone === 'rose' || tone === 'amber';
+
   return (
-    <g filter={subtle ? undefined : `url(#sh-${uid})`}>
+    <g>
       <rect
         x={x}
         y={y}
         width={w}
         height={h}
-        rx="11"
+        rx="8"
         fill={subtle ? 'var(--diag-card-subtle)' : 'var(--diag-card)'}
-        stroke={tone === 'neutral' ? 'var(--diag-card-border)' : c.main}
-        strokeOpacity={tone === 'neutral' ? 1 : subtle ? 0.45 : 0.68}
-        strokeWidth={subtle ? 1 : 1.35}
+        stroke={isAccentBorder ? c.main : 'var(--diag-card-border)'}
+        strokeOpacity={isAccentBorder ? 0.55 : 1}
+        strokeWidth="1"
       />
-      {accent === 'top' && tone !== 'neutral' && (
-        <rect x={x + 14} y={y} width={Math.max(16, w - 28)} height="3.2" rx="1.6" fill={c.main} />
+      {accent === 'top' && isAccentBorder && (
+        <rect x={x + 12} y={y} width={Math.max(16, w - 24)} height="2" rx="1" fill={c.main} />
       )}
       {accent === 'left' && tone !== 'neutral' && (
         <rect
-          x={x + 8}
+          x={x + 6}
           y={y + 12}
-          width="3.5"
+          width="2.5"
           height={Math.max(12, h - 24)}
-          rx="1.8"
+          rx="1.25"
           fill={c.main}
+          opacity={0.85}
         />
       )}
-      {badge && (
-        <g>
-          {(() => {
-            const bw = Math.min(w - 20, Math.max(46, badge.length * 7.6 + 18));
-            const bx = align === 'center' ? x + (w - bw) / 2 : tx;
-            return (
-              <Pill
-                x={bx}
-                y={startY - 2}
-                w={bw}
-                h={17}
-                label={badge}
-                tone={tone}
-                fontSize={9}
-              />
-            );
-          })()}
-        </g>
-      )}
+      {badge && (() => {
+        const bw = Math.min(w - 20, Math.max(44, estimateWidth(badge, 9) + 14));
+        const bx = align === 'center' ? x + (w - bw) / 2 : tx;
+        return (
+          <Pill
+            x={bx}
+            y={startY - 2}
+            w={bw}
+            h={16}
+            label={badge}
+            tone={tone}
+            fontSize={8.8}
+          />
+        );
+      })()}
       <text
         x={tx}
         y={startY + badgeH + titleSize * 0.85}
         fontFamily={FONT_SANS}
         fontSize={titleSize}
-        fontWeight="700"
+        fontWeight="650"
         fill="var(--diag-text)"
         textAnchor={anchor}>
         {title}
@@ -369,11 +360,11 @@ export function NodeCard({
         <text
           key={i}
           x={tx}
-          y={startY + badgeH + titleSize + 8 + i * (lineSize + 5) + lineSize * 0.6}
+          y={startY + badgeH + titleSize + 7 + i * (lineSize + 5) + lineSize * 0.6}
           fontFamily={monoLine ? FONT_MONO : FONT_SANS}
           fontSize={lineSize}
-          fontWeight="450"
-          fill="var(--diag-text-muted)"
+          fontWeight="400"
+          fill="var(--diag-text-subtle)"
           textAnchor={anchor}>
           {line}
         </text>
@@ -398,14 +389,14 @@ export function Pill({
   x,
   y,
   w,
-  h = 20,
+  h = 19,
   label,
   tone = 'neutral',
-  fontSize = 9.5,
+  fontSize = 9.2,
   mono = false,
   centered = false,
 }: PillProps): ReactNode {
-  const estW = w ?? Math.max(42, estimateWidth(label, fontSize) + 16);
+  const estW = w ?? Math.max(40, estimateWidth(label, fontSize) + 14);
   const rx = centered ? x - estW / 2 : x;
   const ry = centered ? y - h / 2 : y;
   const isNeutral = tone === 'neutral';
@@ -418,10 +409,10 @@ export function Pill({
         y={ry}
         width={estW}
         height={h}
-        rx={h / 2}
+        rx="5"
         fill={isNeutral ? 'var(--diag-pill-bg)' : c.soft}
         stroke={isNeutral ? 'var(--diag-pill-border)' : c.main}
-        strokeOpacity={isNeutral ? 1 : 0.65}
+        strokeOpacity={isNeutral ? 1 : 0.35}
         strokeWidth="1"
       />
       <text
@@ -429,21 +420,13 @@ export function Pill({
         y={ry + h / 2 + fontSize * 0.34}
         fontFamily={mono ? FONT_MONO : FONT_SANS}
         fontSize={fontSize}
-        fontWeight="650"
+        fontWeight="600"
         fill={isNeutral ? 'var(--diag-pill-text)' : c.text}
         textAnchor="middle">
         {label}
       </text>
     </g>
   );
-}
-
-function estimateWidth(text: string, fontSize: number): number {
-  let width = 0;
-  for (const ch of text) {
-    width += ch.charCodeAt(0) > 127 ? fontSize * 1.02 : fontSize * 0.58;
-  }
-  return Math.ceil(width);
 }
 
 export interface ArrowProps {
@@ -485,22 +468,24 @@ export function Arrow({
         x2={x2}
         y2={y2}
         stroke={TONE_COLOR[tone].main}
-        strokeWidth="2"
-        strokeDasharray={dashed ? '5 4' : undefined}
+        strokeWidth="1.5"
+        strokeDasharray={dashed ? '4 3.5' : undefined}
         strokeLinecap="round"
         markerEnd={`url(#arr-${tone}-${uid})`}
         markerStart={both ? `url(#arr-${tone}-${uid})` : undefined}
       />
       {label && (
-        <Pill
-          x={mx}
-          y={my}
-          h={18}
-          label={label}
-          tone={labelTone ?? tone}
-          fontSize={9}
-          centered
-        />
+        <g>
+          <Pill
+            x={mx}
+            y={my}
+            h={17}
+            label={label}
+            tone={labelTone ?? 'neutral'}
+            fontSize={8.8}
+            centered
+          />
+        </g>
       )}
     </g>
   );
@@ -534,8 +519,8 @@ export function CurvedArrow({
         d={d}
         fill="none"
         stroke={TONE_COLOR[tone].main}
-        strokeWidth="2"
-        strokeDasharray={dashed ? '5 4' : undefined}
+        strokeWidth="1.5"
+        strokeDasharray={dashed ? '4 3.5' : undefined}
         strokeLinecap="round"
         markerEnd={`url(#arr-${tone}-${uid})`}
         markerStart={both ? `url(#arr-${tone}-${uid})` : undefined}
@@ -544,10 +529,10 @@ export function CurvedArrow({
         <Pill
           x={labelX}
           y={labelY}
-          h={18}
+          h={17}
           label={label}
-          tone={labelTone ?? tone}
-          fontSize={9}
+          tone={labelTone ?? 'neutral'}
+          fontSize={8.8}
           centered
         />
       )}
@@ -627,7 +612,7 @@ export function SequenceDiagram({
   });
 
   const topActorsY = 86;
-  const actorH = 48;
+  const actorH = 46;
   const startY = topActorsY + actorH + 22;
   const totalStepsH = stepHeights.reduce((a, b) => a + b, 0);
   const bottomActorsY = startY + totalStepsH + 14;
@@ -649,8 +634,8 @@ export function SequenceDiagram({
             x2={cx}
             y2={bottomActorsY}
             stroke="var(--diag-line)"
-            strokeOpacity="0.45"
-            strokeWidth="1.5"
+            strokeOpacity="0.4"
+            strokeWidth="1"
             strokeDasharray="4 4"
           />
         );
@@ -670,9 +655,9 @@ export function SequenceDiagram({
               title={a.label}
               lines={a.sublabel ? [a.sublabel] : []}
               tone={a.tone ?? 'neutral'}
-              accent="top"
-              titleSize={11.5}
-              lineSize={9.4}
+              accent="none"
+              titleSize={11.2}
+              lineSize={9.2}
             />
             <NodeCard
               x={bx}
@@ -681,9 +666,9 @@ export function SequenceDiagram({
               h={actorH}
               title={a.label}
               tone={a.tone ?? 'neutral'}
-              accent="top"
+              accent="none"
               subtle
-              titleSize={11}
+              titleSize={10.8}
             />
           </g>
         );
@@ -696,8 +681,6 @@ export function SequenceDiagram({
         curY += h;
 
         if (s.kind === 'divider') {
-          const tone = s.tone ?? 'sky';
-          const c = TONE_COLOR[tone];
           return (
             <g key={idx}>
               <rect
@@ -705,19 +688,18 @@ export function SequenceDiagram({
                 y={y + 4}
                 width={width - 64}
                 height="24"
-                rx="6"
-                fill={c.soft}
-                stroke={c.main}
-                strokeOpacity="0.4"
+                rx="5"
+                fill="var(--diag-card-subtle)"
+                stroke="var(--diag-card-border)"
                 strokeWidth="1"
               />
               <text
                 x={width / 2}
                 y={y + 20}
                 fontFamily={FONT_SANS}
-                fontSize="10.2"
-                fontWeight="700"
-                fill={c.text}
+                fontSize="10"
+                fontWeight="650"
+                fill="var(--diag-text-muted)"
                 textAnchor="middle">
                 {s.label}
               </text>
@@ -740,18 +722,18 @@ export function SequenceDiagram({
                 y={y + 3}
                 width={Math.max(120, clampedW)}
                 height="26"
-                rx="7"
+                rx="5"
                 fill={c.soft}
                 stroke={c.main}
-                strokeOpacity="0.6"
+                strokeOpacity="0.35"
                 strokeWidth="1"
               />
               <text
                 x={clampedX + Math.max(120, clampedW) / 2}
                 y={y + 20}
                 fontFamily={FONT_SANS}
-                fontSize="9.8"
-                fontWeight="600"
+                fontSize="9.6"
+                fontWeight="550"
                 fill={c.text}
                 textAnchor="middle">
                 {s.label}
@@ -768,30 +750,29 @@ export function SequenceDiagram({
           return (
             <g key={idx}>
               <path
-                d={`M ${cx} ${y + 8} H ${cx + 28} V ${y + 28} H ${cx + 6}`}
+                d={`M ${cx} ${y + 8} H ${cx + 26} V ${y + 28} H ${cx + 6}`}
                 fill="none"
                 stroke={c.main}
-                strokeWidth="1.8"
+                strokeWidth="1.5"
               />
-              <circle cx={cx + 5} cy={y + 28} r="2.8" fill={c.main} />
+              <circle cx={cx + 5} cy={y + 28} r="2.5" fill={c.main} />
               <rect
                 x={cx + 34}
                 y={y + 6}
                 width={Math.min(width - cx - 50, labelW)}
                 height="24"
-                rx="6"
+                rx="5"
                 fill="var(--diag-card)"
-                stroke={c.main}
-                strokeOpacity="0.55"
+                stroke="var(--diag-card-border)"
                 strokeWidth="1"
               />
               <text
                 x={cx + 44}
-                y={y + 22}
+                y={y + 21.5}
                 fontFamily={FONT_SANS}
-                fontSize="9.6"
-                fontWeight="600"
-                fill="var(--diag-text)">
+                fontSize="9.4"
+                fontWeight="550"
+                fill="var(--diag-text-muted)">
                 {s.label}
               </text>
             </g>
@@ -805,7 +786,7 @@ export function SequenceDiagram({
         const lineY = y + (s.sublabel ? 30 : 26);
         const midX = (x1 + x2) / 2;
         const text = `${msgNum}. ${s.label}`;
-        const pillW = Math.max(60, estimateWidth(text, 9.6) + 18);
+        const pillW = Math.max(60, estimateWidth(text, 9.2) + 18);
 
         return (
           <g key={idx}>
@@ -821,10 +802,10 @@ export function SequenceDiagram({
               x={midX}
               y={lineY - 14}
               w={pillW}
-              h={18}
+              h={17}
               label={text}
-              tone={tone}
-              fontSize={9.4}
+              tone="neutral"
+              fontSize={9.2}
               centered
             />
             {s.sublabel && (
@@ -832,7 +813,7 @@ export function SequenceDiagram({
                 x={midX}
                 y={lineY + 14}
                 fontFamily={FONT_SANS}
-                fontSize="9.2"
+                fontSize="9"
                 fill="var(--diag-text-subtle)"
                 textAnchor="middle">
                 {s.sublabel}

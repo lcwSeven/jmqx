@@ -28,42 +28,38 @@
   --jmqx-accent-cyan: #0284c7;
   --jmqx-accent-cyan-soft: rgba(2, 132, 199, 0.1);
 
-  /* Branded SVG diagram palette (light) */
-  --diag-bg: #ffffff;
-  --diag-border: #d0d7de;
-  --diag-dot: #e5eaf0;
-  --diag-divider: rgba(208, 215, 222, 0.72);
-  --diag-shadow-color: rgba(15, 23, 42, 0.08);
+  /* Minimalist editorial SVG diagram palette (light) */
+  --diag-bg: #fafbfc;
+  --diag-border: #e2e8f0;
+  --diag-divider: #e2e8f0;
   --diag-card: #ffffff;
-  --diag-card-subtle: #f6f8fa;
-  --diag-card-border: #d8dee6;
-  --diag-zone-bg: rgba(241, 245, 249, 0.72);
+  --diag-card-subtle: #f3f5f8;
+  --diag-card-border: #dbe2ea;
+  --diag-zone-bg: #f4f6f9;
   --diag-zone-border: #cbd5e1;
-  --diag-text: #1f2328;
-  --diag-text-muted: #4b5563;
-  --diag-text-subtle: #57606a;
-  --diag-pill-bg: #f0f4f8;
-  --diag-pill-border: #cbd5e1;
-  --diag-pill-text: #1f2328;
-  --diag-line: #64748b;
-  --diag-glow-emerald: rgba(5, 150, 105, 0.08);
-  --diag-glow-sky: rgba(2, 132, 199, 0.07);
+  --diag-text: #0f172a;
+  --diag-text-muted: #475569;
+  --diag-text-subtle: #64748b;
+  --diag-pill-bg: #f1f5f9;
+  --diag-pill-border: #dbe2ea;
+  --diag-pill-text: #334155;
+  --diag-line: #94a3b8;
 
-  --diag-emerald: #059669;
-  --diag-emerald-soft: #d1fae5;
-  --diag-emerald-text: #065f46;
-  --diag-sky: #0284c7;
-  --diag-sky-soft: #e0f2fe;
-  --diag-sky-text: #075985;
-  --diag-violet: #7c3aed;
-  --diag-violet-soft: #ede9fe;
-  --diag-violet-text: #5b21b6;
+  --diag-emerald: #009c65;
+  --diag-emerald-soft: rgba(0, 156, 101, 0.09);
+  --diag-emerald-text: #00764d;
+  --diag-sky: #2563eb;
+  --diag-sky-soft: rgba(37, 99, 235, 0.08);
+  --diag-sky-text: #1d4ed8;
+  --diag-violet: #6366f1;
+  --diag-violet-soft: rgba(99, 102, 241, 0.08);
+  --diag-violet-text: #4338ca;
   --diag-amber: #d97706;
-  --diag-amber-soft: #fef3c7;
-  --diag-amber-text: #92400e;
-  --diag-rose: #e11d48;
-  --diag-rose-soft: #ffe4e6;
-  --diag-rose-text: #9f1239;
+  --diag-amber-soft: rgba(217, 119, 6, 0.09);
+  --diag-amber-text: #b45309;
+  --diag-rose: #dc2626;
+  --diag-rose-soft: rgba(220, 38, 38, 0.08);
+  --diag-rose-text: #b91c1c;
   --diag-neutral: #64748b;
   --diag-neutral-soft: #f1f5f9;
   --diag-neutral-text: #334155;
@@ -97,44 +93,40 @@
   --jmqx-accent-cyan: #38bdf8;
   --jmqx-accent-cyan-soft: rgba(56, 189, 248, 0.14);
 
-  /* Branded SVG diagram palette (dark) */
-  --diag-bg: #0f172a;
-  --diag-border: rgba(148, 163, 184, 0.24);
-  --diag-dot: rgba(148, 163, 184, 0.12);
-  --diag-divider: rgba(148, 163, 184, 0.22);
-  --diag-shadow-color: rgba(0, 0, 0, 0.42);
-  --diag-card: #162238;
-  --diag-card-subtle: #111b2e;
-  --diag-card-border: rgba(148, 163, 184, 0.26);
-  --diag-zone-bg: rgba(15, 23, 42, 0.58);
-  --diag-zone-border: rgba(148, 163, 184, 0.3);
+  /* Minimalist editorial SVG diagram palette (dark) */
+  --diag-bg: #0d1424;
+  --diag-border: rgba(148, 163, 184, 0.18);
+  --diag-divider: rgba(148, 163, 184, 0.18);
+  --diag-card: #131c31;
+  --diag-card-subtle: #0f172a;
+  --diag-card-border: rgba(148, 163, 184, 0.22);
+  --diag-zone-bg: rgba(15, 23, 42, 0.72);
+  --diag-zone-border: rgba(148, 163, 184, 0.24);
   --diag-text: #f1f5f9;
   --diag-text-muted: #cbd5e1;
   --diag-text-subtle: #94a3b8;
   --diag-pill-bg: #1e293b;
-  --diag-pill-border: rgba(148, 163, 184, 0.34);
+  --diag-pill-border: rgba(148, 163, 184, 0.28);
   --diag-pill-text: #e2e8f0;
-  --diag-line: #94a3b8;
-  --diag-glow-emerald: rgba(16, 201, 136, 0.12);
-  --diag-glow-sky: rgba(56, 189, 248, 0.1);
+  --diag-line: #64748b;
 
-  --diag-emerald: #10b981;
-  --diag-emerald-soft: rgba(16, 185, 129, 0.18);
+  --diag-emerald: #10c988;
+  --diag-emerald-soft: rgba(16, 201, 136, 0.14);
   --diag-emerald-text: #6ee7b7;
-  --diag-sky: #38bdf8;
-  --diag-sky-soft: rgba(56, 189, 248, 0.18);
-  --diag-sky-text: #7dd3fc;
-  --diag-violet: #a78bfa;
-  --diag-violet-soft: rgba(167, 139, 250, 0.18);
-  --diag-violet-text: #c4b5fd;
+  --diag-sky: #60a5fa;
+  --diag-sky-soft: rgba(96, 165, 250, 0.14);
+  --diag-sky-text: #93c5fd;
+  --diag-violet: #a5b4fc;
+  --diag-violet-soft: rgba(165, 180, 252, 0.14);
+  --diag-violet-text: #c7d2fe;
   --diag-amber: #fbbf24;
-  --diag-amber-soft: rgba(251, 191, 36, 0.18);
+  --diag-amber-soft: rgba(251, 191, 36, 0.14);
   --diag-amber-text: #fde68a;
   --diag-rose: #fb7185;
-  --diag-rose-soft: rgba(251, 113, 133, 0.18);
+  --diag-rose-soft: rgba(251, 113, 133, 0.14);
   --diag-rose-text: #fda4af;
   --diag-neutral: #94a3b8;
-  --diag-neutral-soft: rgba(148, 163, 184, 0.18);
+  --diag-neutral-soft: rgba(148, 163, 184, 0.14);
   --diag-neutral-text: #cbd5e1;
 }
 
@@ -142,15 +134,16 @@
   backdrop-filter: blur(12px);
 }
 
-.navbar__logo {
-  height: 34px;
-  margin-right: 0.45rem;
-  overflow: hidden;
+.navbar__brand {
+  margin-right: 1rem;
 }
 
-.navbar__logo img {
-  height: 34px;
-  width: 34px;
+.navbar__title {
+  font-weight: 800;
+  font-size: 1.2rem;
+  letter-spacing: -0.04em;
+  color: var(--jmqx-text-strong);
+  line-height: 1;
 }
 
 .navbar__link {
@@ -233,11 +226,6 @@
   border-top: 1px solid rgba(148, 163, 184, 0.14);
 }
 
-.footer__logo {
-  height: 36px;
-  width: 36px;
-}
-
 /* Mermaid diagrams container refinement */
 .docusaurus-mermaid-container {
   margin: 1.5rem 0;
@@ -247,15 +235,6 @@
   background: var(--jmqx-surface);
   overflow-x: auto;
   text-align: center;
-}
-
-/* Style docs version badge cleanly */
-.theme-doc-version-badge {
-  font-family: var(--ifm-font-family-monospace);
-  font-weight: 700;
-  border: 1px solid var(--jmqx-brand-border);
-  background: var(--jmqx-brand-soft);
-  color: var(--ifm-color-primary);
 }
 
 @media (forced-colors: active) {

@@ -73,6 +73,11 @@ const sidebars: SidebarsConfig = {
         'best-practices/benchmarks-and-tuning',
         'best-practices/configuration-reference',
         'best-practices/developer-and-contributing',
+        {
+          type: 'link',
+          label: 'REST API Reference',
+          href: '/api',
+        },
       ],
     },
   ],
