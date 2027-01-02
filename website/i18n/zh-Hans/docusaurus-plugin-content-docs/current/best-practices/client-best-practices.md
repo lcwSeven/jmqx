@@ -24,7 +24,7 @@ JMQX 严格遵循 MQTT 会话唯一性约束：同一时刻不能有两个存活
 
 当 Broker 节点重启、执行 `POST /api/v2/node/drain` 优雅摘流或发生瞬时网络抖动时，大量设备会同时掉线。若客户端采用固定重连间隔（如“每秒重试一次”），整个集群将在同一时间波峰涌入并触发 `jmqx.broker.rateLimit.connect.*` 限流（参见 [限流与流控](../features/rate-limiting-and-flow-control.md)）。
 
-推荐使用**带封顶的指数退避 + 全抖动（Full Jitter）**策略，将重连流量平滑打散：
+推荐使用 **带封顶的指数退避 + 全抖动（Full Jitter）** 策略，将重连流量平滑打散：
 
 ```python
 import random

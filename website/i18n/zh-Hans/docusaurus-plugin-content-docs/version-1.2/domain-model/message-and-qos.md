@@ -4,7 +4,7 @@ title: "消息与 QoS"
 description: "深入了解 JMQX 的 QoS 0/1/2 握手流程、BrokerInflightManager 时间轮重试、主题别名压缩、MQTT 5.0 元数据属性以及请求/响应模式。"
 ---
 
-**消息（Message）**由应用载荷、目标主题、服务质量等级（QoS）以及可选的元数据属性组成。JMQX 支持通过 `maxQos` 统一限制最高 QoS，使用 `O(1)` 哈希时间轮驱动飞行消息重试，并端到端透传 MQTT 5.0 属性。
+**消息（Message）** 由应用载荷、目标主题、服务质量等级（QoS）以及可选的元数据属性组成。JMQX 支持通过 `maxQos` 统一限制最高 QoS，使用 `O(1)` 哈希时间轮驱动飞行消息重试，并端到端透传 MQTT 5.0 属性。
 
 ## 理解 QoS 等级
 

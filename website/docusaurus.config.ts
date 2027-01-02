@@ -112,10 +112,11 @@ const config: Config = {
       },
       items: [
         {
-          type: 'docSidebar',
-          sidebarId: 'docsSidebar',
+          type: 'docsVersionDropdown',
           position: 'right',
           label: 'Docs',
+          versions: ['1.2', 'current'],
+          dropdownActiveClassDisabled: false,
         },
         {
           to: '/api',
@@ -126,11 +127,6 @@ const config: Config = {
           to: '/docs/quick-start/download',
           label: 'Download',
           position: 'right',
-        },
-        {
-          type: 'docsVersionDropdown',
-          position: 'right',
-          dropdownActiveClassDisabled: true,
         },
         {
           type: 'localeDropdown',

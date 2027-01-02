@@ -1,34 +1,13 @@
 import type {ReactNode} from 'react';
 import Link from '@docusaurus/Link';
 import Translate, {translate} from '@docusaurus/Translate';
-import useBaseUrl from '@docusaurus/useBaseUrl';
-import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
-import ThemedImage from '@theme/ThemedImage';
 import Layout from '@theme/Layout';
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 import CodeBlock from '@theme/CodeBlock';
 import Heading from '@theme/Heading';
+import HomeBusinessDiagram from '@site/src/components/HomeBusinessDiagram';
 import styles from './index.module.css';
-
-function ArchitecturePreview(): ReactNode {
-  const {i18n} = useDocusaurusContext();
-  const isZh = i18n.currentLocale === 'zh-Hans';
-  const lightSrc = useBaseUrl(isZh ? 'img/architecture-zh-light.svg' : 'img/architecture-light.svg');
-  const darkSrc = useBaseUrl(isZh ? 'img/architecture-zh-dark.svg' : 'img/architecture-dark.svg');
-  return (
-    <div className={styles.archFrame}>
-      <ThemedImage
-        sources={{light: lightSrc, dark: darkSrc}}
-        alt={translate({
-          id: 'homepage.arch.alt',
-          message: 'JMQX Core and Replicant distributed cluster architecture',
-        })}
-        className={styles.archImg}
-      />
-    </div>
-  );
-}
 
 const VALUE_CARDS = [
   {
@@ -140,9 +119,6 @@ export default function Home(): ReactNode {
       })}>
       <header className={styles.hero}>
         <div className={styles.heroInner}>
-          <Link className={styles.releasePill} to="/docs/quick-start/download">
-            <span>v1.2.0 · Java 25 LTS · Apache 2.0</span>
-          </Link>
           <Heading as="h1" className={styles.heroTitle}>
             <Translate id="homepage.hero.title.prefix">The Open-Source </Translate>
             <span className={styles.heroAccent}>
@@ -166,7 +142,9 @@ export default function Home(): ReactNode {
               <Translate id="homepage.hero.ctaApi">REST API</Translate>
             </Link>
           </div>
-          <ArchitecturePreview />
+          <div className={styles.archFrame}>
+            <HomeBusinessDiagram />
+          </div>
         </div>
       </header>
 

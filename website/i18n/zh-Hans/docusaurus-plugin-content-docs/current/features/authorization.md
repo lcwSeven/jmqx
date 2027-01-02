@@ -4,7 +4,7 @@ title: "授权（ACL）与黑名单"
 description: "通过超级用户规则、50 万级缓存、每通道保序异步 ACL 校验、file/redis/http 后端以及集群同步黑名单实现主题级 PUBLISH/SUBSCRIBE 权限控制。"
 ---
 
-授权回答的是登录之后的下一个问题：**设备连上后，可以向哪些主题发布或订阅？** JMQX 在认证之后执行主题级权限控制（`PUBLISH` 与 `SUBSCRIBE`），并在 `CONNECT` 认证**之前**先执行集群同步的**黑名单（Blacklist）**拦截。
+授权回答的是登录之后的下一个问题：**设备连上后，可以向哪些主题发布或订阅？** JMQX 在认证之后执行主题级权限控制（`PUBLISH` 与 `SUBSCRIBE`），并在 `CONNECT` 认证**之前**先执行集群同步的 **黑名单（Blacklist）** 拦截。
 
 ## 授权管线 {#acl-pipeline}
 
@@ -56,7 +56,7 @@ jmqx:
 
 ### 1. 文件（`file`）
 
-从 `jmqx.acl.file.path`（默认 `acl-rules.txt`）加载规则，按**首条匹配生效（first-match wins）**顺序评估。空行和 `#` 注释会被忽略；主题过滤器 `*` 会归一化为 `#`。
+从 `jmqx.acl.file.path`（默认 `acl-rules.txt`）加载规则，按 **首条匹配生效（first-match wins）** 顺序评估。空行和 `#` 注释会被忽略；主题过滤器 `*` 会归一化为 `#`。
 
 格式：`<allow|deny> <publish|subscribe|*> <username|*> <topicFilter>`
 

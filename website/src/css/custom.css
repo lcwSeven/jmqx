@@ -145,12 +145,12 @@
 .navbar__logo {
   height: 34px;
   margin-right: 0.45rem;
+  overflow: hidden;
 }
 
 .navbar__logo img {
   height: 34px;
   width: 34px;
-  display: block;
 }
 
 .navbar__link {
