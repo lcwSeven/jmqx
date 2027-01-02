@@ -32,7 +32,7 @@ jobs:
           ITERS="${{ github.event.inputs.iterations || '2' }}"
           ./mvnw -B -pl jmqx-bench exec:java \
             -Dexec.mainClass=org.openjdk.jmh.Main \
-            -Dexec.args="BrokerHotPathBenchmark -f 1 -wi 1 -i ${ITERS} -r 500ms -w 500ms -rf json -rff jmh-result.json"
+            -Dexec.args="BrokerHotPathBenchmark -f 1 -wi 1 -i ${ITERS} -r 500ms -w 500ms -rf json -rff ${{ github.workspace }}/jmh-result.json"
 
       - name: Publish summary and enforce regression floors
         run: |
@@ -47,7 +47,7 @@ jobs:
               "ruleSqlEvaluate": 0.2,
           }
 
-          with open("jmqx-bench/jmh-result.json", encoding="utf-8") as fh:
+          with open("jmh-result.json", encoding="utf-8") as fh:
               data = json.load(fh)
 
           lines = [
