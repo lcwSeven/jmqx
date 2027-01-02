@@ -28,10 +28,10 @@
         <netty.version>4.2.22.Final</netty.version>
         <caffeine.version>3.2.0</caffeine.version>
         <lettuce.version>6.5.5.RELEASE</lettuce.version>
-        <jackson.version>2.18.2</jackson.version>
-        <micrometer.version>1.14.5</micrometer.version>
+        <jackson.version>2.23.1</jackson.version>
+        <micrometer.version>1.18.1</micrometer.version>
         <okhttp.version>4.12.0</okhttp.version>
-        <slf4j.version>2.0.13</slf4j.version>
+        <slf4j.version>2.0.20</slf4j.version>
         <logback.version>1.4.14</logback.version>
         <snakeyaml.version>2.2</snakeyaml.version>
         <junit.jupiter.version>5.10.2</junit.jupiter.version>
@@ -217,7 +217,7 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-compiler-plugin</artifactId>
-                    <version>3.14.0</version>
+                    <version>3.16.0</version>
                     <configuration>
                         <release>${maven.compiler.release}</release>
                         <parameters>true</parameters>
@@ -226,7 +226,7 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>3.5.2</version>
+                    <version>3.7.0</version>
                     <configuration>
                         <useModulePath>false</useModulePath>
                         <argLine>@{argLine} --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED</argLine>
