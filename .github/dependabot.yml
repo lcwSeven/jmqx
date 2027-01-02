@@ -18,6 +18,12 @@ updates:
           - "io.micrometer:*"
       testing:
         dependency-type: "development"
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
     ignore:
       - dependency-name: "org.apache.kafka:kafka-clients"
         update-types: ["version-update:semver-major"]
@@ -40,7 +46,6 @@ updates:
       day: "monday"
     open-pull-requests-limit: 3
     ignore:
+      # Base images are intentionally pinned to Java 25 LTS and Maven 3.9.11 (matching .mvn/wrapper)
       - dependency-name: "maven"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "eclipse-temurin"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
