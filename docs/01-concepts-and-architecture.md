@@ -5,9 +5,10 @@
 JMQX 的核心目标是：
 
 - 纯 Java 打造的高性能分布式 MQTT Broker，对 Java 工程师友好，易于维护与二次开发
-- 支持插件化鉴权与桥接能力
-- 通过 Core/Replicant 架构支持连接规模扩展
-- 通过 Raft 保证元数据强一致
+- 支持插件化鉴权、桥接以及零运行时依赖 `jmqx-spi` 扩展框架
+- 通过 Core/Replicant 架构支持连接规模弹性扩展
+- 通过 SOFAJRaft Multi-Raft 分片（`routeShards` / `sessionShards`）保证元数据强一致，本地状态统一由嵌入式 RocksDB 持久化
+- 内置 SQL 规则引擎、实时日志追踪、Prometheus/Grafana 可观测性与 OpenAPI 3.0.3 REST 接口
 
 ## 2. 关键概念
 
@@ -68,10 +69,16 @@ Replicant 节点负责：
 - 取消了本地伪提交 fallback
 - Replicant 断链后采用延迟清理策略，避免短暂抖动误删路由
 
-## 5. 模块责任边界
+## 5. 模块责任边界（全 10 个 Maven 模块）
 
-- `jmqx-core`：业务逻辑（会话、路由、消息处理）
-- `jmqx-cluster`：一致性与同步协议（Raft + Netty）
-- `jmqx-transport`：接入层协议与连接生命周期
-- `jmqx-app`：装配和启动配置
+- `jmqx-spi`：零运行时依赖扩展契约（`BrokerLifecycleHook`、`MessageBridgePlugin`、`RuleSinkPlugin`）
+- `jmqx-common`：通用配置模型、指标与基础工具
+- `jmqx-protocol`：MQTT 3.1.1 / 5.0 编解码、属性持久化与主题校验
+- `jmqx-rule`：SQL 规则解析编译、微批异步执行与内置 Sink 抽象
+- `jmqx-plugin`：Auth / ACL / Bridge / Kafka / RocketMQ / JDBC / Webhook / SPI 适配器
+- `jmqx-cluster`：一致性与同步协议（SOFAJRaft Multi-Raft 分片 + Netty 多路复用）
+- `jmqx-core`：Broker 核心（会话、路由、共享订阅、Retained、Will、日志追踪）
+- `jmqx-transport`：原生网络接入层（`io_uring` / Epoll / KQueue / NIO）与 WebSocket
+- `jmqx-bench`：端到端压测工具与 JMH 关键路径微基准（`BrokerHotPathBenchmark`）
+- `jmqx-app`：装配启动、配置合并、Web 控制台、REST API v1/v2 与优雅排水
 

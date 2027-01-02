@@ -22,10 +22,11 @@
 - **功能特性**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#features
 - **部署与运维**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#deployment
 - **最佳实践**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#best-practices
+- **SPI 插件指南**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#spi-plugins（[docs/SPI_GUIDE.md](docs/SPI_GUIDE.md)）
+- **Kubernetes 与 Helm**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#kubernetes
 - **配置参考**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#config
 - **架构设计文档（开发者向）**：[docs/10-architecture-design.md](docs/10-architecture-design.md)
 - **REST API 契约（OpenAPI 3.0.3）**：[docs/openapi.yaml](docs/openapi.yaml)
-- **SPI 扩展指南**：[docs/SPI_GUIDE.md](docs/SPI_GUIDE.md)
 - **JMH 微基准测试**：[jmqx-bench/README.md](jmqx-bench/README.md)
 - **更新日志**：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)（中文）· [CHANGELOG.md](CHANGELOG.md)（English，主版本）— 当前版本 **v1.2.0**（新增 `jmqx-spi` 插件体系与示例工程、官方 Helm Chart、OpenAPI 3.0.3、JMH 微基准与完整 CI 门禁）
 
@@ -39,10 +40,19 @@
 
 ## 30 秒快速开始
 
+### 预构建 Docker 镜像（最快体验）
+
+```bash
+docker run -d --name jmqx \
+  -p 1883:1883 -p 8083:8083 -p 18081:18081 \
+  -v jmqx-data:/opt/jmqx/data \
+  ghcr.io/lcwseven/jmqx:1.2.0
+```
+
 ### Docker Compose（推荐）
 
 ```bash
-# 单机启动（本地构建；后续新版本发布后可直接拉取 ghcr.io/lcwseven/jmqx）
+# 单机启动（本地构建，或直接指定已发布的 JMQX_IMAGE=ghcr.io/lcwseven/jmqx:1.2.0）
 docker compose up -d --build
 
 # 同时拉起 Prometheus + Grafana 监控面板（http://127.0.0.1:3000）
@@ -52,7 +62,7 @@ docker compose --profile monitoring up -d --build
 docker compose -f deploy/docker/docker-compose.cluster.yml up -d --build
 ```
 
-发布工作流会自动为新 tag 构建并推送 `linux/amd64` + `linux/arm64` 多架构镜像到 `ghcr.io/lcwseven/jmqx`（可通过 `JMQX_IMAGE=ghcr.io/lcwseven/jmqx:<tag>` 指定镜像）。
+`linux/amd64` + `linux/arm64` 多架构镜像已发布至 `ghcr.io/lcwseven/jmqx:1.2.0`，后续新版本 tag 也会由发布工作流自动构建推送（可通过 `JMQX_IMAGE=ghcr.io/lcwseven/jmqx:<tag>` 指定镜像）。
 
 镜像以非特权用户 `jmqx`（uid 1000）运行，并自带基于管理端 `/healthz` 的 `HEALTHCHECK`。命名卷会自动获得正确的属主；绑定挂载宿主机目录时需先让其对 uid 1000 可写（`mkdir -p data && sudo chown -R 1000:1000 data`），Kubernetes 卷需设置 `fsGroup: 1000`（清单中已设置）。控制台密码在首次启动时随机生成并在日志中打印一次，可通过 `JMQX_ADMIN_PASSWORD`（Compose）或 `-Djmqx.admin.auth.password`（JAR）自行指定。
 

@@ -19,14 +19,13 @@ JMQX 是一个基于 Java + Netty 的 MQTT Broker，目标是提供一套可读�
 
 JMQX 当前已经具备比较完整的 MQTT Broker 基础能力。
 
-### 2.1 MQTT 接入能力
+### 2.1 MQTT 接入与协议能力
 
-JMQX 支持常见的客户端接入方式：
+JMQX 支持主流物联网接入方式与完整的 MQTT 3.1.1 / 5.0 协议特性：
 
-- MQTT TCP
-- MQTT over WebSocket
-
-这意味着它既适合设备直连，也适合浏览器或前端页面通过 WebSocket 方式接入。
+- MQTT TCP（`1883`）与 MQTTS TLS（`8883`）
+- MQTT over WebSocket（`8083`）与 WSS TLS（`8084`）
+- 主题别名（Topic Alias）、接收上限流控（Receive Maximum）、延迟遗嘱（Will Delay）、订阅标识符、No Local、Retain As Published、共享订阅（`$share` 两级轮询）与消息过期
 
 ### 2.2 Broker 核心能力
 
@@ -121,19 +120,23 @@ JMQX 还支持将消息桥接到外部系统。
 
 这让 JMQX 不只是一个设备接入 Broker，也可以作为消息中转层接入企业内部数据平台。
 
-### 2.8 内嵌管理后台
+### 2.8 SQL 规则引擎、日志追踪与 SPI 扩展（v1.2）
+
+- **SQL 规则引擎**：支持 `SELECT / WHERE` 与常用内置函数过滤转换消息，异步微批转发至 `republish`、`kafka`、`jdbc`（MySQL / PostgreSQL）、`webhook` 或 `log` 目标，支持热更新与集群同步
+- **实时日志追踪（Log Tracing）**：按 `clientid`、`topic` 或 `ip` 动态追踪连接与消息事件，通过控制台或 `/api/v2/traces` 实时检索
+- **SPI 插件框架（`jmqx-spi`）**：零运行时依赖 Java 25 契约，通过 `ServiceLoader` 扩展 `BrokerLifecycleHook`、`MessageBridgePlugin` 与 `RuleSinkPlugin`（示例见 `examples/spi-plugin-demo`）
+- **API 契约与可观测**：提供 OpenAPI 3.0.3（`docs/openapi.yaml`）、Prometheus `/metrics`、Grafana 大盘、`/healthz` / `/readyz` 探针与官方 Helm Chart
+
+### 2.9 内嵌管理后台
 
 JMQX 自带一个内嵌管理页面，不依赖单独前端部署。
 
 当前后台主要支持：
 
-- 集群概览
-- 客户端列表
-- 黑名单
-- ACL 鉴权
-- 连接鉴权
-- 内置数据库用户管理
-- 桥接配置
+- 集群概览与节点运维（含优雅排水）
+- 客户端列表、踢下线与实时日志追踪
+- 黑名单、ACL 鉴权、连接鉴权与内置数据库用户管理
+- SQL 规则引擎与桥接配置
 
 对于本地调试、测试环境和中小规模部署来说，这种内嵌式管理体验会非常直接。
 
@@ -183,13 +186,18 @@ Replicant 节点主要负责：
 - 运维控制能力
 
 第三，工程结构清晰。  
-模块边界比较明确：
+模块边界明确（共 10 个 Maven 模块）：
 
-- `jmqx-core`：Broker 核心
-- `jmqx-cluster`：一致性与同步协议
-- `jmqx-transport`：网络接入层
-- `jmqx-plugin`：Auth / ACL / Bridge 插件
-- `jmqx-app`：启动装配与管理后台
+- `jmqx-spi`：零运行时依赖扩展契约（Hook / Bridge / RuleSink SPI）
+- `jmqx-common`：通用配置、指标与基础工具
+- `jmqx-protocol`：MQTT 3.1.1 / 5.0 编解码与校验
+- `jmqx-rule`：SQL 规则解析编译与微批执行引擎
+- `jmqx-plugin`：Auth / ACL / Bridge / 规则 Sink 与 SPI 适配器
+- `jmqx-cluster`：一致性与同步协议（Multi-Raft + Netty）
+- `jmqx-core`：Broker 核心（会话、路由、存储、日志追踪）
+- `jmqx-transport`：原生网络接入层（`io_uring` / Epoll / KQueue / NIO）
+- `jmqx-bench`：端到端压测工具与 JMH 关键路径微基准
+- `jmqx-app`：启动装配、管理后台与 REST API v1/v2
 
 ## 5. 如何快速上手
 
@@ -198,16 +206,24 @@ Replicant 节点主要负责：
 - JDK 25
 - Maven 3.9+
 
-### 5.2 编译项目
+### 5.2 快速启动（Docker / Compose / Helm / 源码）
 
 ```bash
-mvn -DskipTests compile
-```
+# 方式 1：直接拉取已发布的多架构镜像
+docker run -d --name jmqx \
+  -p 1883:1883 -p 8083:8083 -p 18081:18081 \
+  -v jmqx-data:/opt/jmqx/data \
+  ghcr.io/lcwseven/jmqx:1.2.0
 
-### 5.3 启动 Broker
+# 方式 2：Docker Compose（含 Prometheus + Grafana 监控面板）
+docker compose --profile monitoring up -d --build
 
-```bash
-mvn -pl jmqx-app -am exec:java
+# 方式 3：Kubernetes 官方 Helm Chart
+helm install jmqx oci://ghcr.io/lcwseven/charts/jmqx --version 1.2.0 -n jmqx --create-namespace
+
+# 方式 4：本地源码编译与开发态启动
+./mvnw -DskipTests compile
+./mvnw -pl jmqx-app -am exec:java
 ```
 
 默认入口：

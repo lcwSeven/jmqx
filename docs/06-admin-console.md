@@ -79,7 +79,26 @@ JMQX 管理页面是 `jmqx-app` 的内嵌控制台，目标是提供：
 - 插件链、缓存时间、启用状态可配置
 - 鉴权链/ACL 链只在**首次启动**（管理状态库为空）时从本地配置（如 `jmqx.auth.chain`）导入，之后以管理状态库中保存的配置为准并同步到各节点。因此修改 `-Djmqx.auth.chain` / YAML 对已有数据目录不生效，请在控制台「连接鉴权配置页」修改，或换一个新的数据目录
 
-## 5. 接口总览（/api/v1）
+### 4.4 SQL 规则引擎（v1.2）
+
+- 可视化创建、编辑、启停与删除 SQL 规则，实时展示 `evaluated / matched / failed` 与各 Sink 的 `delivered / dropped / deadLetter` 指标
+- 支持 `republish`、`webhook`、`kafka`、`jdbc`、`log` 以及通过 `jmqx-spi` 注册的自定义 Sink
+
+### 4.5 实时日志追踪（Log Tracing，v1.2）
+
+- 支持按 `clientid`、`topic` 或 `ip` 创建临时追踪规则，设置持续时间与载荷格式（`text` / `hex`）
+- 在线检索、按事件类型过滤、停止、清空并删除追踪日志，便于定位客户端接入与投递异常
+
+### 4.6 节点运维与优雅排水（Node Ops，v1.2）
+
+- 实时查看当前节点角色、JDK 版本、连接/会话数、堆内存使用与活跃集群成员租约列表
+- 提供带确认弹窗的优雅排水面板，按指定速率（`ratePerSecond`）平滑迁移 MQTT 5.0 连接
+
+## 5. 接口总览（`/api/v1` 与 `/api/v2`）
+
+完整 REST API v2 契约见 [docs/openapi.yaml](openapi.yaml)（OpenAPI 3.0.3，已由 `OpenApiSpecContractTest` 自动校验）。
+
+### 5.1 控制面 v1（`/api/v1`）
 
 | 接口 | 方法 | 用途 |
 |---|---|---|
@@ -94,6 +113,21 @@ JMQX 管理页面是 `jmqx-app` 的内嵌控制台，目标是提供：
 | `/security/config` | GET/PUT | 查询/更新 ACL 与 AUTH 配置 |
 | `/cluster/config` | GET/PUT | 查询/保存集群部署配置 |
 | `/cluster/full-config` | GET | 查询完整配置 |
+
+### 5.2 运维与规则 v2（`/api/v2`）
+
+| 接口 | 方法 | 用途 |
+|---|---|---|
+| `/api/v2/status` | GET | 当前节点状态、JDK 版本、连接/会话、堆内存、排水状态与规则/追踪计数 |
+| `/api/v2/cluster/members` | GET | 活跃集群成员租约列表 |
+| `/api/v2/rules` | GET / POST | 查询全部 SQL 规则指标 / 校验并创建或更新规则（集群同步） |
+| `/api/v2/rules/{id}` | DELETE | 删除指定规则并释放 Sink 资源 |
+| `/api/v2/node/drain` | GET / POST | 查询排水进度 / 启动限速优雅排水 |
+| `/api/v2/traces` | GET / POST | 查询全部追踪规则 / 创建日志追踪规则（`clientid` / `topic` / `ip`） |
+| `/api/v2/traces/{name}` | GET / DELETE | 获取追踪规则摘要 / 删除追踪规则 |
+| `/api/v2/traces/{name}/logs` | GET | 检索追踪日志（支持 `search`、`event`、`limit` 参数） |
+| `/api/v2/traces/{name}/stop` | POST / PUT | 停止指定追踪规则 |
+| `/api/v2/traces/{name}/clear` | POST | 清空指定追踪规则缓存日志 |
 
 ## 6. 数据打通与生效范围
 

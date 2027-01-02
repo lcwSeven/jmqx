@@ -8,22 +8,67 @@
 
 ## 2. 部署模式
 
-## 2.1 单机模式
+### 2.1 单机快速体验（Docker / Compose / 发行包）
 
-适用于开发、自测、小规模接入。
-
-启动：
+1. **预构建多架构镜像（`linux/amd64` / `linux/arm64`）**：
 
 ```bash
-mvn -pl jmqx-app -am exec:java
+docker run -d --name jmqx \
+  -p 1883:1883 -p 8083:8083 -p 18081:18081 \
+  -v jmqx-data:/opt/jmqx/data \
+  ghcr.io/lcwseven/jmqx:1.2.0
 ```
 
-## 2.2 集群模式（Core + Replicant）
+> 容器以非特权用户 `jmqx`（uid `1000`）运行。使用命名卷会自动获得正确属主；若绑定宿主机目录，请先执行 `mkdir -p data && sudo chown -R 1000:1000 data`。
 
-推荐拓扑：
+2. **Docker Compose（含可选监控与集群栈）**：
 
-- Core：3 台
-- Replicant：按接入规模扩容
+```bash
+# 单机启动
+docker compose up -d --build
+
+# 单机 + Prometheus (:9090) + Grafana (:3000)
+docker compose --profile monitoring up -d --build
+
+# 本地 3 Core + 1 Replicant 集群
+docker compose -f deploy/docker/docker-compose.cluster.yml up -d --build
+```
+
+3. **GitHub Release 发行包（需 JDK 25）**：
+
+```bash
+curl -LO https://github.com/lcwSeven/jmqx/releases/download/v1.2.0/jmqx-v1.2.0.tar.gz
+curl -LO https://github.com/lcwSeven/jmqx/releases/download/v1.2.0/SHA256SUMS.txt
+sha256sum -c SHA256SUMS.txt
+tar -xzf jmqx-v1.2.0.tar.gz && cd jmqx-v1.2.0
+java -Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders \
+  --add-opens=java.base/java.util=ALL-UNNAMED \
+  --add-opens=java.base/java.lang=ALL-UNNAMED \
+  -jar jmqx-app.jar
+```
+
+4. **开发态启动**：
+
+```bash
+./mvnw -pl jmqx-app -am exec:java
+```
+
+### 2.2 集群模式（Core + Replicant / Helm Chart）
+
+生产 Kubernetes 推荐使用官方 Helm Chart（OCI 制品已推送至 GHCR）：
+
+```bash
+helm install jmqx oci://ghcr.io/lcwseven/charts/jmqx --version 1.2.0 \
+  -n jmqx --create-namespace \
+  --set pdb.enabled=true \
+  --set serviceMonitor.enabled=true \
+  --set replicant.autoscaling.enabled=true
+```
+
+手动部署时推荐拓扑：
+
+- Core：3 台（独立低时延 SSD，挂载持久化卷并设置 `fsGroup: 1000`）
+- Replicant：按接入规模弹性扩容（配合 HPA 与 `preStop` 优雅排水）
 
 启动顺序：
 
@@ -46,7 +91,14 @@ mvn -pl jmqx-app -am exec:java
 - `jmqx.cluster.netty.reconnectBackoffMs`：避免过低导致抖动风暴
 - `jmqx.cluster.netty.ackBatchSize` 与 `ackFlushIntervalMs`：平衡实时性与吞吐
 
-## 4. 可观测性建议
+## 4. 可观测性与探针
+
+内建健康探针与 Prometheus 指标端点（端口 `18081`）：
+
+- `GET /healthz`：存活探针（返回 `200 {"status":"UP"}`）
+- `GET /readyz`：就绪探针（排水期间自动返回 `503 {"status":"DRAINING",...}`）
+- `GET /metrics`：Prometheus 指标导出（含 `jmqx_*` 与 `jvm_*`）
+- `POST /api/v2/node/drain`：触发限速优雅排水（平滑迁移 MQTT 5.0 连接）
 
 上线至少补齐以下监控：
 
@@ -56,6 +108,7 @@ mvn -pl jmqx-app -am exec:java
 - 元数据重放滞后（Replicant lastAppliedLogIndex）
 - ACK 积压与 in-flight 事件窗口
 - 共享订阅慢消费者淘汰次数
+- ZGC 最大停顿（`jvm_gc_pause_seconds_max`）与鉴权错误速率（`jmqx_security_auth_error`）
 
 ## 5. 常见排障流程
 
@@ -84,15 +137,17 @@ mvn -pl jmqx-app -am exec:java
 解决：
 
 - Maven 启动使用 `.mvn/jvm.config`（已内置）
-- IDE 启动增加 VM 参数：
+- Fat JAR 或 IDE 启动需同时添加以下 VM 参数：
   - `--add-opens=java.base/java.util=ALL-UNNAMED`
+  - `--add-opens=java.base/java.lang=ALL-UNNAMED`
 
 ## 6. 升级与变更建议
 
-1. 先灰度 Replicant，再滚动 Core
+1. 先灰度 Replicant，再滚动 Core；每次下线前通过 `POST /api/v2/node/drain` 平滑排水（Kubernetes `preStop` 已自动触发）
 2. 保持 `initialConf` 与现网成员管理策略一致
-3. 升级前做一次快照与配置备份
+3. 默认 `jmqx.cluster.raft.snapshotIntervalSecs=0`（Raft 快照已默认关闭，元数据通过日志重放重建）；升级前请在节点停止或排水完成后备份本地数据目录（`jmqx.storage.rocksdb.path` 及配置）
 4. 升级后优先验证：
+   - `/healthz`、`/readyz` 与 `/metrics`
    - 元数据写入链路
    - 共享订阅投递链路
    - 节点下线清理链路

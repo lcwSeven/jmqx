@@ -2,6 +2,21 @@
 
 本文档用于指导 JMQX 从“可用原型”演进到“企业级可交付产品”。
 
+## 0. v1.2.0 实际落地对照（Plan vs Actual）
+
+| 能力域 | 计划阶段 | v1.2.0 状态 | 实际交付 / 说明 |
+| :--- | :--- | :--- | :--- |
+| 崩溃恢复与 Raft 故障切换测试 | P0 / P1 | **已完成** | `BrokerRestartRecoveryIntegrationTest`（QoS 1/2、Will、Retained、离线队列无损重启恢复）与 `SofaJraftClusterFailoverTest`（3 节点真选主、Leader 宕机切换、日志重放） |
+| 质量门禁与测试覆盖率 | P0 / P1 | **已完成** | 全量 **221/221** 测试通过，JaCoCo 总行覆盖率 **65.7%**（`ci.yml` 已设 60% 门禁），内置 Spotless / Checkstyle / CodeQL |
+| 可观测性与探针 | P0 | **已完成** | `/healthz`、`/readyz`、Prometheus `/metrics`、`deploy/monitoring/` ServiceMonitor 与 Grafana 大盘 |
+| 云原生部署交付 | P0 | **已完成** | 多架构镜像 `ghcr.io/lcwseven/jmqx:1.2.0`、官方 Helm Chart（`oci://ghcr.io/lcwseven/charts/jmqx:1.2.0`）、Compose 监控/集群编排与优雅排水 |
+| 管理面安全与 API 契约 | P0 / P1 | **已完成** | 会话 Token 登录、登录失败锁定、CSRF/路径穿越防护、TLS、`docs/openapi.yaml`（OpenAPI 3.0.3 + 契约测试） |
+| SPI 插件生态 | P1 | **已完成** | 零运行时依赖 `jmqx-spi` 模块 + `examples/spi-plugin-demo` 独立示例工程 |
+| 性能基准回归 CI | P1 | **已完成** | `jmqx-bench` JMH `BrokerHotPathBenchmark` + `.github/workflows/bench.yml` 定时/手动回归阈值门禁 |
+| 72h 长稳压测与容量报告 | P0 | **待推进（v1.3+）** | 需独立长稳压测环境持续运行并产出 P99 与资源曲线报告 |
+| 细粒度 RBAC 与配置回滚 | P1 | **待推进（v1.3+）** | 当前已具备单管理员/超级用户与规则热更新，细粒度权限与变更审计回滚待补齐 |
+| 多租户、OpenTelemetry Trace 与灾备 | P2 | **规划中（v1.3+）** | 配额隔离、全链路 Trace 与跨机房容灾演练 |
+
 ## 1. 目标与范围
 
 ### 1.1 总体目标

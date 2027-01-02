@@ -22,11 +22,12 @@ All guides, deployment playbooks, tuning best practices, and configuration refer
 - **Features Guide**: https://lcwseven.github.io/jmqx/docs.html#features
 - **Deployment & Ops**: https://lcwseven.github.io/jmqx/docs.html#deployment
 - **Best Practices**: https://lcwseven.github.io/jmqx/docs.html#best-practices
+- **SPI Plugin Guide**: https://lcwseven.github.io/jmqx/docs.html#spi-plugins ([docs/SPI_GUIDE.md](docs/SPI_GUIDE.md))
+- **Kubernetes & Helm**: https://lcwseven.github.io/jmqx/docs.html#kubernetes
 - **Configuration Reference**: https://lcwseven.github.io/jmqx/docs.html#config
 - **Changelog**: [CHANGELOG.md](CHANGELOG.md) (English, primary) · [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) (简体中文) — current release **v1.2.0** (`jmqx-spi` plugin framework, official Helm chart, OpenAPI 3.0.3, JMH benchmarks, and CI quality gates)
 - **Architecture Design (Contributors)**: [docs/10-architecture-design.md](docs/10-architecture-design.md)
 - **REST API (OpenAPI 3.0.3)**: [docs/openapi.yaml](docs/openapi.yaml)
-- **SPI Extension Guide**: [docs/SPI_GUIDE.md](docs/SPI_GUIDE.md)
 - **JMH Microbenchmarks**: [jmqx-bench/README.md](jmqx-bench/README.md)
 
 ## Key Capabilities
@@ -38,6 +39,15 @@ All guides, deployment playbooks, tuning best practices, and configuration refer
 - **SQL Rule Engine & Cloud-Native Operations**: Filter and transform device messages with SQL and forward straight to Kafka, MySQL/PostgreSQL, Webhooks, or MQTT topics; includes Web Console, Prometheus `/metrics`, REST API v2, and zero-downtime rolling upgrades.
 
 ## 30-Second Quick Start
+
+### Pre-built Docker Image (Fastest)
+
+```bash
+docker run -d --name jmqx \
+  -p 1883:1883 -p 8083:8083 -p 18081:18081 \
+  -v jmqx-data:/opt/jmqx/data \
+  ghcr.io/lcwseven/jmqx:1.2.0
+```
 
 ### Docker Compose (Recommended)
 
