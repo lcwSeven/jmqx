@@ -8,6 +8,7 @@ JMQX 的重要功能变更与架构调整都记录在这里。更新日志以[�
 
 ### 新增
 
+- **Raft 真实压缩快照与日志截断**：新增确定性分片状态机 `CompactedMetadataState`（覆盖全部 10 个元数据命名空间，`session.client` `online` 采用有界 LRU，排除一次性 `kick`/`auth_cache_evict`）与原子写入 + CRC32 校验的 `MetadataSnapshotCodec`（`jmqx-metadata-snapshot.bin`，突破 64 KB `writeUTF` 限制）；已完整接入 `SofaJraftConsensusEngine` 与 `SofaJraftMetadataCommandGateway`（含 `InstallSnapshot` 过期条目补偿删除），默认开启 `snapshotIntervalSecs: 1800` 并暴露 `jmqx_cluster_raft_snapshot_*` Prometheus 指标，配套 `CompactedMetadataStateAndCodecTest` 与 `SofaJraftSnapshotAndChaosTest`。
 - **崩溃恢复与 Raft 故障切换测试**：新增 `BrokerRestartRecoveryIntegrationTest`（覆盖 QoS 1/2、Will、Retained、持久会话与离线队列的 RocksDB 重启无损恢复）、`AsyncStoresAndDispatcherTest` 以及 `SofaJraftClusterFailoverTest`（真实 3 节点选主、复制、Leader 宕机切换与重启日志重放）。
 - **测试覆盖率强化与 CI 门禁**：新增 `BrokerPropertiesTest`、`RocksDbAdminStateStoreAndCodecTest`、`BuiltInDatabaseUserServiceTest`、`JmqxMetadataProjectionHandlersTest` 与 `AdminApiV1EndToEndTest`（共 221 项测试通过，JaCoCo 总行覆盖率由 54.6% 提升至 65.7%）；新增 `.github/workflows/bench.yml`（JMH 定时/手动回归工作流）并在 `ci.yml` 中启用 60% 总行覆盖率门禁。
 

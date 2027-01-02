@@ -238,6 +238,7 @@ public class JmqxApplication {
                 asyncClusterDispatcher.queueSize()
             ));
         }
+        metricsRegistry.bindRaftSnapshotMetrics(metadataRuntime.snapshotMetricsSupplier());
         adminPanelServer.setMetricsRegistry(metricsRegistry);
         adminPanelServer.setDrainController(drainController);
         adminPanelServer.setApiV2Router(apiV2Router);
@@ -461,12 +462,16 @@ public class JmqxApplication {
         MetadataCommandGateway gateway,
         MetadataReplicator replicator,
         ClusterMetadataCommandApplier commandApplier,
-        Consumer<String> nodeDownHandler
+        Consumer<String> nodeDownHandler,
+        java.util.function.Supplier<com.jmqx.cluster.consensus.ConsensusSnapshotMetrics> snapshotMetricsSupplier
     ) {
         MetadataRuntime {
             gateway = Objects.requireNonNull(gateway, "gateway");
             replicator = Objects.requireNonNull(replicator, "replicator");
             commandApplier = Objects.requireNonNull(commandApplier, "commandApplier");
+            snapshotMetricsSupplier = snapshotMetricsSupplier == null
+                ? () -> com.jmqx.cluster.consensus.ConsensusSnapshotMetrics.EMPTY
+                : snapshotMetricsSupplier;
         }
     }
 

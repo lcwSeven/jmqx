@@ -172,7 +172,7 @@ java -cp "jmqx-bench/target/classes:$(cat jmqx-bench/target/bench.cp)" \\
       <tr><td><code>jmqx.cluster.dispatch.async.queueCapacity</code> / <code>workerCount</code></td><td><code>100000</code> / <code>4</code></td><td>跨节点异步转发队列容量与工作线程数</td></tr>
       <tr><td><code>jmqx.cluster.raft.groupId</code> / <code>routeShards</code> / <code>sessionShards</code></td><td><code>jmqx-metadata</code> / <code>4</code> / <code>4</code></td><td>集群状态组 ID，以及用于路由和会话复制的集群状态分区数</td></tr>
       <tr><td><code>jmqx.cluster.raft.serverId</code> / <code>initialConf</code></td><td><code>127.0.0.1:17800</code></td><td>本节点集群复制通信地址与初始成员列表（不可使用 <code>0.0.0.0</code>）</td></tr>
-      <tr><td><code>jmqx.cluster.raft.electionTimeoutMs</code> / <code>snapshotIntervalSecs</code></td><td><code>1000</code> / <code>0</code></td><td>主节点选举超时（ms）与状态快照间隔（秒；<code>0</code> 为关闭——元数据由 Raft 日志回放重建，快照会被引擎拒绝）</td></tr>
+      <tr><td><code>jmqx.cluster.raft.electionTimeoutMs</code> / <code>snapshotIntervalSecs</code></td><td><code>1000</code> / <code>1800</code></td><td>主节点选举超时（ms）与压缩状态机快照/日志截断周期（秒；设为 <code>0</code> 关闭周期性快照）</td></tr>
     </tbody>
   </table>
 </div>

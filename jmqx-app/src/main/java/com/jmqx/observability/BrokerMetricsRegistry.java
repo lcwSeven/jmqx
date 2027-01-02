@@ -17,6 +17,7 @@
 package com.jmqx.observability;
 
 import com.jmqx.broker.core.SecurityPipelineMetrics;
+import com.jmqx.cluster.consensus.ConsensusSnapshotMetrics;
 import com.jmqx.cluster.membership.ClusterMembershipRegistry;
 import com.jmqx.rule.RuleEngine;
 import com.jmqx.session.SessionRegistry;
@@ -42,6 +43,7 @@ public final class BrokerMetricsRegistry implements AutoCloseable {
     private final JvmGcMetrics jvmGcMetrics;
     private final Supplier<SecurityPipelineMetrics.Snapshot> securityMetricsSupplier;
     private volatile Supplier<ClusterForwardMetricsSnapshot> clusterForwardMetricsSupplier;
+    private volatile Supplier<ConsensusSnapshotMetrics> raftSnapshotMetricsSupplier;
 
     public BrokerMetricsRegistry(
         String nodeId,
@@ -171,6 +173,29 @@ public final class BrokerMetricsRegistry implements AutoCloseable {
         Gauge.builder("jmqx.cluster.forward.queue.size", supplier, s -> {
             ClusterForwardMetricsSnapshot snap = s.get();
             return snap == null ? 0 : snap.queueSize();
+        }).strongReference(true).register(this.registry);
+    }
+
+    public void bindRaftSnapshotMetrics(Supplier<ConsensusSnapshotMetrics> supplier) {
+        if (supplier == null) {
+            return;
+        }
+        this.raftSnapshotMetricsSupplier = supplier;
+        Gauge.builder("jmqx.cluster.raft.snapshot.save.success", supplier, s -> {
+            ConsensusSnapshotMetrics snap = s.get();
+            return snap == null ? 0 : snap.saveSuccessCount();
+        }).strongReference(true).register(this.registry);
+        Gauge.builder("jmqx.cluster.raft.snapshot.save.failure", supplier, s -> {
+            ConsensusSnapshotMetrics snap = s.get();
+            return snap == null ? 0 : snap.saveFailureCount();
+        }).strongReference(true).register(this.registry);
+        Gauge.builder("jmqx.cluster.raft.snapshot.load.success", supplier, s -> {
+            ConsensusSnapshotMetrics snap = s.get();
+            return snap == null ? 0 : snap.loadSuccessCount();
+        }).strongReference(true).register(this.registry);
+        Gauge.builder("jmqx.cluster.raft.snapshot.entries", supplier, s -> {
+            ConsensusSnapshotMetrics snap = s.get();
+            return snap == null ? 0 : snap.lastSnapshotEntries();
         }).strongReference(true).register(this.registry);
     }
 

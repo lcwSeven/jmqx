@@ -28,10 +28,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JmqxConfigMappersTest {
     private static final String NO_LOCAL_KEY = "jmqx.broker.publish.noLocalEnabled";
+    private static final String SNAPSHOT_INTERVAL_KEY = "jmqx.cluster.raft.snapshotIntervalSecs";
 
     @AfterEach
     void clearSystemProperties() {
         System.clearProperty(NO_LOCAL_KEY);
+        System.clearProperty(SNAPSHOT_INTERVAL_KEY);
     }
 
     @Test
@@ -59,5 +61,17 @@ class JmqxConfigMappersTest {
         List<String> chain = JmqxConfigMappers.resolveAuthChain(properties);
 
         assertEquals(List.of("http", "redis"), chain);
+    }
+
+    @Test
+    void shouldDefaultRaftSnapshotIntervalTo1800AndAllowDisabling() {
+        ClusterSettings defaults =
+            JmqxConfigMappers.loadClusterSettings(JmqxConfig.loadDefault());
+        assertEquals(1800, defaults.raftSnapshotIntervalSecs());
+
+        System.setProperty(SNAPSHOT_INTERVAL_KEY, "0");
+        ClusterSettings disabled =
+            JmqxConfigMappers.loadClusterSettings(JmqxConfig.loadDefault());
+        assertEquals(0, disabled.raftSnapshotIntervalSecs());
     }
 }

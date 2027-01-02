@@ -145,7 +145,7 @@ helm install jmqx oci://ghcr.io/lcwseven/charts/jmqx --version 1.2.0 \
 
 1. 先灰度 Replicant，再滚动 Core；每次下线前通过 `POST /api/v2/node/drain` 平滑排水（Kubernetes `preStop` 已自动触发）
 2. 保持 `initialConf` 与现网成员管理策略一致
-3. 默认 `jmqx.cluster.raft.snapshotIntervalSecs=0`（Raft 快照已默认关闭，元数据通过日志重放重建）；升级前请在节点停止或排水完成后备份本地数据目录（`jmqx.storage.rocksdb.path` 及配置）
+3. 默认 `jmqx.cluster.raft.snapshotIntervalSecs=1800`（每 30 分钟自动执行压缩状态机快照与 Raft 日志截断；`0` 表示关闭）；升级前请在节点停止或排水完成后备份本地数据目录（`jmqx.storage.rocksdb.path` 及 `jmqx.cluster.raft.dataPath`）
 4. 升级后优先验证：
    - `/healthz`、`/readyz` 与 `/metrics`
    - 元数据写入链路

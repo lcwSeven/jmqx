@@ -172,7 +172,7 @@ java -cp "jmqx-bench/target/classes:$(cat jmqx-bench/target/bench.cp)" \\
       <tr><td><code>jmqx.cluster.dispatch.async.queueCapacity</code> / <code>workerCount</code></td><td><code>100000</code> / <code>4</code></td><td>Cross-node async forwarding queue capacity and worker threads</td></tr>
       <tr><td><code>jmqx.cluster.raft.groupId</code> / <code>routeShards</code> / <code>sessionShards</code></td><td><code>jmqx-metadata</code> / <code>4</code> / <code>4</code></td><td>Cluster state group ID and number of cluster state partitions for routing and session replication</td></tr>
       <tr><td><code>jmqx.cluster.raft.serverId</code> / <code>initialConf</code></td><td><code>127.0.0.1:17800</code></td><td>Replication address and initial cluster members (must not be <code>0.0.0.0</code>)</td></tr>
-      <tr><td><code>jmqx.cluster.raft.electionTimeoutMs</code> / <code>snapshotIntervalSecs</code></td><td><code>1000</code> / <code>0</code></td><td>Leader election timeout (ms) and state snapshot interval (seconds; <code>0</code> disables it — metadata is rebuilt by replaying the Raft log and snapshots are refused by the engine)</td></tr>
+      <tr><td><code>jmqx.cluster.raft.electionTimeoutMs</code> / <code>snapshotIntervalSecs</code></td><td><code>1000</code> / <code>1800</code></td><td>Leader election timeout (ms) and compacted state machine snapshot / log truncation interval (seconds; set <code>0</code> to disable periodic snapshots)</td></tr>
     </tbody>
   </table>
 </div>

@@ -40,4 +40,8 @@ public interface ConsensusEngine extends MetadataCommandGateway, MetadataReplica
     default String leaderEndpoint() {
         return leaderEndpoint(null);
     }
+
+    default ConsensusSnapshotMetrics snapshotMetrics() {
+        return ConsensusSnapshotMetrics.EMPTY;
+    }
 }

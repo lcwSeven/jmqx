@@ -45,8 +45,11 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -72,6 +75,8 @@ public final class SofaJraftConsensusEngine implements ConsensusEngine {
     private final Object applyLock = new Object();
     private final AtomicBoolean started = new AtomicBoolean(false);
     private final ConcurrentMap<String, ShardHandle> shards = new ConcurrentHashMap<>();
+    private final SnapshotCounters snapshotCounters = new SnapshotCounters();
+    private volatile ExecutorService snapshotExecutor;
     private volatile RpcServer sharedRpcServer;
 
     public SofaJraftConsensusEngine(
@@ -90,8 +95,7 @@ public final class SofaJraftConsensusEngine implements ConsensusEngine {
         this.initialConf = initialConf;
         this.dataPath = (dataPath == null || dataPath.isBlank()) ? "data/raft-metadata" : dataPath;
         this.electionTimeoutMs = Math.max(300, electionTimeoutMs);
-        // 0 disables raft snapshots. The projections are in-memory and rebuilt by replaying the log,
-        // so an (empty) snapshot would only truncate log entries whose state was never persisted.
+        // 0 disables periodic snapshots; positive values enable compacted state machine snapshots and log truncation.
         this.snapshotIntervalSecs = Math.max(0, snapshotIntervalSecs);
         this.submitTimeoutMs = Math.max(300, submitTimeoutMs);
     }
@@ -118,11 +122,84 @@ public final class SofaJraftConsensusEngine implements ConsensusEngine {
     }
 
     @Override
+    public ConsensusSnapshotMetrics snapshotMetrics() {
+        return snapshotCounters.snapshot();
+    }
+
+    public int compactedEntryCount() {
+        int total = 0;
+        for (ShardHandle handle : shards.values()) {
+            total += handle.fsm().compactedSize();
+        }
+        return total;
+    }
+
+    public CompletableFuture<Boolean> triggerSnapshot(String groupId) {
+        CompletableFuture<Boolean> future = new CompletableFuture<>();
+        if (!started.get()) {
+            future.complete(false);
+            return future;
+        }
+        ShardHandle handle = shards.get(groupId);
+        if (handle == null || handle.node() == null) {
+            future.complete(false);
+            return future;
+        }
+        handle.node().snapshot((Closure) status -> {
+            if (status == null || status.isOk()) {
+                future.complete(true);
+                return;
+            }
+            LOG.warning(() -> "[CLUSTER][CORE][MULTI-RAFT] manual snapshot failed group=" + groupId
+                + ", code=" + status.getCode() + ", msg=" + status.getErrorMsg());
+            future.complete(false);
+        });
+        return future;
+    }
+
+    public CompletableFuture<Boolean> triggerSnapshots() {
+        if (!started.get() || shards.isEmpty()) {
+            return CompletableFuture.completedFuture(false);
+        }
+        List<CompletableFuture<Boolean>> futures = new ArrayList<>(shards.size());
+        for (String groupId : router.allGroupIds()) {
+            futures.add(triggerSnapshot(groupId));
+        }
+        return CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]))
+            .thenApply(ignored -> {
+                for (CompletableFuture<Boolean> future : futures) {
+                    if (!Boolean.TRUE.equals(future.join())) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+    }
+
+    public boolean transferLeadership(String groupId, String targetServerId) {
+        if (!started.get() || targetServerId == null || targetServerId.isBlank()) {
+            return false;
+        }
+        ShardHandle handle = shards.get(groupId);
+        if (handle == null || handle.node() == null) {
+            return false;
+        }
+        Status status = handle.node().transferLeadershipTo(JRaftUtils.getPeerId(targetServerId));
+        return status != null && status.isOk();
+    }
+
+    @Override
     public void start() {
         if (!started.compareAndSet(false, true)) {
             return;
         }
         try {
+            AtomicInteger threadSeq = new AtomicInteger(1);
+            this.snapshotExecutor = Executors.newFixedThreadPool(2, runnable -> {
+                Thread thread = new Thread(runnable, "jmqx-raft-snapshot-" + threadSeq.getAndIncrement());
+                thread.setDaemon(true);
+                return thread;
+            });
             PeerId peerId = JRaftUtils.getPeerId(serverId);
             Configuration conf = JRaftUtils.getConfiguration(initialConf);
             RpcServer rpcServer = RaftRpcServerFactory.createAndStartRaftRpcServer(peerId.getEndpoint());
@@ -134,8 +211,9 @@ public final class SofaJraftConsensusEngine implements ConsensusEngine {
                 Files.createDirectories(shardDir.resolve("meta"));
                 Files.createDirectories(shardDir.resolve("snapshot"));
 
+                ShardFsm fsm = new ShardFsm(shardGroupId, appliers, globalSequence, applyLock, snapshotExecutor, snapshotCounters);
                 NodeOptions options = new NodeOptions();
-                options.setFsm(new ShardFsm(shardGroupId, appliers, globalSequence, applyLock));
+                options.setFsm(fsm);
                 options.setInitialConf(conf);
                 options.setElectionTimeoutMs(electionTimeoutMs);
                 options.setSnapshotIntervalSecs(snapshotIntervalSecs);
@@ -150,10 +228,11 @@ public final class SofaJraftConsensusEngine implements ConsensusEngine {
 
                 RaftGroupService service = new RaftGroupService(shardGroupId, peerId, options, rpcServer, true);
                 Node node = service.start(false);
-                shards.put(shardGroupId, new ShardHandle(service, node));
+                shards.put(shardGroupId, new ShardHandle(service, node, fsm));
             }
             LOG.info(() -> "[CLUSTER][CORE][MULTI-RAFT] started groups=" + router.allGroupIds()
-                    + ", serverId=" + serverId + ", initialConf=" + initialConf + ", dataPath=" + dataPath);
+                    + ", serverId=" + serverId + ", initialConf=" + initialConf
+                    + ", snapshotIntervalSecs=" + snapshotIntervalSecs + ", dataPath=" + dataPath);
         } catch (Exception exception) {
             started.set(false);
             stopResources();
@@ -289,6 +368,16 @@ public final class SofaJraftConsensusEngine implements ConsensusEngine {
             }
         }
         for (ShardHandle handle : shards.values()) {
+            if (handle.node() != null) {
+                try {
+                    handle.node().join();
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        for (ShardHandle handle : shards.values()) {
             if (handle.service() != null) {
                 try {
                     handle.service().shutdown();
@@ -305,9 +394,42 @@ public final class SofaJraftConsensusEngine implements ConsensusEngine {
             } catch (Exception ignored) {
             }
         }
+        ExecutorService executor = this.snapshotExecutor;
+        this.snapshotExecutor = null;
+        if (executor != null) {
+            executor.shutdown();
+            try {
+                if (!executor.awaitTermination(5L, TimeUnit.SECONDS)) {
+                    executor.shutdownNow();
+                }
+            } catch (InterruptedException ignored) {
+                executor.shutdownNow();
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
-    private record ShardHandle(RaftGroupService service, Node node) {
+    private record ShardHandle(RaftGroupService service, Node node, ShardFsm fsm) {
+    }
+
+    private static final class SnapshotCounters {
+        private final AtomicLong saveSuccess = new AtomicLong();
+        private final AtomicLong saveFailure = new AtomicLong();
+        private final AtomicLong loadSuccess = new AtomicLong();
+        private final AtomicLong loadFailure = new AtomicLong();
+        private final AtomicLong lastEntries = new AtomicLong();
+        private final AtomicLong lastDurationMs = new AtomicLong();
+
+        ConsensusSnapshotMetrics snapshot() {
+            return new ConsensusSnapshotMetrics(
+                saveSuccess.get(),
+                saveFailure.get(),
+                loadSuccess.get(),
+                loadFailure.get(),
+                lastEntries.get(),
+                lastDurationMs.get()
+            );
+        }
     }
 
     private static final class ShardFsm extends StateMachineAdapter {
@@ -315,17 +437,28 @@ public final class SofaJraftConsensusEngine implements ConsensusEngine {
         private final List<MetadataLogApplier> appliers;
         private final AtomicLong globalSequence;
         private final Object applyLock;
+        private final ExecutorService snapshotExecutor;
+        private final SnapshotCounters snapshotCounters;
+        private final CompactedMetadataState state = new CompactedMetadataState();
 
         private ShardFsm(
             String groupId,
             List<MetadataLogApplier> appliers,
             AtomicLong globalSequence,
-            Object applyLock
+            Object applyLock,
+            ExecutorService snapshotExecutor,
+            SnapshotCounters snapshotCounters
         ) {
             this.groupId = groupId;
             this.appliers = appliers;
             this.globalSequence = globalSequence;
             this.applyLock = applyLock;
+            this.snapshotExecutor = snapshotExecutor;
+            this.snapshotCounters = snapshotCounters;
+        }
+
+        int compactedSize() {
+            return state.size();
         }
 
         @Override
@@ -337,14 +470,9 @@ public final class SofaJraftConsensusEngine implements ConsensusEngine {
                         if (command == null) {
                             continue;
                         }
+                        state.apply(command);
                         long seq = globalSequence.incrementAndGet();
-                        for (MetadataLogApplier applier : appliers) {
-                            try {
-                                applier.apply(seq, command);
-                            } catch (Exception exception) {
-                                LOG.log(Level.WARNING, "[CLUSTER][CORE][MULTI-RAFT] apply callback failed group=" + groupId, exception);
-                            }
-                        }
+                        dispatchToAppliers(seq, command);
                     }
                 }
                 Closure done = iterator.done();
@@ -356,24 +484,86 @@ public final class SofaJraftConsensusEngine implements ConsensusEngine {
         }
 
         /**
-         * Snapshots are refused on purpose. The state machine is a set of in-memory projections that is
-         * rebuilt by replaying the raft log on restart; reporting OK here without persisting anything
-         * made JRaft advance its snapshot index and truncate the log prefix, so every command before the
-         * snapshot was lost for good after a restart. Refusing keeps the log intact; set
-         * {@code snapshotIntervalSecs} to 0 to not even schedule the attempt.
+         * Captures the compacted shard state synchronously on the FSM thread, then serializes and
+         * fsyncs the CRC32-verified snapshot file asynchronously on {@code snapshotExecutor}.
          */
         @Override
         public void onSnapshotSave(SnapshotWriter writer, Closure done) {
-            done.run(new Status(RaftError.EINVAL, "snapshot not supported: state is rebuilt by replaying the raft log"));
+            long startNs = System.nanoTime();
+            CompactedMetadataState.SnapshotData snapshotData = state.captureSnapshot();
+            Path snapshotDir = Path.of(writer.getPath());
+            snapshotExecutor.execute(() -> {
+                try {
+                    MetadataSnapshotCodec.writeAtomic(snapshotDir, snapshotData);
+                    if (!writer.addFile(MetadataSnapshotCodec.SNAPSHOT_FILE_NAME)) {
+                        snapshotCounters.saveFailure.incrementAndGet();
+                        done.run(new Status(RaftError.EIO, "failed to register snapshot file"));
+                        return;
+                    }
+                    long elapsedMs = TimeUnit.NANOSECONDS.toMillis(Math.max(0L, System.nanoTime() - startNs));
+                    snapshotCounters.saveSuccess.incrementAndGet();
+                    snapshotCounters.lastEntries.set(snapshotData.commands().size());
+                    snapshotCounters.lastDurationMs.set(elapsedMs);
+                    LOG.info(() -> "[CLUSTER][CORE][MULTI-RAFT] snapshot saved group=" + groupId
+                        + ", entries=" + snapshotData.commands().size()
+                        + ", appliedCommands=" + snapshotData.appliedCommandCount()
+                        + ", durationMs=" + elapsedMs);
+                    done.run(Status.OK());
+                } catch (Exception exception) {
+                    snapshotCounters.saveFailure.incrementAndGet();
+                    LOG.log(Level.WARNING, "[CLUSTER][CORE][MULTI-RAFT] snapshot save failed group=" + groupId, exception);
+                    done.run(new Status(RaftError.EIO, "snapshot save failed: " + exception.getMessage()));
+                }
+            });
         }
 
         /**
-         * Only reached for a snapshot written by an older build. Those snapshots carry no state, so there
-         * is nothing to restore; the log after the snapshot index is replayed as usual.
+         * Verifies and loads the compacted snapshot, emitting compensating deletions for any stale
+         * entries absent from the incoming snapshot before replaying all live commands downstream.
          */
         @Override
         public boolean onSnapshotLoad(SnapshotReader reader) {
-            return true;
+            Path snapshotFile = Path.of(reader.getPath(), MetadataSnapshotCodec.SNAPSHOT_FILE_NAME);
+            if (reader.getFileMeta(MetadataSnapshotCodec.SNAPSHOT_FILE_NAME) == null
+                && !Files.exists(snapshotFile)
+                && (reader.listFiles() == null || reader.listFiles().isEmpty())) {
+                LOG.warning(() -> "[CLUSTER][CORE][MULTI-RAFT] legacy empty snapshot encountered group=" + groupId
+                    + "; continuing with log replay");
+                return true;
+            }
+            try {
+                CompactedMetadataState.SnapshotData loaded = MetadataSnapshotCodec.readVerified(snapshotFile);
+                synchronized (applyLock) {
+                    List<MetadataCommand> replay = state.replaceFromSnapshot(loaded);
+                    for (MetadataCommand command : replay) {
+                        if (command == null) {
+                            continue;
+                        }
+                        long seq = globalSequence.incrementAndGet();
+                        dispatchToAppliers(seq, command);
+                    }
+                }
+                snapshotCounters.loadSuccess.incrementAndGet();
+                snapshotCounters.lastEntries.set(loaded.commands().size());
+                LOG.info(() -> "[CLUSTER][CORE][MULTI-RAFT] snapshot loaded group=" + groupId
+                    + ", entries=" + loaded.commands().size()
+                    + ", appliedCommands=" + loaded.appliedCommandCount());
+                return true;
+            } catch (Exception exception) {
+                snapshotCounters.loadFailure.incrementAndGet();
+                LOG.log(Level.WARNING, "[CLUSTER][CORE][MULTI-RAFT] snapshot load failed group=" + groupId, exception);
+                return false;
+            }
+        }
+
+        private void dispatchToAppliers(long seq, MetadataCommand command) {
+            for (MetadataLogApplier applier : appliers) {
+                try {
+                    applier.apply(seq, command);
+                } catch (Exception exception) {
+                    LOG.log(Level.WARNING, "[CLUSTER][CORE][MULTI-RAFT] apply callback failed group=" + groupId, exception);
+                }
+            }
         }
     }
 }

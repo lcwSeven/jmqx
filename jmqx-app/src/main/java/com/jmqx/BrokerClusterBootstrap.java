@@ -27,6 +27,7 @@ import com.jmqx.cluster.MetadataCommandGateway;
 import com.jmqx.cluster.MetadataReplicator;
 import com.jmqx.cluster.NodeRole;
 import com.jmqx.cluster.consensus.ConsensusEngine;
+import com.jmqx.cluster.consensus.ConsensusSnapshotMetrics;
 import com.jmqx.cluster.consensus.SofaJraftConsensusEngine;
 import com.jmqx.cluster.core.MetadataSnapshot;
 import com.jmqx.cluster.membership.ClusterMember;
@@ -293,7 +294,8 @@ final class BrokerClusterBootstrap {
                 coreWriteGateway,
                 new CompositeMetadataReplicator(consensusEngine, coreServer),
                 commandApplier,
-                coreServer::onNodeDown
+                coreServer::onNodeDown,
+                consensusEngine::snapshotMetrics
             );
         }
         MetadataCommandGateway gateway = new NettyMetadataCommandGateway(
@@ -309,7 +311,9 @@ final class BrokerClusterBootstrap {
             commandApplier::apply,
             globalSubscriptionRegistry::clear
         );
-        return new JmqxApplication.MetadataRuntime(gateway, replicator, commandApplier, null);
+        return new JmqxApplication.MetadataRuntime(
+            gateway, replicator, commandApplier, null, () -> ConsensusSnapshotMetrics.EMPTY
+        );
     }
 
     private static MetadataCommandGateway buildCoreWriteGateway(

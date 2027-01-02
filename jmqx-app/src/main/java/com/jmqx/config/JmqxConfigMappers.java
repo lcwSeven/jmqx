@@ -212,7 +212,7 @@ public final class JmqxConfigMappers {
                 config.getString("jmqx.cluster.raft.initialConf", raftServerId),
                 config.getString("jmqx.cluster.raft.dataPath", "data/raft-metadata"),
                 config.getInt("jmqx.cluster.raft.electionTimeoutMs", 1000),
-                config.getInt("jmqx.cluster.raft.snapshotIntervalSecs", 0),
+                config.getInt("jmqx.cluster.raft.snapshotIntervalSecs", 1800),
                 config.getInt("jmqx.cluster.raft.routeShards", 4),
                 config.getInt("jmqx.cluster.raft.sessionShards", 4),
                 config.getInt("jmqx.cluster.message.stripesPerPeer", 4),

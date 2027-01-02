@@ -48,7 +48,7 @@
 1. 在 Replicant 节点与 Core 之间注入网络隔离（或停止 Replicant 进程）。
 2. 保持业务流量持续写入。
 3. 恢复网络或重启 Replicant。
-4. 观察 Replicant 重放或快照重建过程。
+4. 观察 Replicant 重放或快照重建过程，以及 Core 节点 `jmqx_cluster_raft_snapshot_*` 指标变化（落后节点重连时会自动触发 `InstallSnapshot` 追平并清理过期条目）。
 
 验收标准：
 

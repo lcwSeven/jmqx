@@ -139,7 +139,7 @@ Raft：
 | `jmqx.cluster.raft.initialConf` | `127.0.0.1:17800` | 初始 Core 成员列表 |
 | `jmqx.cluster.raft.dataPath` | `data/raft-metadata` | Raft 日志/快照路径 |
 | `jmqx.cluster.raft.electionTimeoutMs` | `1000` | 选举超时 |
-| `jmqx.cluster.raft.snapshotIntervalSecs` | `0` | Raft 快照间隔（秒）。`0` 表示关闭（默认）：元数据投影在 Core 重启后通过**全量回放 Raft 日志**恢复，引擎也会拒绝快照以免日志被截断；非 0 值当前不生效 |
+| `jmqx.cluster.raft.snapshotIntervalSecs` | `1800` | Raft 压缩快照与日志截断周期（秒）。默认每 `1800s` 将分片内存状态机（`CompactedMetadataState`）原子落盘为带 CRC32 校验的 `jmqx-metadata-snapshot.bin` 并截断旧日志；设为 `0` 可关闭周期性快照。相关指标：`jmqx_cluster_raft_snapshot_save_success` / `save_failure` / `load_success` / `entries` |
 
 ## 6. 认证（Auth）
 

@@ -31,7 +31,10 @@ import com.alipay.sofa.jraft.storage.snapshot.SnapshotReader;
 import com.alipay.sofa.jraft.storage.snapshot.SnapshotWriter;
 import com.jmqx.cluster.MetadataCommand;
 import com.jmqx.cluster.MetadataLogApplier;
+import com.jmqx.cluster.consensus.CompactedMetadataState;
 import com.jmqx.cluster.consensus.ConsensusEngine;
+import com.jmqx.cluster.consensus.ConsensusSnapshotMetrics;
+import com.jmqx.cluster.consensus.MetadataSnapshotCodec;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -43,6 +46,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -79,7 +84,16 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
     private final AtomicLong lastAppliedLogIndex = new AtomicLong(0L);
     /** Component startup state. */
     private final AtomicBoolean started = new AtomicBoolean(false);
+    /** Snapshot lifecycle counters. */
+    private final AtomicLong snapshotSaveSuccess = new AtomicLong();
+    private final AtomicLong snapshotSaveFailure = new AtomicLong();
+    private final AtomicLong snapshotLoadSuccess = new AtomicLong();
+    private final AtomicLong snapshotLoadFailure = new AtomicLong();
+    private final AtomicLong lastSnapshotEntries = new AtomicLong();
+    private final AtomicLong lastSnapshotDurationMs = new AtomicLong();
 
+    /** Background executor for snapshot disk serialization. */
+    private volatile ExecutorService snapshotExecutor;
     /** JRaft group service instance. */
     private RaftGroupService raftGroupService;
     /** JRaft node handle. */
@@ -99,7 +113,7 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
         this.initialConf = initialConf;
         this.dataPath = (dataPath == null || dataPath.isBlank()) ? "data/raft-metadata" : dataPath;
         this.electionTimeoutMs = Math.max(300, electionTimeoutMs);
-        this.snapshotIntervalSecs = Math.max(10, snapshotIntervalSecs);
+        this.snapshotIntervalSecs = Math.max(0, snapshotIntervalSecs);
         this.submitTimeoutMs = Math.max(300, submitTimeoutMs);
     }
 
@@ -122,6 +136,28 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
     }
 
     @Override
+    public ConsensusSnapshotMetrics snapshotMetrics() {
+        return new ConsensusSnapshotMetrics(
+            snapshotSaveSuccess.get(),
+            snapshotSaveFailure.get(),
+            snapshotLoadSuccess.get(),
+            snapshotLoadFailure.get(),
+            lastSnapshotEntries.get(),
+            lastSnapshotDurationMs.get()
+        );
+    }
+
+    public CompletableFuture<Boolean> triggerSnapshot() {
+        CompletableFuture<Boolean> future = new CompletableFuture<>();
+        if (!started.get() || node == null) {
+            future.complete(false);
+            return future;
+        }
+        node.snapshot((Closure) status -> future.complete(status == null || status.isOk()));
+        return future;
+    }
+
+    @Override
     public void start() {
         // Allow starting only once to avoid re-initializing underlying Raft resources.
         if (!started.compareAndSet(false, true)) {
@@ -130,11 +166,27 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
         try {
             // Prepare Raft log, metadata, and snapshot directories.
             ensureRaftDataDirs();
+            snapshotExecutor = Executors.newSingleThreadExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "jmqx-raft-legacy-snapshot");
+                thread.setDaemon(true);
+                return thread;
+            });
             PeerId peerId = JRaftUtils.getPeerId(serverId);
             Configuration conf = JRaftUtils.getConfiguration(initialConf);
             NodeOptions options = new NodeOptions();
             // Register state machine: all committed logs are eventually replayed sequentially here.
-            options.setFsm(new MetadataFsm(appliers, lastAppliedLogIndex));
+            options.setFsm(new MetadataFsm(
+                groupId,
+                appliers,
+                lastAppliedLogIndex,
+                snapshotExecutor,
+                snapshotSaveSuccess,
+                snapshotSaveFailure,
+                snapshotLoadSuccess,
+                snapshotLoadFailure,
+                lastSnapshotEntries,
+                lastSnapshotDurationMs
+            ));
             options.setInitialConf(conf);
             options.setElectionTimeoutMs(electionTimeoutMs);
             options.setSnapshotIntervalSecs(snapshotIntervalSecs);
@@ -165,6 +217,19 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
         if (raftGroupService != null) {
             raftGroupService.shutdown();
             raftGroupService = null;
+        }
+        ExecutorService executor = this.snapshotExecutor;
+        this.snapshotExecutor = null;
+        if (executor != null) {
+            executor.shutdown();
+            try {
+                if (!executor.awaitTermination(5L, TimeUnit.SECONDS)) {
+                    executor.shutdownNow();
+                }
+            } catch (InterruptedException ignored) {
+                executor.shutdownNow();
+                Thread.currentThread().interrupt();
+            }
         }
         LOG.info("[CLUSTER][CORE][RAFT] stopped");
     }
@@ -247,12 +312,40 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
      * @date 2026/4/9
      */
     private static final class MetadataFsm extends StateMachineAdapter {
+        private final String groupId;
         private final List<MetadataLogApplier> appliers;
         private final AtomicLong lastAppliedLogIndex;
+        private final ExecutorService snapshotExecutor;
+        private final AtomicLong saveSuccess;
+        private final AtomicLong saveFailure;
+        private final AtomicLong loadSuccess;
+        private final AtomicLong loadFailure;
+        private final AtomicLong lastEntries;
+        private final AtomicLong lastDurationMs;
+        private final CompactedMetadataState state = new CompactedMetadataState();
 
-        private MetadataFsm(List<MetadataLogApplier> appliers, AtomicLong lastAppliedLogIndex) {
+        private MetadataFsm(
+            String groupId,
+            List<MetadataLogApplier> appliers,
+            AtomicLong lastAppliedLogIndex,
+            ExecutorService snapshotExecutor,
+            AtomicLong saveSuccess,
+            AtomicLong saveFailure,
+            AtomicLong loadSuccess,
+            AtomicLong loadFailure,
+            AtomicLong lastEntries,
+            AtomicLong lastDurationMs
+        ) {
+            this.groupId = groupId;
             this.appliers = appliers;
             this.lastAppliedLogIndex = lastAppliedLogIndex;
+            this.snapshotExecutor = snapshotExecutor;
+            this.saveSuccess = saveSuccess;
+            this.saveFailure = saveFailure;
+            this.loadSuccess = loadSuccess;
+            this.loadFailure = loadFailure;
+            this.lastEntries = lastEntries;
+            this.lastDurationMs = lastDurationMs;
         }
 
         @Override
@@ -262,6 +355,7 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
                 MetadataCommand command = CommandCodec.decode(iterator.getData());
                 long logIndex = iterator.getIndex();
                 if (command != null) {
+                    state.apply(command);
                     // Broadcast command to all read-model projectors (global routing table, session deduplication, etc.).
                     for (MetadataLogApplier applier : appliers) {
                         try {
@@ -283,12 +377,66 @@ public class SofaJraftMetadataCommandGateway implements ConsensusEngine {
 
         @Override
         public void onSnapshotSave(SnapshotWriter writer, Closure done) {
-            done.run(Status.OK());
+            long startNs = System.nanoTime();
+            CompactedMetadataState.SnapshotData snapshotData = state.captureSnapshot();
+            Path snapshotDir = Path.of(writer.getPath());
+            snapshotExecutor.execute(() -> {
+                try {
+                    MetadataSnapshotCodec.writeAtomic(snapshotDir, snapshotData);
+                    if (!writer.addFile(MetadataSnapshotCodec.SNAPSHOT_FILE_NAME)) {
+                        saveFailure.incrementAndGet();
+                        done.run(new Status(RaftError.EIO, "failed to register snapshot file"));
+                        return;
+                    }
+                    long elapsedMs = TimeUnit.NANOSECONDS.toMillis(Math.max(0L, System.nanoTime() - startNs));
+                    saveSuccess.incrementAndGet();
+                    lastEntries.set(snapshotData.commands().size());
+                    lastDurationMs.set(elapsedMs);
+                    done.run(Status.OK());
+                } catch (Exception exception) {
+                    saveFailure.incrementAndGet();
+                    LOG.log(Level.WARNING, "[CLUSTER][CORE][RAFT] snapshot save failed group=" + groupId, exception);
+                    done.run(new Status(RaftError.EIO, "snapshot save failed: " + exception.getMessage()));
+                }
+            });
         }
 
         @Override
         public boolean onSnapshotLoad(SnapshotReader reader) {
-            return true;
+            Path snapshotFile = Path.of(reader.getPath(), MetadataSnapshotCodec.SNAPSHOT_FILE_NAME);
+            if (reader.getFileMeta(MetadataSnapshotCodec.SNAPSHOT_FILE_NAME) == null
+                && !Files.exists(snapshotFile)
+                && (reader.listFiles() == null || reader.listFiles().isEmpty())) {
+                LOG.warning(() -> "[CLUSTER][CORE][RAFT] legacy empty snapshot encountered group=" + groupId
+                    + "; continuing with log replay");
+                return true;
+            }
+            try {
+                CompactedMetadataState.SnapshotData loaded = MetadataSnapshotCodec.readVerified(snapshotFile);
+                List<MetadataCommand> replay = state.replaceFromSnapshot(loaded);
+                long baseIndex = lastAppliedLogIndex.get();
+                for (MetadataCommand command : replay) {
+                    if (command == null) {
+                        continue;
+                    }
+                    baseIndex = Math.max(baseIndex + 1L, 1L);
+                    for (MetadataLogApplier applier : appliers) {
+                        try {
+                            applier.apply(baseIndex, command);
+                        } catch (Exception exception) {
+                            LOG.log(Level.WARNING, "[CLUSTER][CORE][RAFT] snapshot replay callback failed", exception);
+                        }
+                    }
+                }
+                lastAppliedLogIndex.set(baseIndex);
+                loadSuccess.incrementAndGet();
+                lastEntries.set(loaded.commands().size());
+                return true;
+            } catch (Exception exception) {
+                loadFailure.incrementAndGet();
+                LOG.log(Level.WARNING, "[CLUSTER][CORE][RAFT] snapshot load failed group=" + groupId, exception);
+                return false;
+            }
         }
     }
 
