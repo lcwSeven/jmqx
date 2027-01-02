@@ -122,6 +122,8 @@ flowchart TD
     ControlPlane -.-> Cluster
 ```
 
+> 图中 `jmqx-session` / `jmqx-router` / `jmqx-broker` / `jmqx-security` / `jmqx-storage` / `jmqx-observability` / `jmqx-admin` 是**逻辑子系统**，不是 Maven 模块：它们分别位于 `jmqx-core`（session、router、broker、storage 包）、`jmqx-plugin`（security：Auth/ACL 提供方）和 `jmqx-app`（observability、admin）中。实际的 Maven 模块共 9 个：`common` / `protocol` / `rule` / `plugin` / `cluster` / `core` / `transport` / `bench` / `app`。
+
 ---
 
 ## 4. 六大核心子系统深度设计

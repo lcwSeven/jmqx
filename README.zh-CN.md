@@ -40,6 +40,8 @@ docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \
   -v $(pwd)/data:/opt/jmqx/data jmqx:1.0.0
 ```
 
+镜像以非特权用户 `jmqx`（uid 1000）运行，并自带基于管理端 `/healthz` 的 `HEALTHCHECK`。绑定挂载的数据目录必须对 uid 1000 可写（`chown -R 1000:1000 ./data`），Kubernetes 卷需设置 `fsGroup: 1000`（清单中已设置）。
+
 ### JDK 25 Fat JAR
 
 ```bash
@@ -50,11 +52,13 @@ java -XX:+UseZGC -XX:+UseCompactObjectHeaders \
   -jar jmqx-app/target/jmqx-app.jar
 ```
 
-启动后访问控制台 `http://127.0.0.1:18081/admin/`（默认账号 `admin / public`），探针与指标见 `/healthz`、`/readyz`、`/metrics`。更多部署与调优细节请前往 **[官方文档站](https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#deployment)**。
+Fat jar 只打包 glibc Linux（amd64/aarch64）、macOS 与 Windows 的原生库；为控制体积在 90 MB 左右，不再包含 ppc64le/s390x/riscv64、32 位与 musl（Alpine）版本。
+
+启动后访问控制台 `http://127.0.0.1:18081/admin/`（首次启动会生成随机管理员密码并在日志中打印一次；用 `-Djmqx.admin.auth.password` 可自行指定），探针与指标见 `/healthz`、`/readyz`、`/metrics`。更多部署与调优细节请前往 **[官方文档站](https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#deployment)**。
 
 ## 仓库目录
 
-- `jmqx-*`：10 个 Maven 模块（`common` / `protocol` / `rule` / `plugin` / `cluster` / `core` / `transport` / `bench` / `app`）
+- `jmqx-*`：9 个 Maven 模块（`common` / `protocol` / `rule` / `plugin` / `cluster` / `core` / `transport` / `bench` / `app`）
 - `deploy/`：Kubernetes StatefulSet / Deployment / HPA、Prometheus `ServiceMonitor` 与 Grafana 大盘
 - `website/`：官方网站与文档站源码（由 [.github/workflows/pages.yml](.github/workflows/pages.yml) 自动发布至 GitHub Pages）
 - `docs/`：设计文档与开发者向架构说明（见 [docs/README.md](docs/README.md)）

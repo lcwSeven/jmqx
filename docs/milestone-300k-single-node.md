@@ -29,12 +29,13 @@
 
 ## 3. JVM 配置（参考）
 
-Java 17 启动参数示例：
+Java 25 启动参数示例（分代 ZGC + 紧凑对象头，与 Dockerfile 一致）：
 
 ```bash
 -Xms8g
 -Xmx8g
 -XX:+UseZGC
+-XX:+UseCompactObjectHeaders
 -XX:MaxDirectMemorySize=8g
 -Dio.netty.allocator.type=pooled
 -Dio.netty.leakDetection.level=disabled

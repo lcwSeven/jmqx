@@ -31,6 +31,8 @@
 | `jmqx.broker.workerThreads` | `0` | Netty worker 线程数（0 表示 Netty 默认） |
 | `jmqx.broker.readerIdleSeconds` | `120` | 读空闲超时（秒，0 表示关闭） |
 | `jmqx.broker.maxQos` | `2` | Broker 最大 QoS（`0/1/2`） |
+| `jmqx.broker.publish.noLocalEnabled` | `false` | **全局**抑制回环：客户端一律收不到自己发布的消息，与订阅选项无关。默认关闭，因为这不符合 MQTT 规范——MQTT 5 的订阅选项 **No Local** 无论此项如何都会生效，未设置该选项的订阅以及 MQTT 3.1.1 客户端会收到自己发布的消息。仅当依赖旧行为（1.0.0 之前默认为 `true`）时才打开 |
+| `jmqx.broker.session.persistentExpirySeconds` | `604800` | MQTT 3.1.1 `cleanSession=0` 会话在断开后的保留时长（秒），到点后订阅与离线队列被清除，`0` 表示永不过期。MQTT 5 会话以其 CONNECT 携带的 Session Expiry Interval 为准，不受此项影响 |
 | `jmqx.broker.websocket.enabled` | `true` | 是否启用 WS |
 | `jmqx.broker.websocket.host` | `0.0.0.0` | WS 监听地址 |
 | `jmqx.broker.websocket.port` | `8083` | WS 监听端口 |
@@ -67,8 +69,10 @@ TLS 配置：
 | `jmqx.retained.rocksdb.path` | `data/retained-rocksdb` | RocksDB 路径 |
 | `jmqx.retained.maxEntries` | `100000` | 最大热缓存条数 |
 | `jmqx.retained.maxBytes` | `268435456` | 最大热缓存字节数 |
+| `jmqx.retained.maxPersistedEntries` | `1000000` | 落盘（RocksDB）的最大 retained 条数，`0` 表示不限制 |
+| `jmqx.retained.maxPersistedBytes` | `1073741824` | 落盘的最大 retained 字节数，`0` 表示不限制 |
 | `jmqx.retained.maxPayloadBytes` | `1048576` | 单条 payload 最大字节数 |
-| `jmqx.retained.overflowStrategy` | `evict_lru` | 超限策略：`evict_lru` / `reject_new` |
+| `jmqx.retained.overflowStrategy` | `evict_lru` | 超限策略：`evict_lru` / `reject_new`。热缓存与落盘上限共用：`evict_lru` 会把最久未使用的 retained 消息从磁盘上删除，`reject_new` 拒绝新消息（已有主题的更新不受条数上限影响） |
 
 ## 4. 共享订阅
 
@@ -113,6 +117,18 @@ Replicant 与同步：
 | `jmqx.cluster.message.bindHost` | `0.0.0.0` | 节点间消息监听地址 |
 | `jmqx.cluster.message.port` | `7900` | 节点间消息监听端口 |
 | `jmqx.cluster.nodeEndpoints` | `node-1=127.0.0.1:7900` | 节点 ID 到消息端点映射 |
+| `jmqx.cluster.dispatch.async.enabled` | `true` | 跨节点转发是否经异步执行器（关闭则调用线程同步发送） |
+| `jmqx.cluster.dispatch.async.workerCount` | `4` | 异步转发工作线程数 |
+| `jmqx.cluster.dispatch.async.queueCapacity` | `100000` | 异步转发队列容量 |
+| `jmqx.cluster.dispatch.async.enqueueTimeoutMs` | `2` | 队列满时的入队等待（毫秒），超时即丢弃并计入 `jmqx_cluster_forward_dropped` |
+
+成员与租约：
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `jmqx.cluster.membership.enabled` | `true` | 是否启用成员租约（心跳探测） |
+| `jmqx.cluster.membership.heartbeatIntervalMs` | `5000` | 心跳间隔（毫秒） |
+| `jmqx.cluster.membership.leaseTtlMs` | `15000` | 租约有效期（毫秒），超时未续约视为成员失联 |
 
 Raft：
 
@@ -123,7 +139,7 @@ Raft：
 | `jmqx.cluster.raft.initialConf` | `127.0.0.1:17800` | 初始 Core 成员列表 |
 | `jmqx.cluster.raft.dataPath` | `data/raft-metadata` | Raft 日志/快照路径 |
 | `jmqx.cluster.raft.electionTimeoutMs` | `1000` | 选举超时 |
-| `jmqx.cluster.raft.snapshotIntervalSecs` | `30` | 快照间隔（秒） |
+| `jmqx.cluster.raft.snapshotIntervalSecs` | `0` | Raft 快照间隔（秒）。`0` 表示关闭（默认）：元数据投影在 Core 重启后通过**全量回放 Raft 日志**恢复，引擎也会拒绝快照以免日志被截断；非 0 值当前不生效 |
 
 ## 6. 认证（Auth）
 
@@ -163,6 +179,23 @@ MySQL（`jmqx.auth.chain` 包含 `mysql` 时生效）：
 | `jmqx.auth.mysql.pool.minIdle` / `maxSize` | 连接池 | HikariCP 连接池参数（另有 `connectionTimeoutMs` / `idleTimeoutMs` / `maxLifetimeMs`） |
 
 PostgreSQL（`jmqx.auth.chain` 包含 `postgresql` 时生效）：键与 MySQL 相同，前缀为 `jmqx.auth.postgresql.*`。
+
+Redis / MySQL / PostgreSQL 中保存的密码按取回值的形状自动识别，逐行迁移即可，无需配置开关；所有比较均为常量时间：
+
+| 存储形式 | 含义 |
+|---|---|
+| `pbkdf2-sha256$<迭代次数>$<盐>$<hex>` | PBKDF2-HMAC-SHA256（256 位），**推荐**。例如 `pbkdf2-sha256$210000$9f1c3a7b$…` |
+| `sha256$<盐>$<hex>`、`sha512$<盐>$<hex>`、`sha1$<盐>$<hex>` | 加盐摘要（摘要输入为 `盐 + 密码`），用于与已有系统共用表 |
+| `$2a$…` / `$2b$` / `$2y$…` | bcrypt |
+| 其它 | 明文（常量时间比较） |
+
+内置数据库（`jmqx.auth.chain` 包含 `built_in_database` 时生效；用户在控制台「内置数据库用户」页管理，记录存储在代码固定的 `data/auth-built-in-rocksdb`，不可配置）：
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `jmqx.auth.builtInDatabase.accountType` | `username` | 账号字段：`username` 或 `clientid` |
+| `jmqx.auth.builtInDatabase.passwordHashAlgorithm` | `sha256` | 新建/导入用户使用的哈希：`plain` / `md5` / `sha` / `sha256` / `sha512` / `bcrypt` / `pbkdf2`。推荐 `pbkdf2`（PBKDF2-HMAC-SHA256，65536 次迭代，加盐）或 `bcrypt`；快速摘要只能防止明文泄露，挡不住离线爆破。校验一律常量时间比较 |
+| `jmqx.auth.builtInDatabase.saltPosition` | `suffix` | 盐的位置：`prefix` / `suffix` / `disable`（`pbkdf2` 始终加盐） |
 
 ## 7. 鉴权（ACL）
 
@@ -240,15 +273,30 @@ MySQL：
 | `jmqx.bridge.mysql.password` | 空 | 密码 |
 | `jmqx.bridge.mysql.table` | `jmqx_bridge_message` | 表名 |
 | `jmqx.bridge.mysql.autoCreateTable` | `true` | 启动自动建表 |
+| `jmqx.bridge.mysql.pool.minIdle` / `maxSize` | `1` / `8` | HikariCP 连接池大小 |
+| `jmqx.bridge.mysql.pool.connectionTimeoutMs` | `3000` | 获取连接超时（毫秒） |
+| `jmqx.bridge.mysql.pool.idleTimeoutMs` | `60000` | 空闲连接回收时间（毫秒） |
+| `jmqx.bridge.mysql.pool.maxLifetimeMs` | `600000` | 连接最长存活时间（毫秒） |
 
 ## 9. 管理控制台（Admin Panel）
 
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
 | `jmqx.admin.panel.enabled` | `true` | 是否启动内嵌控制台与 REST API |
-| `jmqx.admin.panel.host` | `127.0.0.1` | 监听地址。**默认只绑回环**：控制台默认口令为 `admin/public` 且无 TLS。Docker 镜像与 Kubernetes 清单显式设为 `0.0.0.0`，自行暴露到其他网卡前请先改口令 |
+| `jmqx.admin.panel.host` | `127.0.0.1` | 监听地址。**默认只绑回环**：管理端口默认无 TLS，首次启动的口令是随机生成的（见下方说明）。Docker 镜像与 Kubernetes 清单显式设为 `0.0.0.0`，自行暴露到其他网卡前请先改口令并开启下方 `tls.enabled` |
 | `jmqx.admin.panel.port` | `18081` | 监听端口 |
 | `jmqx.admin.panel.basePath` | `/admin` | 页面路径前缀 |
+| `jmqx.admin.panel.tls.enabled` | `false` | 控制台端口改用 HTTPS（PEM 证书链 + 私钥，同 `jmqx.broker.tls.*` 的文件格式；私钥口令用 `tls.privateKeyPassword`） |
+| `jmqx.admin.panel.tls.certChainFile` | 空 | PEM 证书链文件 |
+| `jmqx.admin.panel.tls.privateKeyFile` | 空 | PEM 私钥文件（PKCS#8） |
+| `jmqx.admin.panel.tls.privateKeyPassword` | 空 | 私钥口令（加密私钥时填写） |
+| `jmqx.admin.panel.session.idleTimeoutSeconds` | `1800` | 登录会话 token 的空闲过期时间（秒），每次请求顺延 |
+| `jmqx.admin.panel.session.absoluteTimeoutSeconds` | `43200` | 登录会话 token 的最长有效期（秒），到点必须重新登录 |
+| `jmqx.admin.panel.session.maxSessions` | `100` | 同时有效的会话 token 数上限，超出时淘汰最先过期的一个 |
+| `jmqx.admin.panel.login.maxFailures` | `5` | 同一来源地址在窗口内允许的登录失败次数（Basic 认证失败同样计入），达到后锁定 |
+| `jmqx.admin.panel.login.windowSeconds` | `60` | 失败次数统计窗口（秒） |
+| `jmqx.admin.panel.login.baseLockSeconds` | `30` | 首次锁定时长（秒），之后每再失败一次翻倍，直到 `maxLockSeconds`；锁定期间返回 HTTP 429 并带 `Retry-After` |
+| `jmqx.admin.panel.login.maxLockSeconds` | `600` | 锁定时长上限（秒）。锁定按**来源地址**计，不会被第三方用错误口令把真正的管理员锁死 |
 | `jmqx.admin.panel.internalToken` | 空 | 节点间上报接口 `/api/v1/internal/*` 的共享密钥（请求头 `X-Jmqx-Internal-Token`）。留空表示不接受 token，只能用管理员凭据访问 |
 | `jmqx.admin.panel.maxRequestBodyBytes` | `1048576` | 请求体大小上限，超出返回 HTTP 413 |
 | `jmqx.admin.panel.persistence.enabled` | `true` | 是否把控制台配置/审计持久化到 RocksDB |
@@ -256,7 +304,41 @@ MySQL：
 
 > 管理员口令通过 `jmqx.admin.auth.username` / `jmqx.admin.auth.password` 配置，首次启动后会被固化到上述 RocksDB 中，之后**以持久化值为准**，再改 YAML 不会生效（需在控制台"修改密码"中修改）。
 
-## 10. 推荐做法
+> **控制台登录方式**：页面登录调用 `POST /api/v1/admin/login` 用用户名/口令换取一个随机会话 token（仅存于内存，浏览器放在 sessionStorage），之后以 `Authorization: Bearer <token>` 访问；`POST /api/v1/admin/logout` 注销；修改口令会让**所有**会话 token 失效。脚本与节点上报仍可直接使用 HTTP Basic。所有非 GET 的 API 请求必须是 JSON 请求体且同源（校验 `Origin` / `Sec-Fetch-Site` / `Content-Type`），跨站表单提交返回 403。
+
+## 10. 存储与持久化
+
+统一 RocksDB 引擎（9 个 Column Family 共享 block cache 与 write buffer）：
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `jmqx.storage.rocksdb.path` | `data/jmqx-rocksdb` | 统一 RocksDB 目录 |
+| `jmqx.storage.durability` | `balanced` | 持久化模式：`strict`（每次写入 fsync）/ `balanced`（WAL，不 fsync）/ `memory_first`（QoS/遗嘱状态先在内存，异步落盘） |
+| `jmqx.storage.async.enabled` | `true` | 写入是否经异步执行器（按 key 分条，保证同一 key 的写入顺序） |
+| `jmqx.storage.async.workerCount` | `2` | 异步写入线程数 |
+| `jmqx.storage.async.queueCapacity` | `20000` | 异步写入队列容量 |
+| `jmqx.storage.async.enqueueTimeoutMs` | `2` | 队列满时的入队等待（毫秒），超时退回同步写入 |
+| `jmqx.qos1.inflight.rocksdb.path` | `data/qos1-inflight-rocksdb` | 兼容旧版的独立路径，提供统一引擎时不再使用（QoS1 在 `cf_qos1`） |
+| `jmqx.qos2.inflight.rocksdb.path` | `data/qos2-inflight-rocksdb` | 同上（QoS2 在 `cf_qos2`） |
+| `jmqx.will.persist.enabled` | `true` | 遗嘱消息是否持久化（`cf_will`） |
+| `jmqx.will.persist.rocksdb.path` | `data/will-rocksdb` | 兼容旧版的独立路径 |
+
+RocksDB 写失败会累计到指标 `jmqx_storage_rocksdb_write_failures`，首次及之后每 100 次打一条 SEVERE 日志。
+
+## 11. 节点上报（Admin Sync）
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `jmqx.admin.enabled` | `false` | 是否把本节点的指标/面板数据上报到集中管理端（集群统一概览时各节点都开启并指向同一 `url`） |
+| `jmqx.admin.url` | `http://127.0.0.1:18081` | 管理端地址 |
+| `jmqx.admin.clusterId` | `default` | 上报所属集群 |
+| `jmqx.admin.nodeIp` | 空 | 上报使用的节点 IP，空则自动探测 |
+| `jmqx.admin.http.connectTimeoutMs` | `1500` | 上报 HTTP 连接超时 |
+| `jmqx.admin.http.requestTimeoutMs` | `3000` | 上报 HTTP 请求超时 |
+| `jmqx.admin.metrics.intervalMs` | `5000` | 指标上报周期 |
+| `jmqx.admin.dashboard.publishIntervalMs` | `2000` | 面板数据发布周期 |
+
+## 12. 推荐做法
 
 1. 配置管理统一使用环境隔离文件，不要直接改默认模板。
 2. 生产环境固定 Core 配置，变更采用灰度。

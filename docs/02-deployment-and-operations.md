@@ -2,7 +2,7 @@
 
 ## 1. 环境准备
 
-- JDK 17
+- JDK 25（项目按 Java 25 编译，依赖紧凑对象头、无 Pinning 虚拟线程等特性）
 - Maven 3.9+
 - Linux 内核参数按连接规模调优（`ulimit`、`somaxconn`、`tcp_tw_reuse` 等）
 
@@ -75,7 +75,7 @@ mvn -pl jmqx-app -am exec:java
 3. 检查请求超时是否过低
 4. 检查 Core 是否频繁 leader 切换
 
-## 5.3 JDK 17 反射封装报错
+## 5.3 JDK 反射封装报错（InaccessibleObjectException）
 
 报错示例：
 

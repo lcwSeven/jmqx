@@ -40,6 +40,8 @@ docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \
   -v $(pwd)/data:/opt/jmqx/data jmqx:1.0.0
 ```
 
+The image runs as the unprivileged user `jmqx` (uid 1000) and has a `HEALTHCHECK` on the admin `/healthz` endpoint. A bind-mounted data directory must be writable by uid 1000 (`chown -R 1000:1000 ./data`), and Kubernetes volumes need `fsGroup: 1000` (the manifests set it).
+
 ### JDK 25 Fat JAR
 
 ```bash
@@ -50,11 +52,13 @@ java -XX:+UseZGC -XX:+UseCompactObjectHeaders \
   -jar jmqx-app/target/jmqx-app.jar
 ```
 
-Once started, open the web console at `http://127.0.0.1:18081/admin/` (default credentials: `admin / public`), and check health/metrics at `/healthz`, `/readyz`, and `/metrics`. For production deployment and tuning guides, visit the **[Official Documentation](https://lcwseven.github.io/jmqx/docs.html#deployment)**.
+The fat jar bundles native libraries for glibc Linux (amd64/aarch64), macOS and Windows only; ppc64le/s390x/riscv64, 32-bit and musl (Alpine) builds are excluded to keep it at ~90 MB.
+
+Once started, open the web console at `http://127.0.0.1:18081/admin/` (the admin password is generated on first start and printed once in the log; set `-Djmqx.admin.auth.password` to choose your own), and check health/metrics at `/healthz`, `/readyz`, and `/metrics`. For production deployment and tuning guides, visit the **[Official Documentation](https://lcwseven.github.io/jmqx/docs.html#deployment)**.
 
 ## Repository Structure
 
-- `jmqx-*`: 10 Maven modules (`common` / `protocol` / `rule` / `plugin` / `cluster` / `core` / `transport` / `bench` / `app`)
+- `jmqx-*`: 9 Maven modules (`common` / `protocol` / `rule` / `plugin` / `cluster` / `core` / `transport` / `bench` / `app`)
 - `deploy/`: Kubernetes StatefulSet / Deployment / HPA manifests, Prometheus `ServiceMonitor`, and Grafana dashboard
 - `website/`: Official website & bilingual docs portal source (auto-deployed to GitHub Pages via [.github/workflows/pages.yml](.github/workflows/pages.yml))
 - `docs/`: Design specifications and contributor architecture notes (see [docs/README.md](docs/README.md))
