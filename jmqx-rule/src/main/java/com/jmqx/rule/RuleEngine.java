@@ -62,19 +62,25 @@ public final class RuleEngine implements AutoCloseable {
         }
     }
 
+    /**
+     * Swaps the whole rule set. Every rule is compiled first: one invalid SQL must leave the previous
+     * set untouched instead of an engine without rules.
+     */
     public void replaceRules(List<RuleDefinition> newRules) {
+        Map<String, RuleDefinition> validated = new LinkedHashMap<>();
+        if (newRules != null) {
+            for (RuleDefinition rule : newRules) {
+                if (rule == null || rule.id() == null || rule.id().isBlank()) {
+                    continue;
+                }
+                RuleSqlParser.parse(rule.sql());
+                validated.put(rule.id(), rule);
+            }
+        }
         synchronized (mutationLock) {
             Map<String, RuleDefinition> old = new LinkedHashMap<>(definitions);
             definitions.clear();
-            if (newRules != null) {
-                for (RuleDefinition rule : newRules) {
-                    if (rule == null || rule.id() == null || rule.id().isBlank()) {
-                        continue;
-                    }
-                    RuleSqlParser.parse(rule.sql());
-                    definitions.put(rule.id(), rule);
-                }
-            }
+            definitions.putAll(validated);
             rebuildSnapshot(null, null);
             Set<RuleSink> activeSinks = new LinkedHashSet<>();
             definitions.values().forEach(def -> activeSinks.addAll(def.sinks()));

@@ -5,13 +5,50 @@ import com.jmqx.rule.RuleEvalContext;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 /**
  * Compiled, reflection-free SQL expression AST node.
  */
 public sealed interface SqlExpr {
+    /** Upper bound of compiled regexes kept around; the patterns of a rule are almost always constants. */
+    int MAX_CACHED_PATTERNS = 1024;
+    ConcurrentMap<String, Pattern> PATTERN_CACHE = new ConcurrentHashMap<>();
+
     Object eval(RuleEvalContext ctx);
+
+    /**
+     * Compiled regex from the cache. Evaluation runs on the I/O thread per message, so the
+     * {@link Pattern#compile} cost must be paid once per pattern instead of once per message.
+     */
+    static Pattern compiledPattern(String regex, int flags) {
+        String key = flags + ":" + regex;
+        Pattern pattern = PATTERN_CACHE.get(key);
+        if (pattern == null) {
+            pattern = Pattern.compile(regex, flags);
+            if (PATTERN_CACHE.size() >= MAX_CACHED_PATTERNS) {
+                // Patterns built from message content would otherwise evict the rule's own constants.
+                PATTERN_CACHE.clear();
+            }
+            PATTERN_CACHE.put(key, pattern);
+        }
+        return pattern;
+    }
+
+    /** {@code false} for a null operand or a malformed pattern instead of failing the whole rule. */
+    static boolean regexFind(Object text, Object regex) {
+        if (text == null || regex == null) {
+            return false;
+        }
+        try {
+            return compiledPattern(regex.toString(), 0).matcher(text.toString()).find();
+        } catch (PatternSyntaxException malformed) {
+            return false;
+        }
+    }
 
     default boolean evalBool(RuleEvalContext ctx) {
         return toBoolean(eval(ctx));
@@ -170,12 +207,7 @@ public sealed interface SqlExpr {
                     if (args.size() < 2) {
                         yield false;
                     }
-                    Object text = args.get(0).eval(ctx);
-                    Object regex = args.get(1).eval(ctx);
-                    if (text == null || regex == null) {
-                        yield false;
-                    }
-                    yield Pattern.compile(regex.toString()).matcher(text.toString()).find();
+                    yield regexFind(args.get(0).eval(ctx), args.get(1).eval(ctx));
                 }
                 case "json_encode" -> {
                     Object v = firstArg(ctx);
@@ -277,7 +309,7 @@ public sealed interface SqlExpr {
             }
         }
         regex.append('$');
-        return Pattern.compile(regex.toString(), Pattern.DOTALL).matcher(text.toString()).matches();
+        return compiledPattern(regex.toString(), Pattern.DOTALL).matcher(text.toString()).matches();
     }
 
     private static Object numericAdd(Object a, Object b) {

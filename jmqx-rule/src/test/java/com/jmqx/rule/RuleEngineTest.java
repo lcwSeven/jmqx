@@ -67,6 +67,77 @@ class RuleEngineTest {
     }
 
     @Test
+    void shouldRefuseExpressionsNestedTooDeeplyInsteadOfOverflowingTheStack() {
+        String deepParentheses = "SELECT * FROM \"t\" WHERE " + "(".repeat(300) + "1 = 1" + ")".repeat(300);
+        RuleSqlException tooDeep = assertThrows(RuleSqlException.class, () -> RuleSqlParser.parse(deepParentheses));
+        assertTrue(tooDeep.getMessage().contains("nested too deeply"), tooDeep.getMessage());
+        assertThrows(RuleSqlException.class,
+            () -> RuleSqlParser.parse("SELECT * FROM \"t\" WHERE " + "NOT ".repeat(300) + "1 = 1"));
+
+        // The limit is far above anything a readable rule needs.
+        assertTrue(RuleSqlParser.parse("SELECT * FROM \"t\" WHERE " + "(".repeat(200) + "1 = 1" + ")".repeat(200))
+            .evaluate(new RuleEvalContext(ruleMessage("t/x"))) != null);
+    }
+
+    @Test
+    void shouldKeepThePreviousRulesWhenAReplacementFailsToCompile() throws Exception {
+        CountDownLatch delivered = new CountDownLatch(1);
+        List<RuleActionEvent> events = new CopyOnWriteArrayList<>();
+        CallbackRuleSink sink = new CallbackRuleSink("cb-keep", batch -> {
+            events.addAll(batch);
+            delivered.countDown();
+        }, 128, 16, 20L, 1);
+        try (RuleEngine engine = new RuleEngine()) {
+            engine.registerRule(new RuleDefinition("keep", "SELECT * FROM \"keep/#\"", true, List.of(sink)));
+
+            assertThrows(RuleSqlException.class, () -> engine.replaceRules(List.of(
+                new RuleDefinition("new-ok", "SELECT * FROM \"new/#\"", true, List.of()),
+                new RuleDefinition("new-bad", "SELECT FROM", true, List.of())
+            )));
+
+            assertEquals(List.of("keep"), engine.listRules().stream().map(RuleDefinition::id).toList());
+            engine.onPublish(ruleMessage("keep/x"));
+            assertTrue(delivered.await(3, TimeUnit.SECONDS), "the previous rule set must stay active");
+            assertEquals(1, events.size());
+        }
+    }
+
+    @Test
+    void shouldTreatAMalformedRegexOrLikePatternAsNoMatch() throws Exception {
+        CountDownLatch delivered = new CountDownLatch(1);
+        List<RuleActionEvent> events = new CopyOnWriteArrayList<>();
+        CallbackRuleSink sink = new CallbackRuleSink("cb-regex", batch -> {
+            events.addAll(batch);
+            delivered.countDown();
+        }, 128, 16, 20L, 1);
+        try (RuleEngine engine = new RuleEngine()) {
+            // The pattern is built from message content, so it cannot be validated when the rule compiles.
+            engine.registerRule(new RuleDefinition(
+                "regex",
+                "SELECT * FROM \"re/#\" WHERE regex_match(topic, payload.pattern) OR topic LIKE payload.pattern",
+                true,
+                List.of(sink)
+            ));
+
+            engine.onPublish(new RuleMessage("c", "u", "re/x", "{\"pattern\":\"[unclosed\"}".getBytes(StandardCharsets.UTF_8),
+                0, false, 1L, Map.of()));
+            engine.onPublish(new RuleMessage("c", "u", "re/y", "{\"pattern\":\"^re/.*$\"}".getBytes(StandardCharsets.UTF_8),
+                0, false, 2L, Map.of()));
+
+            assertTrue(delivered.await(3, TimeUnit.SECONDS), "only the message with a well-formed pattern matches");
+            Thread.sleep(50L);
+            assertEquals(2L, engine.metrics("regex").evaluated());
+            assertEquals(0L, engine.metrics("regex").failed());
+            assertEquals(1, events.size(), "the malformed pattern must not match anything");
+            assertEquals("re/y", events.get(0).sourceTopic());
+        }
+    }
+
+    private static RuleMessage ruleMessage(String topic) {
+        return new RuleMessage("c", "u", topic, "{}".getBytes(StandardCharsets.UTF_8), 0, false, 1L, Map.of());
+    }
+
+    @Test
     void shouldIsolateSlowSinkAndRenderRepublishTemplateWithoutBlockingCaller() throws Exception {
         CountDownLatch slowDelivered = new CountDownLatch(1);
         CallbackRuleSink slowSink = new CallbackRuleSink("slow", batch -> {

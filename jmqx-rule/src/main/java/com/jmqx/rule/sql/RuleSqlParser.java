@@ -109,8 +109,11 @@ public final class RuleSqlParser {
     }
 
     private static final class Parser {
+        /** Nesting levels (parentheses, NOT, unary minus, function arguments) allowed in one expression. */
+        private static final int MAX_DEPTH = 256;
         private final List<Token> tokens;
         private int index = 0;
+        private int depth = 0;
 
         private Parser(List<Token> tokens) {
             this.tokens = tokens;
@@ -169,11 +172,23 @@ public final class RuleSqlParser {
         }
 
         private SqlExpr parseOr() {
-            SqlExpr left = parseAnd();
-            while (matchKeyword("OR")) {
-                left = new SqlExpr.BinaryExpr(SqlExpr.BinaryOp.OR, left, parseAnd());
+            enter();
+            try {
+                SqlExpr left = parseAnd();
+                while (matchKeyword("OR")) {
+                    left = new SqlExpr.BinaryExpr(SqlExpr.BinaryOp.OR, left, parseAnd());
+                }
+                return left;
+            } finally {
+                depth--;
             }
-            return left;
+        }
+
+        /** Guards the recursive-descent stack: a deeply nested rule is refused, not a StackOverflowError. */
+        private void enter() {
+            if (++depth > MAX_DEPTH) {
+                throw new RuleSqlException("Expression nested too deeply (max " + MAX_DEPTH + " levels)", peek().pos());
+            }
         }
 
         private SqlExpr parseAnd() {
@@ -185,10 +200,15 @@ public final class RuleSqlParser {
         }
 
         private SqlExpr parseNot() {
-            if (matchKeyword("NOT")) {
-                return new SqlExpr.UnaryNotExpr(parseNot());
+            if (!matchKeyword("NOT")) {
+                return parseComparison();
             }
-            return parseComparison();
+            enter();
+            try {
+                return new SqlExpr.UnaryNotExpr(parseNot());
+            } finally {
+                depth--;
+            }
         }
 
         private SqlExpr parseComparison() {
@@ -275,10 +295,15 @@ public final class RuleSqlParser {
         }
 
         private SqlExpr parseUnary() {
-            if (matchSymbol("-")) {
-                return new SqlExpr.UnaryNegExpr(parseUnary());
+            if (!matchSymbol("-")) {
+                return parsePrimary();
             }
-            return parsePrimary();
+            enter();
+            try {
+                return new SqlExpr.UnaryNegExpr(parseUnary());
+            } finally {
+                depth--;
+            }
         }
 
         private SqlExpr parsePrimary() {
