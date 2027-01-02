@@ -26,20 +26,20 @@
         <java.version>25</java.version>
         <maven.compiler.release>${java.version}</maven.compiler.release>
         <netty.version>4.2.22.Final</netty.version>
-        <caffeine.version>3.2.0</caffeine.version>
+        <caffeine.version>3.3.1</caffeine.version>
         <lettuce.version>6.5.5.RELEASE</lettuce.version>
         <jackson.version>2.23.1</jackson.version>
         <micrometer.version>1.18.1</micrometer.version>
         <okhttp.version>4.12.0</okhttp.version>
         <slf4j.version>2.0.20</slf4j.version>
-        <logback.version>1.4.14</logback.version>
-        <snakeyaml.version>2.2</snakeyaml.version>
+        <logback.version>1.6.10</logback.version>
+        <snakeyaml.version>2.7</snakeyaml.version>
         <junit.jupiter.version>5.10.2</junit.jupiter.version>
         <jmh.version>1.37</jmh.version>
         <checkstyle.version>10.21.4</checkstyle.version>
         <checkstyle.plugin.version>3.6.0</checkstyle.plugin.version>
         <spotless.plugin.version>3.12.0</spotless.plugin.version>
-        <jacoco.plugin.version>0.8.14</jacoco.plugin.version>
+        <jacoco.plugin.version>0.8.16</jacoco.plugin.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
