@@ -1,10 +1,17 @@
-# effect action username topicFilter
-# action: publish | subscribe | *
-# username: specific username or *
-# topicFilter: mqtt topic filter (+/#), '*' means all topics
+# File ACL rules for the "file" ACL provider (jmqx.acl.chain: file, jmqx.acl.file.path).
+#
+# Format:  effect action username topicFilter
+#   effect      allow | deny
+#   action      publish | subscribe | *
+#   username    a username or * (anonymous clients are matched by an empty name)
+#   topicFilter an MQTT topic filter (+ and #); * means all topics
+#
+# The first matching rule decides. A request no rule matches falls through to
+# jmqx.acl.defaultAllow (false by default: denied).
+#
+# This file ships without active rules on purpose: uncommenting a rule grants access the
+# moment the provider reloads. Keep narrow rules first and avoid a trailing "allow * * #".
 
-allow publish alice sensor/#
-allow subscribe alice sensor/#
-deny publish guest secure/#
-deny subscribe guest secure/#
-allow * * #
+#allow publish   *       factory/+/telemetry
+#allow subscribe *       factory/+/telemetry
+#deny  publish   guest   factory/#

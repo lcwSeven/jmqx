@@ -75,6 +75,7 @@ public class RedisAuthProvider implements AuthProvider {
         if (expected == null) {
             return AuthResult.notFound();
         }
-        return expected.equals(provided) ? AuthResult.allow() : AuthResult.deny();
+        // Plain text or a self-describing hash (pbkdf2-sha256$..., sha256$..., bcrypt): see PasswordHashes.
+        return PasswordHashes.verify(provided, expected) ? AuthResult.allow() : AuthResult.deny();
     }
 }

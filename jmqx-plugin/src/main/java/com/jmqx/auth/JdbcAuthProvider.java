@@ -98,7 +98,9 @@ public class JdbcAuthProvider implements AuthProvider {
                     return AuthResult.notFound();
                 }
                 String expected = rs.getString(1);
-                return expected != null && expected.equals(request.getPassword()) ? AuthResult.allow() : AuthResult.deny();
+                // Plain text or a self-describing hash (pbkdf2-sha256$..., sha256$..., bcrypt): see PasswordHashes.
+                return expected != null && PasswordHashes.verify(request.getPassword(), expected)
+                    ? AuthResult.allow() : AuthResult.deny();
             }
         } catch (SQLException exception) {
             LOG.log(Level.WARNING, databaseType + " auth failed: " + exception.getMessage(), exception);

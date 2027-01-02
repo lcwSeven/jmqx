@@ -52,6 +52,21 @@ public class ChainedAclAuthorizer implements AclAuthorizer {
         return future;
     }
 
+    /** The chain owns its delegates (Redis pools, HTTP clients): closing it releases them. */
+    @Override
+    public void close() {
+        for (AclAuthorizer authorizer : chain) {
+            if (authorizer == null) {
+                continue;
+            }
+            try {
+                authorizer.close();
+            } catch (Exception ignored) {
+                // keep closing the rest of the chain
+            }
+        }
+    }
+
     private AclDecision authorizeBySingleAuthorizer(AclAuthorizer authorizer, AclRequest request) {
         if (authorizer == null) {
             return AclDecision.NOT_FOUND;

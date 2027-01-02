@@ -67,10 +67,27 @@ class ChainedAclAuthorizerTest {
         assertNull(blockingChain.tryAuthorizeFast(new AclRequest("client-1", "user", "sensor/temp", AclAction.PUBLISH)));
     }
 
+    @Test
+    void shouldCloseEveryDelegateWhenTheChainIsClosed() {
+        CountingAclAuthorizer first = new CountingAclAuthorizer(AclDecision.NOT_FOUND);
+        CountingAclAuthorizer failing = new CountingAclAuthorizer(AclDecision.ALLOW);
+        failing.failOnClose = true;
+        CountingAclAuthorizer third = new CountingAclAuthorizer(AclDecision.DENY);
+        ChainedAclAuthorizer authorizer = new ChainedAclAuthorizer(java.util.Arrays.asList(first, null, failing, third), false);
+
+        authorizer.close();
+
+        assertEquals(1, first.closedCalls.get());
+        assertEquals(1, failing.closedCalls.get());
+        assertEquals(1, third.closedCalls.get(), "a delegate that fails to close must not stop the rest of the chain");
+    }
+
     private static class CountingAclAuthorizer implements AclAuthorizer {
         private final AclDecision decision;
         private final AtomicInteger syncCalls = new AtomicInteger();
         private final AtomicInteger asyncCalls = new AtomicInteger();
+        private final AtomicInteger closedCalls = new AtomicInteger();
+        private boolean failOnClose;
 
         private CountingAclAuthorizer(AclDecision decision) {
             this.decision = decision;
@@ -86,6 +103,14 @@ class ChainedAclAuthorizerTest {
         public CompletableFuture<AclDecision> authorizeAsync(AclRequest request) {
             asyncCalls.incrementAndGet();
             return CompletableFuture.completedFuture(decision);
+        }
+
+        @Override
+        public void close() {
+            closedCalls.incrementAndGet();
+            if (failOnClose) {
+                throw new IllegalStateException("pool already shut down");
+            }
         }
     }
 }

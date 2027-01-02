@@ -93,11 +93,16 @@ public class BuiltInDatabaseAuthProvider implements AuthProvider {
         }
         String passwordWithSalt = applySalt(rawPassword, credential.salt());
         return switch (passwordHashAlgorithm) {
-            case "plain" -> passwordWithSalt.equals(credential.passwordHash());
-            case "md5" -> digestHex("MD5", passwordWithSalt).equalsIgnoreCase(credential.passwordHash());
-            case "sha" -> digestHex("SHA-1", passwordWithSalt).equalsIgnoreCase(credential.passwordHash());
-            case "sha256" -> digestHex("SHA-256", passwordWithSalt).equalsIgnoreCase(credential.passwordHash());
-            case "sha512" -> digestHex("SHA-512", passwordWithSalt).equalsIgnoreCase(credential.passwordHash());
+            // Constant-time throughout: a plain equals short-circuits on the first differing character.
+            case "plain" -> PasswordHashes.constantTimeEquals(credential.passwordHash(), passwordWithSalt);
+            case "md5" -> PasswordHashes.constantTimeEquals(credential.passwordHash().toLowerCase(Locale.ROOT),
+                digestHex("MD5", passwordWithSalt));
+            case "sha" -> PasswordHashes.constantTimeEquals(credential.passwordHash().toLowerCase(Locale.ROOT),
+                digestHex("SHA-1", passwordWithSalt));
+            case "sha256" -> PasswordHashes.constantTimeEquals(credential.passwordHash().toLowerCase(Locale.ROOT),
+                digestHex("SHA-256", passwordWithSalt));
+            case "sha512" -> PasswordHashes.constantTimeEquals(credential.passwordHash().toLowerCase(Locale.ROOT),
+                digestHex("SHA-512", passwordWithSalt));
             case "bcrypt" -> {
                 try {
                     yield BCrypt.checkpw(passwordWithSalt, credential.passwordHash());
@@ -106,8 +111,8 @@ public class BuiltInDatabaseAuthProvider implements AuthProvider {
                     yield false;
                 }
             }
-            case "pbkdf2" -> pbkdf2Hex(passwordWithSalt, credential.salt(), credential.iterations())
-                    .equalsIgnoreCase(credential.passwordHash());
+            case "pbkdf2" -> PasswordHashes.constantTimeEquals(credential.passwordHash().toLowerCase(Locale.ROOT),
+                pbkdf2Hex(passwordWithSalt, credential.salt(), credential.iterations()));
             default -> false;
         };
     }
