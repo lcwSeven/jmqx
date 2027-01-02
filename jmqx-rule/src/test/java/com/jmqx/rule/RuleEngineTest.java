@@ -155,9 +155,12 @@ class RuleEngineTest {
 
     @Test
     void shouldIsolateSlowSinkAndRenderRepublishTemplateWithoutBlockingCaller() throws Exception {
+        CountDownLatch slowStarted = new CountDownLatch(1);
+        CountDownLatch releaseSlowSink = new CountDownLatch(1);
         CountDownLatch slowDelivered = new CountDownLatch(1);
         CallbackRuleSink slowSink = new CallbackRuleSink("slow", batch -> {
-            Thread.sleep(300L);
+            slowStarted.countDown();
+            releaseSlowSink.await(5, TimeUnit.SECONDS);
             slowDelivered.countDown();
         }, 2, 10, 10L, 0);
 
@@ -185,17 +188,25 @@ class RuleEngineTest {
                 List.of(slowSink, republishSink)
             ));
 
-            long startNs = System.nanoTime();
-            for (int i = 0; i < 20; i++) {
-                engine.onPublish(new RuleMessage("c-" + i, "u", "alerts/fire", "{}".getBytes(StandardCharsets.UTF_8), 0, false, i, Map.of()));
-            }
-            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs);
-            assertTrue(elapsedMs < 250L, "RuleEngine.onPublish must stay non-blocking, elapsedMs=" + elapsedMs);
+            try {
+                // Emit all 20 events while slowSink is latched open, proving onPublish never waits on it.
+                for (int i = 0; i < 20; i++) {
+                    engine.onPublish(new RuleMessage("c-" + i, "u", "alerts/fire", "{}".getBytes(StandardCharsets.UTF_8), 0, false, i, Map.of()));
+                }
 
-            assertTrue(republishLatch.await(3, TimeUnit.SECONDS));
-            assertTrue(republishTopics.contains("alerts/c-0"));
+                assertTrue(slowStarted.await(3, TimeUnit.SECONDS), "slow sink should start processing first batch");
+                assertTrue(republishLatch.await(3, TimeUnit.SECONDS), "fast sink should deliver while slow sink is blocked");
+                assertTrue(republishTopics.contains("alerts/c-0"));
+                long deadline = System.currentTimeMillis() + 1000L;
+                while (System.currentTimeMillis() < deadline && slowSink.metrics().dropped() == 0L) {
+                    Thread.sleep(10L);
+                }
+                assertTrue(slowSink.metrics().dropped() > 0L, "bounded slow sink should drop overflow events instead of blocking");
+            } finally {
+                releaseSlowSink.countDown();
+            }
+
             assertTrue(slowDelivered.await(3, TimeUnit.SECONDS));
-            assertTrue(slowSink.metrics().dropped() > 0L, "bounded slow sink should drop overflow events instead of blocking");
         }
     }
 
