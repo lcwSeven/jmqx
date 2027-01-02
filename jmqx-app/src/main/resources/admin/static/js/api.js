@@ -40,6 +40,11 @@ export async function request(url, options = {}) {
         const errorText = normalizeErrorText(await response.text());
         lastError = new Error(candidate + " -> HTTP " + response.status + ": " + errorText);
         lastError.status = response.status;
+        if (response.status === 401 && authHeaders.Authorization) {
+            // The session token is no longer valid (expired, revoked, password changed): drop it so
+            // the login screen shows instead of retrying with it forever.
+            clearStoredAdminAuth();
+        }
         if (response.status !== 404 || index === candidates.length - 1) {
             throw lastError;
         }
@@ -47,26 +52,38 @@ export async function request(url, options = {}) {
     throw lastError || new Error("request failed");
 }
 
+/**
+ * The console keeps an opaque session token (issued by /admin/login), never the password: the
+ * token travels in the Authorization header, which pages on other sites cannot make a browser send.
+ */
 export function getStoredAdminAuth() {
     try {
         const raw = window.sessionStorage.getItem(ADMIN_AUTH_STORAGE_KEY);
         if (!raw) {
-            return { username: "", password: "" };
+            return { username: "", token: "", expiresAt: 0 };
         }
         const parsed = JSON.parse(raw);
+        const token = String(parsed?.token || "");
+        const expiresAt = Number(parsed?.expiresAt || 0);
+        if (!token || (expiresAt > 0 && expiresAt <= Date.now())) {
+            window.sessionStorage.removeItem(ADMIN_AUTH_STORAGE_KEY);
+            return { username: "", token: "", expiresAt: 0 };
+        }
         return {
             username: String(parsed?.username || ""),
-            password: String(parsed?.password || "")
+            token,
+            expiresAt
         };
     } catch (e) {
-        return { username: "", password: "" };
+        return { username: "", token: "", expiresAt: 0 };
     }
 }
 
-export function storeAdminAuth(username, password) {
+export function storeAdminAuth(username, token, expiresAt) {
     window.sessionStorage.setItem(ADMIN_AUTH_STORAGE_KEY, JSON.stringify({
         username: String(username || ""),
-        password: String(password || "")
+        token: String(token || ""),
+        expiresAt: Number(expiresAt || 0)
     }));
 }
 
@@ -76,12 +93,67 @@ export function clearStoredAdminAuth() {
 
 function getAdminAuthHeader() {
     const auth = getStoredAdminAuth();
-    if (!auth.username) {
+    if (!auth.token) {
         return {};
     }
     return {
-        Authorization: "Basic " + window.btoa(`${auth.username}:${auth.password || ""}`)
+        Authorization: "Bearer " + auth.token
     };
+}
+
+export async function loginAdmin(username, password) {
+    const candidates = resolveCandidates(API_BASE + "/admin/login");
+    let response = null;
+    let text = "";
+    for (let index = 0; index < candidates.length; index++) {
+        response = await fetch(candidates[index], {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username: String(username || ""), password: String(password || "") })
+        });
+        text = await response.text();
+        if (response.status !== 404 || index === candidates.length - 1) {
+            break;
+        }
+    }
+    let payload = null;
+    try {
+        payload = text ? JSON.parse(text) : null;
+    } catch (e) {
+        payload = null;
+    }
+    if (!response.ok) {
+        const retryAfter = Number(response.headers.get("Retry-After") || payload?.retryAfterSeconds || 0);
+        const error = new Error(normalizeErrorText(text));
+        error.status = response.status;
+        if (retryAfter > 0) {
+            error.retryAfterSeconds = retryAfter;
+        }
+        throw error;
+    }
+    storeAdminAuth(payload?.username || username, payload?.token || "", payload?.expiresAt || 0);
+    return payload;
+}
+
+export async function logoutAdmin() {
+    const auth = getStoredAdminAuth();
+    if (auth.token) {
+        // Best effort: the token also expires on its own.
+        for (const candidate of resolveCandidates(API_BASE + "/admin/logout")) {
+            try {
+                const response = await fetch(candidate, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", Authorization: "Bearer " + auth.token }
+                });
+                if (response.status !== 404) {
+                    break;
+                }
+            } catch (e) {
+                // signing out is best effort
+            }
+        }
+    }
+    clearStoredAdminAuth();
 }
 
 export function fetchClusters() {

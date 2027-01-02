@@ -1,4 +1,4 @@
-import { changeAdminPassword, clearStoredAdminAuth, fetchAdminSession, fetchClusters, storeAdminAuth } from "../../api.js";
+import { changeAdminPassword, clearStoredAdminAuth, fetchAdminSession, fetchClusters, loginAdmin, logoutAdmin } from "../../api.js";
 import { normalizeAdminLocale, storeAdminLocale, translate } from "../i18n.js";
 import { createInitialState } from "../state.js";
 
@@ -168,6 +168,7 @@ export const commonMethods = {
             await this.loadClusters();
         } catch (e) {
             if (e?.status === 401) {
+                clearStoredAdminAuth();
                 this.adminAuthRequired = true;
                 this.adminAuthenticated = false;
                 this.disconnectDashboardStream();
@@ -198,6 +199,7 @@ export const commonMethods = {
             }
         });
         if (failures.some(item => item.status === 401)) {
+            clearStoredAdminAuth();
             this.adminAuthRequired = true;
             this.adminAuthenticated = false;
             this.disconnectDashboardStream();
@@ -267,14 +269,19 @@ export const commonMethods = {
             username: String(session?.username || ""),
             role: String(session?.role || ""),
             superAdmin: session?.superAdmin === true,
-            permissions: Array.isArray(session?.permissions) ? session.permissions : []
+            permissions: Array.isArray(session?.permissions) ? session.permissions : [],
+            // Scoped credential for the live-data MQTT connection; the admin password itself is
+            // never sent over the MQTT listener.
+            dashboardToken: String(session?.dashboardToken || "")
         };
     },
     async loginAdminPanel() {
         this.clearTips();
         this.disconnectDashboardStream();
-        storeAdminAuth(this.adminLoginForm.username, this.adminLoginForm.password);
         try {
+            // The password is exchanged for a session token and is not kept by the browser.
+            await loginAdmin(this.adminLoginForm.username, this.adminLoginForm.password);
+            this.adminLoginForm.password = "";
             await this.reloadCurrentClusterData();
             if (this.adminAuthenticated) {
                 this.connectDashboardStream();
@@ -316,8 +323,9 @@ export const commonMethods = {
             newPassword: this.adminPasswordForm.newPassword,
             confirmPassword: this.adminPasswordForm.confirmPassword
         });
-        this.adminLoginForm.password = this.adminPasswordForm.newPassword;
-        storeAdminAuth(this.adminLoginForm.username, this.adminLoginForm.password);
+        // The server ends every session on a password change; sign in again with the new one.
+        await loginAdmin(this.adminLoginForm.username, this.adminPasswordForm.newPassword);
+        this.adminLoginForm.password = "";
         this.adminDialogs.password = false;
         this.adminPasswordForm.currentPassword = "";
         this.adminPasswordForm.newPassword = "";
@@ -346,7 +354,7 @@ export const commonMethods = {
         if (typeof this.stopTraceLogPolling === "function") {
             this.stopTraceLogPolling();
         }
-        clearStoredAdminAuth();
+        logoutAdmin();
         this.adminAuthenticated = false;
         this.adminAuthRequired = true;
         this.resetAdminWorkspace();

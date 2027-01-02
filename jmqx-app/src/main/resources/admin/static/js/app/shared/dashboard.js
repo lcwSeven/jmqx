@@ -21,11 +21,18 @@ export const dashboardMethods = {
             this.mqttStatus = "status.mqtt.disconnected";
             return;
         }
+        // The live-data connection authenticates with the scoped token from the session API. The
+        // admin password is deliberately never sent over the MQTT listener; the broker rejects it.
+        const dashboardToken = String(this.adminSession?.dashboardToken || "");
+        if (!dashboardToken) {
+            this.mqttStatus = "status.mqtt.disconnected";
+            return;
+        }
         const clientId = "admin-" + Math.random().toString(16).slice(2, 10);
         const client = window.mqtt.connect(mqttWsUrl, {
             clientId,
             username: auth.username,
-            password: auth.password || undefined,
+            password: dashboardToken,
             reconnectPeriod: 2000,
             clean: true,
             connectTimeout: 5000

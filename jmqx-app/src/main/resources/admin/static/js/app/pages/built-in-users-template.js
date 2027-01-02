@@ -18,6 +18,7 @@ export const builtInUsersPageTemplate = `
       <el-tag effect="light">{{ tr('builtInUsers.meta.saltPosition', { value: builtInUsers.saltPosition }) }}</el-tag>
     </div>
     <div class="hint built-in-match-hint">{{ builtInUserIdMatchHint }}</div>
+    <div class="hint" v-if="builtInUserUsesFastHash()">{{ tr('builtInUsers.hint.fastHash') }}</div>
 
     <el-table v-if="builtInUsers.records.length" :data="builtInUsers.records" stripe class="ep-table">
       <el-table-column :label="builtInAccountFieldLabel" min-width="220">
@@ -31,6 +32,11 @@ export const builtInUsersPageTemplate = `
             <span class="built-in-status-dot"></span>
             <span>{{ scope.row.superuser ? tr('builtInUsers.userType.superuser') : tr('builtInUsers.userType.regular') }}</span>
           </span>
+        </template>
+      </el-table-column>
+      <el-table-column :label="tr('builtInUsers.table.hash')" min-width="170">
+        <template #default="scope">
+          <span>{{ builtInUserHashLabel(scope.row) }}</span>
         </template>
       </el-table-column>
       <el-table-column :label="tr('builtInUsers.table.actions')" width="120">

@@ -2,6 +2,7 @@ package com.jmqx.admin.embedded;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 
 /**
  * Runtime configuration for admin accounts.
@@ -10,8 +11,16 @@ import java.security.MessageDigest;
  * @since 2026-04-13
  */
 public final class AdminAuthRuntime {
+    /** Well-known factory default; a fresh deployment replaces it with a generated password. */
+    public static final String DEFAULT_PASSWORD = "public";
 
     private volatile Config current;
+    /**
+     * Credential of the admin console's live-data MQTT connection. It is random per process and handed
+     * only to authenticated admins (via the session API), so the admin password itself is never sent
+     * over the MQTT/WebSocket listener.
+     */
+    private final String dashboardToken = randomToken();
 
     public AdminAuthRuntime(Config initial) {
         this.current = initial == null ? Config.defaults() : initial.normalize();
@@ -19,6 +28,15 @@ public final class AdminAuthRuntime {
 
     public Config current() {
         return current;
+    }
+
+    public String dashboardToken() {
+        return dashboardToken;
+    }
+
+    /** Whether the given password is this process's dashboard token (constant-time). */
+    public boolean matchesDashboardToken(String password) {
+        return constantTimeEquals(dashboardToken, password);
     }
 
     public void update(Config config) {
@@ -44,6 +62,17 @@ public final class AdminAuthRuntime {
         );
     }
 
+    /** 256-bit random value, hex encoded (URL/log safe, no quoting needed anywhere). */
+    public static String randomToken() {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        StringBuilder hex = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            hex.append(Character.forDigit((b >> 4) & 0xF, 16)).append(Character.forDigit(b & 0xF, 16));
+        }
+        return hex.toString();
+    }
+
     public record Config(
             String username,
             String password,
@@ -52,13 +81,14 @@ public final class AdminAuthRuntime {
         public Config normalize() {
             return new Config(
                     normalize(username, "admin"),
-                    password == null ? "public" : password,
+                    // A blank password would otherwise match an empty login; fall back to the default.
+                    (password == null || password.isBlank()) ? DEFAULT_PASSWORD : password,
                     normalize(role, "super_admin")
             );
         }
 
         public static Config defaults() {
-            return new Config("admin", "public", "super_admin");
+            return new Config("admin", DEFAULT_PASSWORD, "super_admin");
         }
 
         private static String normalize(String value, String defaultValue) {

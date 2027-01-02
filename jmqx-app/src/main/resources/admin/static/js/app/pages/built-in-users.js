@@ -20,6 +20,17 @@ export const builtInUsersPageMethods = {
         this.clearTips();
         await this.loadBuiltInUsers();
     },
+    // How each stored password was derived: salt, and the PBKDF2 iteration count when it applies.
+    builtInUserHashLabel(row) {
+        const parts = [row?.salted ? this.tr("builtInUsers.hash.salted") : this.tr("builtInUsers.hash.unsalted")];
+        if (this.builtInUsers.passwordHashAlgorithm === "pbkdf2" && Number(row?.iterations) > 0) {
+            parts.push(this.tr("builtInUsers.hash.iterations", { value: row.iterations }));
+        }
+        return parts.join(" · ");
+    },
+    builtInUserUsesFastHash() {
+        return ["plain", "md5", "sha", "sha256", "sha512"].includes(this.builtInUsers.passwordHashAlgorithm);
+    },
     openBuiltInUserCreateDialog() {
         this.builtInUserForm = { userId: "", password: "", superuser: false };
         this.builtInUserDialogs.create = true;

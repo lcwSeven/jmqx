@@ -34,7 +34,6 @@ export function createAdminApp() {
             window.addEventListener("storage", this._onThemeStorage);
             const auth = getStoredAdminAuth();
             this.adminLoginForm.username = auth.username || "";
-            this.adminLoginForm.password = auth.password || "";
             try {
                 await this.reloadCurrentClusterData();
             } finally {

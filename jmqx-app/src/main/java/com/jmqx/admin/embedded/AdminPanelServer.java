@@ -6,11 +6,18 @@ import com.jmqx.observability.GracefulDrainController;
 import com.jmqx.router.SubscriptionRegistry;
 import com.jmqx.session.ClientSession;
 import com.jmqx.session.SessionRegistry;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jmqx.transport.ConnectionMetrics;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
+import io.netty.handler.ssl.JdkSslContext;
+import io.netty.handler.ssl.SslContextBuilder;
+import io.netty.handler.ssl.SslProvider;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -18,6 +25,7 @@ import okhttp3.RequestBody;
 import okhttp3.Response;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -25,7 +33,6 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -37,11 +44,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
+
+import javax.net.ssl.SSLContext;
 
 /**
  * Embedded jmqx admin panel server.
@@ -57,12 +64,55 @@ public class AdminPanelServer {
     /** Header carrying the shared secret that lets node-to-node callers use the internal reporting API. */
     public static final String INTERNAL_TOKEN_HEADER = "X-Jmqx-Internal-Token";
     public static final int DEFAULT_MAX_REQUEST_BODY_BYTES = 1024 * 1024;
+    private static final String STATIC_ROOT = "admin/static";
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    /**
+     * Transport and login policy of the console: TLS files, session token lifetimes and the
+     * failed-login lockout. Applied with {@link #configure(Options)} before {@link #start()}.
+     */
+    public record Options(
+            boolean tlsEnabled,
+            String tlsCertChainFile,
+            String tlsPrivateKeyFile,
+            String tlsPrivateKeyPassword,
+            long sessionIdleTimeoutSeconds,
+            long sessionAbsoluteTimeoutSeconds,
+            int sessionMaxSessions,
+            int loginMaxFailures,
+            long loginWindowSeconds,
+            long loginBaseLockSeconds,
+            long loginMaxLockSeconds
+    ) {
+        public static Options defaults() {
+            return new Options(false, "", "", "", 1800L, 43200L, 100, 5, 60L, 30L, 600L);
+        }
+
+        public Options normalize() {
+            return new Options(
+                    tlsEnabled,
+                    tlsCertChainFile == null ? "" : tlsCertChainFile.trim(),
+                    tlsPrivateKeyFile == null ? "" : tlsPrivateKeyFile.trim(),
+                    tlsPrivateKeyPassword == null ? "" : tlsPrivateKeyPassword.trim(),
+                    Math.max(1L, sessionIdleTimeoutSeconds),
+                    Math.max(1L, sessionAbsoluteTimeoutSeconds),
+                    Math.max(1, sessionMaxSessions),
+                    Math.max(1, loginMaxFailures),
+                    Math.max(1L, loginWindowSeconds),
+                    Math.max(1L, loginBaseLockSeconds),
+                    Math.max(1L, loginMaxLockSeconds)
+            );
+        }
+    }
+
+    private volatile Options options = Options.defaults();
 
     private final String host;
     private final int port;
     private final String basePath;
     private final String backendBaseUrl;
     private final AdminAuthRuntime adminAuthRuntime;
+    private final AdminConsoleAuth consoleAuth;
     private final String defaultClusterId;
     // Shared secret for /api/v1/internal/* callers that do not hold admin credentials; blank disables it.
     private volatile String internalToken = "";
@@ -161,6 +211,7 @@ public class AdminPanelServer {
                 ? "http://127.0.0.1:18080"
                 : backendBaseUrl.trim());
         this.adminAuthRuntime = adminAuthRuntime == null ? new AdminAuthRuntime(AdminAuthRuntime.Config.defaults()) : adminAuthRuntime;
+        this.consoleAuth = new AdminConsoleAuth(this.adminAuthRuntime, () -> internalToken, options);
         this.defaultClusterId = normalize(defaultClusterId, "default");
         this.nodeId = normalize(nodeId, "node-1");
         this.nodeIp = normalize(nodeIp, "unknown");
@@ -223,20 +274,53 @@ public class AdminPanelServer {
                 .build();
     }
 
+    /** Applies TLS / session / lockout settings; must be called before {@link #start()}. */
+    public void configure(Options options) {
+        Options normalized = (options == null ? Options.defaults() : options).normalize();
+        this.options = normalized;
+        this.consoleAuth.configure(normalized);
+    }
+
     public void start() {
         if (server != null) {
             return;
         }
+        Options current = options;
         try {
-            server = HttpServer.create(new InetSocketAddress(host, port), 0);
+            SSLContext sslContext = current.tlsEnabled() ? buildSslContext(current) : null;
+            server = sslContext == null
+                    ? HttpServer.create(new InetSocketAddress(host, port), 0)
+                    : HttpsServer.create(new InetSocketAddress(host, port), 0);
+            if (server instanceof HttpsServer httpsServer) {
+                httpsServer.setHttpsConfigurator(new HttpsConfigurator(sslContext));
+            }
             boundPort = server.getAddress().getPort();
             server.createContext("/", new RootHandler());
             server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
             server.start();
-            LOG.info(() -> "[ADMIN-PANEL] started at http://127.0.0.1:" + boundPort + basePath
-                    + ", backend=" + backendBaseUrl);
+            LOG.info(() -> "[ADMIN-PANEL] started at " + (sslContext == null ? "http" : "https") + "://" + host + ":"
+                    + boundPort + basePath + ", backend=" + backendBaseUrl);
         } catch (IOException exception) {
             throw new RuntimeException("failed to start admin panel server", exception);
+        }
+    }
+
+    /** PEM certificate chain and private key (Netty's JDK provider does the parsing) for the console port. */
+    private static SSLContext buildSslContext(Options options) {
+        if (options.tlsCertChainFile().isBlank() || options.tlsPrivateKeyFile().isBlank()) {
+            throw new IllegalArgumentException(
+                    "jmqx.admin.panel.tls.enabled needs jmqx.admin.panel.tls.certChainFile and privateKeyFile");
+        }
+        File certChain = new File(options.tlsCertChainFile());
+        File privateKey = new File(options.tlsPrivateKeyFile());
+        try {
+            SslContextBuilder builder = SslContextBuilder.forServer(certChain, privateKey)
+                    .sslProvider(SslProvider.JDK);
+            io.netty.handler.ssl.SslContext nettyContext = builder.build();
+            return ((JdkSslContext) nettyContext).context();
+        } catch (Exception exception) {
+            throw new IllegalStateException("failed to load the admin console TLS material ("
+                    + certChain + ", " + privateKey + "): " + exception.getMessage(), exception);
         }
     }
 
@@ -311,29 +395,15 @@ public class AdminPanelServer {
      * Authenticates a node-to-node caller of the internal reporting API by the shared token header.
      * The comparison is constant-time; a blank configured token disables this path entirely.
      */
-    private AdminPrincipal resolveInternalTokenPrincipal(HttpExchange exchange) {
-        String expected = internalToken;
-        if (expected.isBlank()) {
-            return null;
-        }
-        String provided = exchange.getRequestHeaders().getFirst(INTERNAL_TOKEN_HEADER);
-        if (provided == null || provided.isBlank()) {
-            return null;
-        }
-        boolean matches = MessageDigest.isEqual(
-                expected.getBytes(StandardCharsets.UTF_8),
-                provided.getBytes(StandardCharsets.UTF_8)
-        );
-        return matches ? new AdminPrincipal("internal", "super_admin") : null;
-    }
 
     private void serveStatic(HttpExchange exchange, String rawPath) throws IOException {
-        String resourcePath = rawPath.substring(basePath.length());
-        if (resourcePath.isBlank() || "/".equals(resourcePath)) {
-            resourcePath = "/index.html";
+        String resourcePath = normalizeStaticPath(rawPath.substring(basePath.length()));
+        if (resourcePath == null) {
+            write(exchange, 404, "text/plain; charset=UTF-8", "Not Found".getBytes(StandardCharsets.UTF_8));
+            return;
         }
         InputStream stream = AdminPanelServer.class.getClassLoader()
-                .getResourceAsStream("admin/static" + resourcePath);
+                .getResourceAsStream(STATIC_ROOT + resourcePath);
         if (stream == null) {
             write(exchange, 404, "text/plain; charset=UTF-8", "Not Found".getBytes(StandardCharsets.UTF_8));
             return;
@@ -342,25 +412,96 @@ public class AdminPanelServer {
         write(exchange, 200, contentType(resourcePath), bytes);
     }
 
+    /**
+     * Resolves the requested asset below {@code admin/static} without touching the file system:
+     * {@code .} and {@code ..} segments are folded, anything that would climb above the asset root
+     * (and control characters) is refused. The request path arrives decoded, so {@code %2e%2e} is
+     * already {@code ..} here.
+     */
+    private static String normalizeStaticPath(String requested) {
+        if (requested == null) {
+            return null;
+        }
+        java.util.ArrayDeque<String> segments = new java.util.ArrayDeque<>();
+        for (String segment : requested.replace('\\', '/').split("/")) {
+            if (segment.isEmpty() || ".".equals(segment)) {
+                continue;
+            }
+            if ("..".equals(segment)) {
+                if (segments.pollLast() == null) {
+                    return null;
+                }
+                continue;
+            }
+            segments.addLast(segment);
+        }
+        if (segments.isEmpty()) {
+            return "/index.html";
+        }
+        String resolved = "/" + String.join("/", segments);
+        for (int i = 0; i < resolved.length(); i++) {
+            if (resolved.charAt(i) < 0x20) {
+                return null;
+            }
+        }
+        return resolved;
+    }
+
     private void handleApi(HttpExchange exchange) throws IOException {
         String path = normalizeApiPath(exchange.getRequestURI().getPath());
         boolean internalApi = path.startsWith("/api/v1/internal/");
-        // Every API requires a principal. Internal reporting endpoints accept the shared token as an
-        // alternative to admin credentials, but they are never anonymous.
-        AdminPrincipal adminPrincipal = resolveAuthorizedPrincipal(exchange);
-        if (adminPrincipal == null && internalApi) {
-            adminPrincipal = resolveInternalTokenPrincipal(exchange);
-        }
-        if (isAuthRequired() && adminPrincipal == null) {
-            exchange.getResponseHeaders().set("WWW-Authenticate", "Basic realm=\"JMQX Admin\"");
-            writeJson(exchange, 401, "{\"error\":\"unauthorized\"}");
+        String method = exchange.getRequestMethod().toUpperCase();
+        // The console is reachable with cached credentials, so a state change must come from the
+        // console itself: cross-site pages can only post forms, not JSON, and never know the Origin.
+        if (!"GET".equals(method) && !"HEAD".equals(method) && !"OPTIONS".equals(method)
+                && AdminConsoleAuth.isCrossSiteRequest(exchange)) {
+            writeJson(exchange, 403, "{\"error\":\"cross-site request refused\"}");
             return;
         }
-        String method = exchange.getRequestMethod().toUpperCase();
+        String clientKey = resolveAuditSource(exchange);
+        if ("/api/v1/admin/login".equals(path) && "POST".equals(method)) {
+            AdminConsoleAuth.LoginAttempt attempt = consoleAuth.login(
+                    new String(readRequestBody(exchange), StandardCharsets.UTF_8), clientKey);
+            if (attempt.username() != null) {
+                appendAuditLog(defaultClusterId, "admin.login", attempt.username() + "@" + clientKey, null, null);
+            }
+            if (attempt.lockedOut()) {
+                exchange.getResponseHeaders().set("Retry-After", String.valueOf(attempt.retryAfterSeconds()));
+            }
+            writeJson(exchange, attempt.status(), attempt.json());
+            return;
+        }
+        // Every API requires a principal: a session token issued by the login endpoint, HTTP Basic for
+        // scripts and reporters, or (internal reporting endpoints only) the shared token. Never anonymous
+        // once credentials are configured.
+        AdminPrincipal adminPrincipal = consoleAuth.authenticate(exchange, clientKey);
+        if (adminPrincipal == null && internalApi) {
+            adminPrincipal = consoleAuth.internalTokenPrincipal(exchange);
+        }
+        if (isAuthRequired() && adminPrincipal == null) {
+            long retryAfter = consoleAuth.retryAfterSeconds(clientKey);
+            if (retryAfter > 0L) {
+                exchange.getResponseHeaders().set("Retry-After", String.valueOf(retryAfter));
+            }
+            exchange.getResponseHeaders().set("WWW-Authenticate", "Basic realm=\"JMQX Admin\"");
+            writeJson(exchange, 401, retryAfter > 0L
+                    ? "{\"error\":\"too many failed login attempts\",\"retryAfterSeconds\":" + retryAfter + "}"
+                    : "{\"error\":\"unauthorized\"}");
+            return;
+        }
         Map<String, String> query = parseQuery(exchange.getRequestURI().getRawQuery());
         String clusterId = normalize(query.get("clusterId"), defaultClusterId);
         byte[] requestBody = readRequestBody(exchange);
         String body = new String(requestBody, StandardCharsets.UTF_8);
+
+        if ("/api/v1/admin/logout".equals(path) && "POST".equals(method)) {
+            if (adminPrincipal.sessionToken() != null) {
+                consoleAuth.revokeSession(adminPrincipal.sessionToken());
+                appendAuditLog(clusterId, "admin.logout", resolveAdminSource(exchange, adminPrincipal), null, null);
+            }
+            writeJson(exchange, 200, "{\"success\":true}");
+            return;
+        }
 
         if (path.startsWith("/api/v2/")) {
             AdminApiV2Router router = apiV2Router;
@@ -377,10 +518,16 @@ public class AdminPanelServer {
             return;
         }
         if ("/api/v1/admin/password".equals(path) && "PUT".equals(method)) {
+            long retryAfter = consoleAuth.retryAfterSeconds(clientKey);
+            if (retryAfter > 0L) {
+                exchange.getResponseHeaders().set("Retry-After", String.valueOf(retryAfter));
+                writeJson(exchange, 429, AdminConsoleAuth.lockedOut(retryAfter).json());
+                return;
+            }
             String currentPassword = normalize(extractString(body, "currentPassword"), "");
             String newPassword = normalize(extractString(body, "newPassword"), "");
             String confirmPassword = normalize(extractString(body, "confirmPassword"), newPassword);
-            if (!adminAuthRuntime.matches(adminPrincipal.username(), currentPassword)) {
+            if (!consoleAuth.verifyCurrentPassword(adminPrincipal.username(), currentPassword, clientKey)) {
                 writeJson(exchange, 400, "{\"error\":\"当前密码不正确\"}");
                 return;
             }
@@ -400,6 +547,8 @@ public class AdminPanelServer {
             ).normalize();
             adminAuthRuntime.update(updated);
             stateStore.setAdminAuthConfig(updated);
+            // Tokens were issued for the old password: every console session, this one included, logs in again.
+            consoleAuth.revokeAllSessions();
             appendAuditLog(
                     clusterId,
                     "admin.password.updated",
@@ -1215,21 +1364,28 @@ public class AdminPanelServer {
                 + "}";
     }
 
-    private static String toAdminSessionJson(AdminPrincipal principal) {
+    private String toAdminSessionJson(AdminPrincipal principal) {
         if (principal == null) {
             return "{\"authenticated\":false}";
         }
         String permissions = principal.superAdmin()
                 ? "[\"*\"]"
                 : "[]";
+        // The dashboard token lets the console open its live-data MQTT connection without ever
+        // sending the admin password over the MQTT listener; it is scoped to $SYS/dashboard/#.
+        AdminSessionStore.Session session = consoleAuth.sessionOf(principal);
         return "{"
                 + "\"authenticated\":true,"
                 + "\"username\":\"" + escape(principal.username()) + "\","
                 + "\"role\":\"" + escape(principal.role()) + "\","
                 + "\"superAdmin\":" + principal.superAdmin() + ","
-                + "\"permissions\":" + permissions
+                + "\"permissions\":" + permissions + ","
+                + "\"expiresAt\":" + (session == null ? "null" : Long.toString(session.expiresAtMs())) + ","
+                + "\"dashboardToken\":\"" + escape(adminAuthRuntime.dashboardToken()) + "\""
                 + "}";
     }
+
+
 
     private static String toAdminAuditJson(AdminAuthRuntime.Config config) {
         if (config == null) {
@@ -1510,86 +1666,102 @@ public class AdminPanelServer {
         return value.trim();
     }
 
-    private static String extractString(String body, String key) {
-        Matcher matcher = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"", Pattern.DOTALL).matcher(body);
-        if (matcher.find()) {
-            return unescapeJsonString(matcher.group(1));
+    /**
+     * Body helpers. A field is looked up at the top level first and otherwise depth-first, which is
+     * what the former regex scan did; parsing the JSON for real keeps escaped characters, nested
+     * objects and commas inside strings intact.
+     */
+    private static JsonNode parseJson(String body) {
+        if (body == null || body.isBlank()) {
+            return null;
+        }
+        try {
+            return JSON.readTree(body);
+        } catch (Exception malformed) {
+            return null;
+        }
+    }
+
+    private static JsonNode findField(JsonNode node, String key) {
+        if (node == null || key == null) {
+            return null;
+        }
+        JsonNode direct = node.get(key);
+        if (direct != null) {
+            return direct;
+        }
+        if (node.isContainerNode()) {
+            for (JsonNode child : node) {
+                JsonNode found = findField(child, key);
+                if (found != null) {
+                    return found;
+                }
+            }
         }
         return null;
     }
 
-    private static String unescapeJsonString(String value) {
-        if (value == null) {
+    static String extractString(String body, String key) {
+        JsonNode node = findField(parseJson(body), key);
+        if (node == null || node.isNull() || node.isContainerNode()) {
             return null;
         }
-        return value
-                .replace("\\n", "\n")
-                .replace("\\r", "\r")
-                .replace("\\t", "\t")
-                .replace("\\\"", "\"")
-                .replace("\\\\", "\\");
+        return node.asText();
     }
 
     private static List<String> extractStringList(String body, String key) {
-        Matcher matcher = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*\\[(.*?)\\]", Pattern.DOTALL).matcher(body);
-        if (!matcher.find()) {
-            return List.of();
-        }
-        String content = matcher.group(1).trim();
-        if (content.isBlank()) {
-            return List.of();
-        }
-        String[] parts = content.split(",");
+        JsonNode node = findField(parseJson(body), key);
         List<String> result = new ArrayList<>();
-        for (String part : parts) {
-            String value = part.trim();
-            if (value.startsWith("\"")) {
-                value = value.substring(1);
-            }
-            if (value.endsWith("\"")) {
-                value = value.substring(0, value.length() - 1);
-            }
-            if (!value.isBlank()) {
-                result.add(value);
+        if (node != null && node.isArray()) {
+            for (JsonNode item : node) {
+                String value = item == null || item.isNull() || item.isContainerNode() ? null : item.asText();
+                if (value != null && !value.isBlank()) {
+                    result.add(value);
+                }
             }
         }
         return result;
     }
 
     private static boolean extractBoolean(String body, String key, boolean defaultValue) {
-        Matcher matcher = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*(true|false)").matcher(body);
-        if (matcher.find()) {
-            return Boolean.parseBoolean(matcher.group(1));
+        JsonNode node = findField(parseJson(body), key);
+        if (node == null || node.isNull() || node.isContainerNode()) {
+            return defaultValue;
         }
-        return defaultValue;
+        if (node.isBoolean()) {
+            return node.booleanValue();
+        }
+        if (node.isNumber()) {
+            return node.asLong() != 0L;
+        }
+        return "true".equalsIgnoreCase(node.asText().trim());
     }
 
     private static int extractInt(String body, String key, int defaultValue) {
-        Matcher matcher = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*(-?\\d+)").matcher(body);
-        if (matcher.find()) {
-            try {
-                return Integer.parseInt(matcher.group(1));
-            } catch (Exception ignored) {
-                return defaultValue;
-            }
+        long value = extractLong(body, key, Long.MIN_VALUE);
+        if (value == Long.MIN_VALUE || value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
+            return defaultValue;
         }
-        return defaultValue;
+        return (int) value;
     }
 
     private static long extractLong(String body, String key, long defaultValue) {
-        Matcher matcher = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*(-?\\d+)").matcher(body);
-        if (matcher.find()) {
-            try {
-                return Long.parseLong(matcher.group(1));
-            } catch (Exception ignored) {
-                return defaultValue;
-            }
+        JsonNode node = findField(parseJson(body), key);
+        if (node == null || node.isNull() || node.isContainerNode()) {
+            return defaultValue;
         }
-        return defaultValue;
+        if (node.isNumber()) {
+            return node.longValue();
+        }
+        try {
+            return Long.parseLong(node.asText().trim());
+        } catch (Exception notANumber) {
+            return defaultValue;
+        }
     }
 
     private static boolean containsField(String body, String key) {
-        return Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:").matcher(body).find();
+        return findField(parseJson(body), key) != null;
     }
 
     private static EmbeddedAdminStateStore.AclHttpConfig parseAclHttpConfig(
@@ -1880,24 +2052,8 @@ public class AdminPanelServer {
     }
 
     private static String extractObject(String body, String key) {
-        Matcher matcher = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*\\{", Pattern.DOTALL).matcher(body);
-        if (!matcher.find()) {
-            return null;
-        }
-        int start = matcher.end() - 1;
-        int depth = 0;
-        for (int i = start; i < body.length(); i++) {
-            char current = body.charAt(i);
-            if (current == '{') {
-                depth++;
-            } else if (current == '}') {
-                depth--;
-                if (depth == 0) {
-                    return body.substring(start, i + 1);
-                }
-            }
-        }
-        return null;
+        JsonNode node = findField(parseJson(body), key);
+        return node != null && node.isObject() ? node.toString() : null;
     }
 
     private static void writeJson(HttpExchange exchange, int code, String json) throws IOException {
@@ -1978,34 +2134,6 @@ public class AdminPanelServer {
         return adminAuthRuntime.isAuthRequired();
     }
 
-    private AdminPrincipal resolveAuthorizedPrincipal(HttpExchange exchange) {
-        if (!isAuthRequired()) {
-            return new AdminPrincipal("anonymous", "super_admin");
-        }
-        String authorization = exchange.getRequestHeaders().getFirst("Authorization");
-        if (authorization == null || !authorization.regionMatches(true, 0, "Basic ", 0, 6)) {
-            return null;
-        }
-        String encoded = authorization.substring(6).trim();
-        if (encoded.isBlank()) {
-            return null;
-        }
-        try {
-            String decoded = new String(java.util.Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8);
-            int split = decoded.indexOf(':');
-            if (split < 0) {
-                return null;
-            }
-            String username = decoded.substring(0, split);
-            String password = decoded.substring(split + 1);
-            if (adminAuthRuntime.matches(username, password)) {
-                return new AdminPrincipal(username, adminAuthRuntime.current().role());
-            }
-            return null;
-        } catch (IllegalArgumentException ignored) {
-            return null;
-        }
-    }
 
     private void appendAuditLog(String clusterId, String action, String source, String beforeJson, String afterJson) {
         long now = System.currentTimeMillis();
@@ -2018,15 +2146,6 @@ public class AdminPanelServer {
                 beforeJson,
                 afterJson
         ));
-    }
-
-    private record AdminPrincipal(
-            String username,
-            String role
-    ) {
-        private boolean superAdmin() {
-            return "super_admin".equalsIgnoreCase(role);
-        }
     }
 
     private static String resolveAdminSource(HttpExchange exchange, AdminPrincipal principal) {
@@ -2044,7 +2163,7 @@ public class AdminPanelServer {
         return String.valueOf(exchange.getRemoteAddress());
     }
 
-    private static String escape(String value) {
+    static String escape(String value) {
         if (value == null) {
             return "";
         }

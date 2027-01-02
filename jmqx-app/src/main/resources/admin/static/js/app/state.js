@@ -39,7 +39,8 @@ export function createInitialState() {
             username: "",
             role: "",
             superAdmin: false,
-            permissions: []
+            permissions: [],
+            dashboardToken: ""
         },
         adminLoginForm: {
             username: "",

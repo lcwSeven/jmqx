@@ -3,6 +3,9 @@ jmqx:
   admin:
     auth:
       username: admin
+      # Only applied on the very first start. The well-known value below is replaced by a
+      # generated password (printed once in the log); set a different value or pass
+      # -Djmqx.admin.auth.password to choose your own. Afterwards the persisted password wins.
       password: public
       role: super_admin
     # Enable broker -> admin data sync.
@@ -25,13 +28,32 @@ jmqx:
     # Embedded panel server (in jmqx-app process).
     panel:
       enabled: true
-      # Loopback by default: the console ships with default credentials and no TLS.
+      # Loopback by default: the console port has no TLS.
       # The Docker image and Kubernetes manifests set 0.0.0.0 explicitly; do the same only when
       # the port is reachable from networks you trust.
       host: 127.0.0.1
       port: 18081
       basePath: /admin
       backendUrl: http://127.0.0.1:18080
+      # TLS for the console port itself (PEM files, same formats as jmqx.broker.tls.*). Turn this on
+      # whenever the panel is reachable from other machines.
+      tls:
+        enabled: false
+        certChainFile: ""
+        privateKeyFile: ""
+        privateKeyPassword: ""
+      # Console logins are exchanged for an opaque session token (Authorization: Bearer); the
+      # browser never keeps the password. Tokens live in memory only: a restart logs everyone out.
+      session:
+        idleTimeoutSeconds: 1800
+        absoluteTimeoutSeconds: 43200
+        maxSessions: 100
+      # Password guessing is locked out per client address; failures through HTTP Basic count too.
+      login:
+        maxFailures: 5
+        windowSeconds: 60
+        baseLockSeconds: 30
+        maxLockSeconds: 600
       # Shared secret that lets node-to-node reporters call /api/v1/internal/* without admin
       # credentials (header X-Jmqx-Internal-Token). Blank disables token access; admin
       # credentials are always accepted.
