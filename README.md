@@ -7,6 +7,7 @@
 [![Website](https://img.shields.io/badge/Docs-lcwseven.github.io%2Fjmqx-00b173)](https://lcwseven.github.io/jmqx/)
 [![Java](https://img.shields.io/badge/Java-25%20LTS-0284c7)](https://openjdk.org/)
 [![Netty](https://img.shields.io/badge/Netty-4.2.22-6d28d9)](https://netty.io/)
+[![Release](https://img.shields.io/github/v/release/lcwSeven/jmqx?label=Release)](https://github.com/lcwSeven/jmqx/releases)
 [![License](https://img.shields.io/badge/License-See%20LICENSE-475569)](LICENSE)
 
 ## Official Website & Documentation
@@ -20,6 +21,7 @@ All guides, deployment playbooks, tuning best practices, and configuration refer
 - **Deployment & Ops**: https://lcwseven.github.io/jmqx/docs.html#deployment
 - **Best Practices**: https://lcwseven.github.io/jmqx/docs.html#best-practices
 - **Configuration Reference**: https://lcwseven.github.io/jmqx/docs.html#config
+- **Changelog**: [CHANGELOG.md](CHANGELOG.md) — current release **v1.1.0** (protocol conformance, reliability and console security hardening; read the upgrade notes before updating from 1.0.0)
 - **Architecture Design (Contributors)**: [docs/10-architecture-design.md](docs/10-architecture-design.md)
 
 ## Key Capabilities
@@ -35,12 +37,12 @@ All guides, deployment playbooks, tuning best practices, and configuration refer
 ### Docker
 
 ```bash
-docker build -t jmqx:1.0.0 .
+docker build -t jmqx:1.1.0 .
 docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \
-  -v $(pwd)/data:/opt/jmqx/data jmqx:1.0.0
+  -v jmqx-data:/opt/jmqx/data jmqx:1.1.0
 ```
 
-The image runs as the unprivileged user `jmqx` (uid 1000) and has a `HEALTHCHECK` on the admin `/healthz` endpoint. A bind-mounted data directory must be writable by uid 1000 (`chown -R 1000:1000 ./data`), and Kubernetes volumes need `fsGroup: 1000` (the manifests set it).
+The image runs as the unprivileged user `jmqx` (uid 1000) and has a `HEALTHCHECK` on the admin `/healthz` endpoint. A named volume (as above) picks up the right ownership automatically; a bind-mounted data directory must be writable by uid 1000 first (`mkdir -p data && sudo chown -R 1000:1000 data`), and Kubernetes volumes need `fsGroup: 1000` (the manifests set it). The console password is generated on first start and printed once in the log; set `-Djmqx.admin.auth.password` to choose your own.
 
 ### JDK 25 Fat JAR
 

@@ -302,10 +302,11 @@ kubectl exec -it jmqx-core-0 -- curl -s http://127.0.0.1:18081/readyz</code></pr
 </ol>
 <div class="code-block">
   <div class="code-head"><span>Manual Drain Trigger &amp; Progress Check</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
-  <pre><code>curl -u admin:public -X POST http://127.0.0.1:18081/api/v2/node/drain \\
+  <pre><code># ADMIN_PASSWORD is the admin password: generated on first start and printed in the log, or set via -Djmqx.admin.auth.password
+curl -u admin:\$ADMIN_PASSWORD -X POST http://127.0.0.1:18081/api/v2/node/drain \\
   -H 'Content-Type: application/json' -d '{"ratePerSecond":500}'
 
-curl -u admin:public http://127.0.0.1:18081/api/v2/node/drain
+curl -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v2/node/drain
 # {"draining":true,"initialSessions":12000,"remainingSessions":4300,"ratePerSecond":500,...}</code></pre>
 </div>
 `
@@ -373,7 +374,7 @@ curl -u admin:public http://127.0.0.1:18081/api/v2/node/drain
           summary: "JMQX Retained store continuously triggering LRU eviction"</code></pre>
 </div>
 
-<h2 id="obs-api">Complete REST API v2 Endpoints (Basic Auth)</h2>
+<h2 id="obs-api">Complete REST API v2 Endpoints (Basic Auth or Bearer Token)</h2>
 <div class="doc-table-wrap">
   <table class="doc-table">
     <thead><tr><th>Method</th><th>Path</th><th>Description</th></tr></thead>

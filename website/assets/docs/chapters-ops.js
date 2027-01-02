@@ -302,10 +302,11 @@ kubectl exec -it jmqx-core-0 -- curl -s http://127.0.0.1:18081/readyz</code></pr
 </ol>
 <div class="code-block">
   <div class="code-head"><span>手动触发与进度查询</span><button type="button" class="copy-btn" data-copy>复制</button></div>
-  <pre><code>curl -u admin:public -X POST http://127.0.0.1:18081/api/v2/node/drain \\
+  <pre><code># ADMIN_PASSWORD 为管理员口令：首次启动随机生成并打印在日志中，或用 -Djmqx.admin.auth.password 指定
+curl -u admin:\$ADMIN_PASSWORD -X POST http://127.0.0.1:18081/api/v2/node/drain \\
   -H 'Content-Type: application/json' -d '{"ratePerSecond":500}'
 
-curl -u admin:public http://127.0.0.1:18081/api/v2/node/drain
+curl -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v2/node/drain
 # {"draining":true,"initialSessions":12000,"remainingSessions":4300,"ratePerSecond":500,...}</code></pre>
 </div>
 `
@@ -373,7 +374,7 @@ curl -u admin:public http://127.0.0.1:18081/api/v2/node/drain
           summary: "JMQX Retained 存储持续触发 LRU 驱逐"</code></pre>
 </div>
 
-<h2 id="obs-api">REST API v2 全量接口（Basic Auth）</h2>
+<h2 id="obs-api">REST API v2 全量接口（Basic Auth 或 Bearer Token）</h2>
 <div class="doc-table-wrap">
   <table class="doc-table">
     <thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead>

@@ -50,7 +50,7 @@ export const PROTOCOL_CHAPTERS = [
 <h2 id="mqtt-subopts">MQTT 5.0 订阅选项语义</h2>
 <p>使用 MQTT 5.0 时，可以在订阅时通过以下选项精确控制消息投递行为：</p>
 <ul>
-  <li><strong><code>No Local (NL=1)</code></strong>：当发布者与订阅者是同一个 <code>clientId</code> 时不回投给自己，适合双向同步主题避免消息回环（可通过 <code>jmqx.broker.publish.noLocalEnabled</code> 全局开关，默认 <code>true</code>）。</li>
+  <li><strong><code>No Local (NL=1)</code></strong>：当发布者与订阅者是同一个 <code>clientId</code> 时不回投给自己，适合双向同步主题避免消息回环。该订阅选项始终生效；另有全局开关 <code>jmqx.broker.publish.noLocalEnabled</code>（默认 <code>false</code>）可对所有客户端强制抑制回环——这不是 MQTT 标准行为，仅在依赖旧行为时开启。</li>
   <li><strong><code>Retain As Published (RAP=1)</code></strong>：转发消息时保留原发布报文的 <code>retain</code> 标记位；设为 <code>0</code> 时，正常实时转发的消息会将 <code>retain</code> 置为 <code>false</code>，便于区分“实时新消息”和“历史保留状态”。</li>
   <li><strong><code>Retain Handling (RH)</code></strong>：<code>0</code> = 每次 <code>SUBSCRIBE</code> 都下发匹配的保留消息；<code>1</code> = 仅在首次创建该订阅时下发；<code>2</code> = 从不下发保留消息。</li>
   <li><strong><code>Subscription Identifier</code></strong>：为订阅绑定一个数字 ID 并随会话持久化，Broker 投递匹配消息时会带回该 ID，方便客户端按不同业务分支分发。</li>

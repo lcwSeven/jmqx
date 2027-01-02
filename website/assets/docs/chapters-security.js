@@ -292,20 +292,21 @@ SET jmqx:acl:subscribe:*:public/status allow</code></pre>
 <div class="code-block">
   <div class="code-head"><span>bash（黑名单管理 API 示例）</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code># 1. 查询当前黑名单
-curl -s http://127.0.0.1:18081/api/v1/blacklist
+# 管理接口需要认证（HTTP Basic 或登录换取的 Bearer Token）；ADMIN_PASSWORD 为管理员口令
+curl -s -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist
 
 # 2. 按 clientId 拉黑设备（type 支持 clientId 或 ip）
-curl -X POST http://127.0.0.1:18081/api/v1/blacklist \\
+curl -X POST -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist \\
   -H "Content-Type: application/json" \\
   -d '{"type":"clientId","value":"rogue-device-01"}'
 
 # 3. 按客户端 IP 拉黑
-curl -X POST http://127.0.0.1:18081/api/v1/blacklist \\
+curl -X POST -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist \\
   -H "Content-Type: application/json" \\
   -d '{"type":"ip","value":"203.0.113.42"}'
 
 # 4. 解除黑名单（路径参数：{type}/{value}）
-curl -X DELETE http://127.0.0.1:18081/api/v1/blacklist/clientId/rogue-device-01</code></pre>
+curl -X DELETE -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist/clientId/rogue-device-01</code></pre>
 </div>
 <div class="callout note">
   <strong class="callout-title">提示</strong>

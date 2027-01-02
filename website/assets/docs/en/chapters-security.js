@@ -292,20 +292,21 @@ SET jmqx:acl:subscribe:*:public/status allow</code></pre>
 <div class="code-block">
   <div class="code-head"><span>bash (Blacklist API examples)</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code># 1. List current blacklist entries
-curl -s http://127.0.0.1:18081/api/v1/blacklist
+# The admin API requires authentication (HTTP Basic or a Bearer token from the login endpoint); ADMIN_PASSWORD is the admin password
+curl -s -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist
 
 # 2. Block by clientId (type accepts "clientId" or "ip")
-curl -X POST http://127.0.0.1:18081/api/v1/blacklist \\
+curl -X POST -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist \\
   -H "Content-Type: application/json" \\
   -d '{"type":"clientId","value":"rogue-device-01"}'
 
 # 3. Block by client IP
-curl -X POST http://127.0.0.1:18081/api/v1/blacklist \\
+curl -X POST -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist \\
   -H "Content-Type: application/json" \\
   -d '{"type":"ip","value":"203.0.113.42"}'
 
 # 4. Remove a blacklist entry (/api/v1/blacklist/{type}/{value})
-curl -X DELETE http://127.0.0.1:18081/api/v1/blacklist/clientId/rogue-device-01</code></pre>
+curl -X DELETE -u admin:\$ADMIN_PASSWORD http://127.0.0.1:18081/api/v1/blacklist/clientId/rogue-device-01</code></pre>
 </div>
 <div class="callout note">
   <strong class="callout-title">Note</strong>

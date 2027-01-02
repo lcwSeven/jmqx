@@ -11,24 +11,40 @@ export const START_CHAPTERS = [
   <table class="doc-table">
     <thead><tr><th>Item</th><th>Supported</th><th>Notes</th></tr></thead>
     <tbody>
-      <tr><td>Current Version</td><td><code>1.0.0</code></td><td>First stable release (Java 25 LTS / Netty 4.2.22)</td></tr>
-      <tr><td>Operating Systems</td><td>Linux (<code>x86_64</code> / <code>arm64</code>), macOS (<code>arm64</code> / <code>x86_64</code>)</td><td>Native networking enabled automatically (<code>io_uring</code> / Epoll on Linux, KQueue on macOS)</td></tr>
+      <tr><td>Current Version</td><td><code>1.1.0</code></td><td>Protocol conformance, reliability and console security hardening (Java 25 LTS / Netty 4.2.22); previous release <code>1.0.0</code></td></tr>
+      <tr><td>Release Archive</td><td><code>jmqx-v1.1.0.tar.gz</code> (about 87 MB)</td><td>Executable <code>jmqx-app.jar</code>, default configuration templates, deployment manifests and README; ships with <code>SHA256SUMS.txt</code></td></tr>
+      <tr><td>Operating Systems</td><td>Linux (<code>x86_64</code> / <code>arm64</code>), macOS (<code>arm64</code> / <code>x86_64</code>), Windows (<code>x86_64</code>)</td><td>Native networking enabled automatically (<code>io_uring</code> / Epoll on Linux, KQueue on macOS). The archive carries native libraries for glibc Linux only: <strong>Alpine (musl) is not supported</strong></td></tr>
       <tr><td>Runtime Requirement</td><td>OpenJDK / Temurin <strong>25 LTS</strong> or Docker 24+</td><td>Install Java 25 to run the JAR directly; no local JDK needed with Docker</td></tr>
       <tr><td>Kubernetes</td><td>1.24+ (StatefulSet &amp; HPA)</td><td>Ready-to-use manifests included under <code>deploy/k8s/</code></td></tr>
     </tbody>
   </table>
 </div>
 
+<h2 id="dl-whats-new">What's New in 1.1.0</h2>
+<div class="callout note">
+  <strong class="callout-title">v1.1.0 · 2027-01-02</strong>
+  <p>This release is about <strong>protocol conformance, reliability and console security</strong>. The full list is in the <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.md" target="_blank" rel="noreferrer noopener">CHANGELOG ↗</a>; the highlights:</p>
+  <ul>
+    <li><strong>Stability</strong>: fixed the JVM crash on shutdown under traffic (network endpoints stop before storage is released); session takeover is serialized, so the displaced connection no longer deletes the new session or publishes the will twice; async persistence keeps per-client order and QoS 1/2 inflight and offline messages no longer vanish or "come back".</li>
+    <li><strong>MQTT 5 conformance</strong>: DISCONNECT <code>0x8E</code> to the client being taken over; Receive Maximum honoured on session resume; UNSUBACK reason codes; RETAIN flag kept on retained replay; topic filters validated per spec; inbound QoS 2 and offline messages carry MQTT 5 properties and message expiry.</li>
+    <li><strong>Clustering</strong>: backpressure towards peers that stop reading; fixed per-topic reordering when a stripe opened a second connection; empty Raft snapshots (which truncated the log and lost metadata) are refused.</li>
+    <li><strong>Admin console</strong>: login issues session tokens (the browser no longer stores the password), failed-login lockout, CSRF guard, static path hardening, optional TLS; loopback by default with a generated first-start password.</li>
+    <li><strong>Authentication</strong>: passwords in JDBC / Redis tables may be pbkdf2 / salted sha256 / bcrypt hashes, all compared in constant time; the auth cache is keyed by the full credentials.</li>
+    <li><strong>Packaging</strong>: fat jar down from 146 MB to 87 MB; the Docker image runs as an unprivileged user and ships a health check.</li>
+  </ul>
+  <p><strong>Upgrading from 1.0.0</strong>: the console bind address, password generation, the <code>publish.noLocalEnabled</code> default, 3.1.1 persistent session expiry, <code>$SYS</code> wildcard matching and Docker data-directory ownership all changed. Read the upgrade notes at the top of the CHANGELOG first.</p>
+</div>
+
 <h2 id="dl-releases">Pre-built Packages (GitHub Releases)</h2>
-<p>Download the release archive (<code>jmqx-v1.0.0.tar.gz</code>) and checksum file (<code>SHA256SUMS.txt</code>) directly from <a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">GitHub Releases ↗</a>.</p>
+<p>Download the release archive (<code>jmqx-v1.1.0.tar.gz</code>) and checksum file (<code>SHA256SUMS.txt</code>) directly from <a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">GitHub Releases ↗</a>.</p>
 <div class="callout note">
   <strong class="callout-title">Note</strong>
-  <p>An automated release workflow runs whenever a <code>v*</code> tag (such as <code>v1.0.0</code>) is pushed, running tests and uploading the tarball plus checksums. If a pre-built release archive has not been published yet, use the Docker or source build steps below.</p>
+  <p>An automated release workflow runs whenever a <code>v*</code> tag (such as <code>v1.1.0</code>) is pushed, running tests and uploading the tarball plus checksums. If a pre-built release archive has not been published yet, use the Docker or source build steps below.</p>
 </div>
 <div class="code-block">
   <div class="code-head"><span>Download, verify &amp; run (Linux / macOS)</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code># 1. Download archive and checksum (replace TAG with the latest release)
-TAG=v1.0.0
+TAG=v1.1.0
 curl -LO "https://github.com/lcwSeven/jmqx/releases/download/\${TAG}/jmqx-\${TAG}.tar.gz"
 curl -LO "https://github.com/lcwSeven/jmqx/releases/download/\${TAG}/SHA256SUMS.txt"
 
@@ -42,16 +58,20 @@ java -Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders \\
   --add-opens=java.base/java.lang=ALL-UNNAMED \\
   -jar jmqx-app.jar</code></pre>
 </div>
-<p>Each archive includes <code>jmqx-app.jar</code> (executable server), <code>config/</code> (default YAML configuration templates), <code>deploy/</code> (Kubernetes and monitoring manifests), <code>README.md</code>, and <code>LICENSE</code>.</p>
+<p>Each archive includes <code>jmqx-app.jar</code> (executable server), <code>config/</code> (default YAML configuration templates), <code>deploy/</code> (Kubernetes and monitoring manifests), <code>README.md</code>, and <code>LICENSE</code>. On first start a random admin password is generated and printed once in the log at WARN level.</p>
 
 <h2 id="dl-docker">Docker &amp; Docker Compose</h2>
 <p>Skip local JDK/Maven setup by building and running directly from the repository <code>Dockerfile</code>:</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git &amp;&amp; cd jmqx
-docker build -t jmqx:1.0.0 .
+docker build -t jmqx:1.1.0 .
 docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
-  -v $(pwd)/data:/opt/jmqx/data jmqx:1.0.0</code></pre>
+  -v jmqx-data:/opt/jmqx/data jmqx:1.1.0</code></pre>
+</div>
+<div class="callout note">
+  <strong class="callout-title">The image runs as an unprivileged user</strong>
+  <p>The process in the container runs as <code>jmqx</code> (uid 1000) and the image ships a <code>HEALTHCHECK</code> against <code>/healthz</code>. A <strong>named volume</strong> as above gets the right ownership automatically; if you bind-mount a host directory (<code>-v $(pwd)/data:/opt/jmqx/data</code>), run <code>mkdir -p data &amp;&amp; sudo chown -R 1000:1000 data</code> first.</p>
 </div>
 
 <h2 id="dl-source">Build from Source (JDK 25 + Maven)</h2>
@@ -114,22 +134,23 @@ kubectl apply -f deploy/monitoring/prometheus-servicemonitor.yaml</code></pre>
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git
 cd jmqx
-docker build -t jmqx:1.0.0 .
+docker build -t jmqx:1.1.0 .
 
 docker run --rm --name jmqx \\
   -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
-  -e JMQX_JAVA_OPTS="-Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED -Djmqx.broker.host=0.0.0.0" \\
-  -v $(pwd)/data:/opt/jmqx/data \\
-  jmqx:1.0.0</code></pre>
+  -e JMQX_JAVA_OPTS="-Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED -Djmqx.broker.host=0.0.0.0 -Djmqx.admin.panel.host=0.0.0.0" \\
+  -v jmqx-data:/opt/jmqx/data \\
+  jmqx:1.1.0</code></pre>
 </div>
+<p>The console binds the loopback address by default, so inside a container set <code>-Djmqx.admin.panel.host=0.0.0.0</code> explicitly as above (the image's default <code>JMQX_JAVA_OPTS</code> already includes it; keep it when you override the variable).</p>
 
 <h2 id="qs-compose">Option 2: Standalone Persistent Docker Compose Deployment</h2>
-<p>To mount an external <code>rules.yaml</code>, persist local data, and enable container health checks, use the following <code>docker-compose.yml</code>:</p>
+<p>To mount an external <code>rules.yaml</code> and persist local data, use the following <code>docker-compose.yml</code> (the image ships its own <code>HEALTHCHECK</code>; it runs as uid 1000, so run <code>mkdir -p data &amp;&amp; sudo chown -R 1000:1000 data</code> before bind-mounting a host directory):</p>
 <div class="code-block">
   <div class="code-head"><span>docker-compose.yml</span><button type="button" class="copy-btn" data-copy>Copy</button></div>
   <pre><code>services:
   jmqx:
-    image: jmqx:1.0.0
+    image: jmqx:1.1.0
     container_name: jmqx-node-1
     restart: unless-stopped
     ports:
@@ -143,16 +164,12 @@ docker run --rm --name jmqx \\
         --add-opens=java.base/java.util=ALL-UNNAMED
         --add-opens=java.base/java.lang=ALL-UNNAMED
         -Djmqx.broker.host=0.0.0.0
+        -Djmqx.admin.panel.host=0.0.0.0
         -Djmqx.storage.durability=balanced
         -Djmqx.rules.file=/opt/jmqx/rules.yaml
     volumes:
-      - ./data:/opt/jmqx/data
-      - ./rules.yaml:/opt/jmqx/rules.yaml:ro
-    healthcheck:
-      test: ["CMD", "curl", "-sf", "http://127.0.0.1:18081/readyz"]
-      interval: 10s
-      timeout: 3s
-      retries: 3</code></pre>
+      - ./data:/opt/jmqx/data          # must be writable by uid 1000
+      - ./rules.yaml:/opt/jmqx/rules.yaml:ro</code></pre>
 </div>
 
 <h2 id="qs-jar">Option 3: Build &amp; Run the Fat JAR with JDK 25</h2>
@@ -203,7 +220,7 @@ curl -s http://127.0.0.1:18081/metrics | grep -E '^(jmqx_|jvm_gc_pause_seconds_m
 </div>
 <div class="callout tip">
   <strong class="callout-title">Admin Console Entry Point</strong>
-  <p>Open <code>http://127.0.0.1:18081/admin/</code> in your browser (default admin credentials: <code>admin</code> / <code>public</code>) to inspect the cluster overview, connected clients, blacklist, Auth/ACL, bridges, <strong>SQL Rule Engine</strong>, and <strong>Node Operations</strong> pages. Change the default password immediately in production.</p>
+  <p>Open <code>http://127.0.0.1:18081/admin/</code> in your browser to inspect the cluster overview, connected clients, blacklist, Auth/ACL, bridges, <strong>SQL Rule Engine</strong>, and <strong>Node Operations</strong> pages. The admin account is <code>admin</code>; its password is <strong>generated on first start</strong> and printed once in the log at WARN level (add <code>-Djmqx.admin.auth.password=...</code> to the start command to choose your own; it only applies on first start). After login the browser keeps a session token, never the password. In production change the password in the console and consider enabling HTTPS via <code>jmqx.admin.panel.tls.enabled</code>.</p>
 </div>
 `
   },

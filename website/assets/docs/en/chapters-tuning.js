@@ -107,7 +107,7 @@ mvn -pl jmqx-bench -am exec:java \\
       <tr><td><code>jmqx.broker.bossThreads</code> / <code>workerThreads</code></td><td><code>1</code> / <code>0</code></td><td>Accept and I/O worker thread counts (<code>0</code> defaults to CPU×2)</td></tr>
       <tr><td><code>jmqx.broker.readerIdleSeconds</code></td><td><code>120</code></td><td>Default read idle timeout (overridden by KeepAlive×1.5 once connected)</td></tr>
       <tr><td><code>jmqx.broker.maxQos</code></td><td><code>2</code></td><td>Maximum QoS supported by the broker (0/1/2)</td></tr>
-      <tr><td><code>jmqx.broker.publish.noLocalEnabled</code></td><td><code>true</code></td><td>Enable MQTT 5.0 No Local loopback prevention</td></tr>
+      <tr><td><code>jmqx.broker.publish.noLocalEnabled</code></td><td><code>false</code></td><td>Broker-wide loopback suppression (not MQTT behaviour); the MQTT 5 No Local subscription option is honoured regardless of this switch</td></tr>
       <tr><td><code>jmqx.broker.maxSubscriptionsPerClient</code></td><td><code>1000</code></td><td>Maximum subscriptions per client</td></tr>
       <tr><td><code>jmqx.broker.maxWillPayloadBytes</code></td><td><code>1048576</code></td><td>Maximum Last Will payload size (1 MB)</td></tr>
       <tr><td><code>jmqx.broker.websocket.enabled</code> / <code>port</code> / <code>path</code></td><td><code>true</code> / <code>8083</code> / <code>/mqtt</code></td><td>WebSocket listener toggle, port, and path</td></tr>
@@ -160,7 +160,7 @@ mvn -pl jmqx-bench -am exec:java \\
       <tr><td><code>jmqx.cluster.dispatch.async.queueCapacity</code> / <code>workerCount</code></td><td><code>100000</code> / <code>4</code></td><td>Cross-node async forwarding queue capacity and worker threads</td></tr>
       <tr><td><code>jmqx.cluster.raft.groupId</code> / <code>routeShards</code> / <code>sessionShards</code></td><td><code>jmqx-metadata</code> / <code>4</code> / <code>4</code></td><td>Cluster state group ID and number of cluster state partitions for routing and session replication</td></tr>
       <tr><td><code>jmqx.cluster.raft.serverId</code> / <code>initialConf</code></td><td><code>127.0.0.1:17800</code></td><td>Replication address and initial cluster members (must not be <code>0.0.0.0</code>)</td></tr>
-      <tr><td><code>jmqx.cluster.raft.electionTimeoutMs</code> / <code>snapshotIntervalSecs</code></td><td><code>1000</code> / <code>30</code></td><td>Leader election timeout (ms) and state snapshot interval (seconds)</td></tr>
+      <tr><td><code>jmqx.cluster.raft.electionTimeoutMs</code> / <code>snapshotIntervalSecs</code></td><td><code>1000</code> / <code>0</code></td><td>Leader election timeout (ms) and state snapshot interval (seconds; <code>0</code> disables it — metadata is rebuilt by replaying the Raft log and snapshots are refused by the engine)</td></tr>
     </tbody>
   </table>
 </div>
@@ -174,8 +174,8 @@ mvn -pl jmqx-bench -am exec:java \\
       <tr><td><code>jmqx.acl.chain</code> / <code>defaultAllow</code> / <code>cacheMillis</code></td><td>empty / <code>false</code> / <code>60000</code></td><td>ACL provider order, default fallback policy, and in-memory ACL cache TTL (ms, cap 500k entries)</td></tr>
       <tr><td><code>jmqx.bridge.enabled</code> / <code>types</code></td><td><code>false</code> / <code>kafka,rocketmq,mysql</code></td><td>Legacy message bridge toggle and target types</td></tr>
       <tr><td><code>jmqx.rules.enabled</code> / <code>jmqx.rules.file</code></td><td><code>true</code> / empty</td><td>Rule engine toggle and external declarative YAML rules file path</td></tr>
-      <tr><td><code>jmqx.admin.panel.enabled</code> / <code>port</code> / <code>basePath</code></td><td><code>true</code> / <code>18081</code> / <code>/admin</code></td><td>Admin console, API v2, and <code>/metrics</code> endpoint</td></tr>
-      <tr><td><code>jmqx.admin.auth.username</code> / <code>password</code> / <code>role</code></td><td><code>admin</code> / <code>public</code> / <code>super_admin</code></td><td>Default admin account (change password in production)</td></tr>
+      <tr><td><code>jmqx.admin.panel.enabled</code> / <code>port</code> / <code>basePath</code></td><td><code>true</code> / <code>18081</code> / <code>/admin</code></td><td>Admin console, API v2, and <code>/metrics</code> endpoint; binds <code>127.0.0.1</code> by default (<code>jmqx.admin.panel.host</code>), HTTPS available via <code>jmqx.admin.panel.tls.enabled</code></td></tr>
+      <tr><td><code>jmqx.admin.auth.username</code> / <code>password</code> / <code>role</code></td><td><code>admin</code> / <em>generated on first start</em> / <code>super_admin</code></td><td>Admin account; the password is generated and printed once on first start, or set via <code>jmqx.admin.auth.password</code> (first start only; afterwards the one changed in the console applies)</td></tr>
     </tbody>
   </table>
 </div>

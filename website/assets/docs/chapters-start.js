@@ -11,24 +11,40 @@ export const START_CHAPTERS = [
   <table class="doc-table">
     <thead><tr><th>项目</th><th>支持范围</th><th>说明</th></tr></thead>
     <tbody>
-      <tr><td>当前版本</td><td><code>1.0.0</code></td><td>首个正式版本（Java 25 LTS / Netty 4.2.22）</td></tr>
-      <tr><td>操作系统</td><td>Linux (<code>x86_64</code> / <code>arm64</code>)、macOS (<code>arm64</code> / <code>x86_64</code>)</td><td>Linux 自动启用原生网络加速（<code>io_uring</code> / Epoll），macOS 启用 KQueue</td></tr>
+      <tr><td>当前版本</td><td><code>1.1.0</code></td><td>协议一致性、可靠性与控制台安全加固版本（Java 25 LTS / Netty 4.2.22）；上一版本 <code>1.0.0</code></td></tr>
+      <tr><td>发行包</td><td><code>jmqx-v1.1.0.tar.gz</code>（约 87 MB）</td><td>含可执行 <code>jmqx-app.jar</code>、默认配置模板、部署清单与 README；附 <code>SHA256SUMS.txt</code></td></tr>
+      <tr><td>操作系统</td><td>Linux (<code>x86_64</code> / <code>arm64</code>)、macOS (<code>arm64</code> / <code>x86_64</code>)、Windows (<code>x86_64</code>)</td><td>Linux 自动启用原生网络加速（<code>io_uring</code> / Epoll），macOS 启用 KQueue。发行包只含 glibc Linux 的原生库，<strong>不支持 Alpine（musl）</strong></td></tr>
       <tr><td>运行时要求</td><td>OpenJDK / Temurin <strong>25 LTS</strong> 或 Docker 24+</td><td>直接运行 JAR 时需预装 Java 25；使用 Docker 则无需本地 JDK</td></tr>
       <tr><td>Kubernetes</td><td>1.24+（含 HPA / StatefulSet）</td><td>仓库 <code>deploy/k8s/</code> 提供开箱即用清单</td></tr>
     </tbody>
   </table>
 </div>
 
+<h2 id="dl-whats-new">1.1.0 更新内容</h2>
+<div class="callout note">
+  <strong class="callout-title">v1.1.0 · 2027-01-02</strong>
+  <p>本版本聚焦<strong>协议一致性、可靠性与管理面安全</strong>，完整条目见 <a href="https://github.com/lcwSeven/jmqx/blob/master/CHANGELOG.md" target="_blank" rel="noreferrer noopener">CHANGELOG ↗</a>，要点：</p>
+  <ul>
+    <li><strong>稳定性</strong>：修复带流量关机时的 JVM 崩溃（先停网络端点再释放存储）；会话接管改为串行，旧连接不再误删新会话、遗嘱不再重复发布；异步落盘按客户端保序，QoS 1/2 inflight 与离线消息不再丢失或“复活”。</li>
+    <li><strong>MQTT 5 一致性</strong>：接管时向旧客户端发送 DISCONNECT <code>0x8E</code>；会话恢复遵守 Receive Maximum；UNSUBACK 带 reason code；Retained 回放保留 RETAIN 标志；主题过滤器按规范校验；入站 QoS 2 / 离线消息携带 MQTT 5 属性与消息过期。</li>
+    <li><strong>集群</strong>：跨节点转发对慢对端背压；修复同一主题被分流到两条连接的乱序问题；拒绝会截断 Raft 日志的空快照，修复重启后元数据丢失。</li>
+    <li><strong>管理控制台</strong>：登录改为会话 token（浏览器不再保存口令）、登录失败锁定、CSRF 防护、静态资源路径加固、端口可选 TLS；默认只监听回环，首次启动生成随机口令。</li>
+    <li><strong>认证</strong>：JDBC / Redis 中的密码支持 pbkdf2 / 加盐 sha256 / bcrypt 哈希格式，比较全部常量时间；认证缓存键改为完整凭据。</li>
+    <li><strong>打包</strong>：fat jar 由 146 MB 缩至 87 MB；Docker 镜像以非特权用户运行并自带健康检查。</li>
+  </ul>
+  <p><strong>从 1.0.0 升级</strong>：控制台默认地址、口令生成、<code>publish.noLocalEnabled</code> 默认值、3.1.1 持久会话过期、<code>$SYS</code> 通配匹配、Docker 数据目录属主等行为有变化，升级前请阅读 CHANGELOG 开头的“升级提示”。</p>
+</div>
+
 <h2 id="dl-releases">预编译发行包（GitHub Releases）</h2>
-<p>推荐直接从官方 <a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">GitHub Releases 页面 ↗</a> 下载对应版本的压缩包（<code>jmqx-v1.0.0.tar.gz</code>）与校验文件（<code>SHA256SUMS.txt</code>）。</p>
+<p>推荐直接从官方 <a href="https://github.com/lcwSeven/jmqx/releases" target="_blank" rel="noreferrer noopener">GitHub Releases 页面 ↗</a> 下载对应版本的压缩包（<code>jmqx-v1.1.0.tar.gz</code>）与校验文件（<code>SHA256SUMS.txt</code>）。</p>
 <div class="callout note">
   <strong class="callout-title">提示</strong>
-  <p>仓库已内置自动发版流水线：每当推送 <code>v*</code> 标签（如 <code>v1.0.0</code>）时，GitHub Actions 会自动运行测试、打包并发布对应发行包。如 Releases 页面尚未生成包，可直接按下方“从源码构建”或“Docker”方式获取。</p>
+  <p>仓库已内置自动发版流水线：每当推送 <code>v*</code> 标签（如 <code>v1.1.0</code>）时，GitHub Actions 会自动运行测试、打包并发布对应发行包。如 Releases 页面尚未生成包，可直接按下方“从源码构建”或“Docker”方式获取。</p>
 </div>
 <div class="code-block">
   <div class="code-head"><span>下载校验并启动（Linux / macOS）</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code># 1. 下载发行包与校验文件（替换版本号为最新 Release）
-TAG=v1.0.0
+TAG=v1.1.0
 curl -LO "https://github.com/lcwSeven/jmqx/releases/download/\${TAG}/jmqx-\${TAG}.tar.gz"
 curl -LO "https://github.com/lcwSeven/jmqx/releases/download/\${TAG}/SHA256SUMS.txt"
 
@@ -42,16 +58,20 @@ java -Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders \\
   --add-opens=java.base/java.lang=ALL-UNNAMED \\
   -jar jmqx-app.jar</code></pre>
 </div>
-<p>压缩包内包含：<code>jmqx-app.jar</code>（可执行主程序）、<code>config/</code>（全套默认 YAML 配置模板）、<code>deploy/</code>（Kubernetes 与监控大盘清单）、<code>README.md</code> 与 <code>LICENSE</code>。</p>
+<p>压缩包内包含：<code>jmqx-app.jar</code>（可执行主程序）、<code>config/</code>（全套默认 YAML 配置模板）、<code>deploy/</code>（Kubernetes 与监控大盘清单）、<code>README.md</code> 与 <code>LICENSE</code>。首次启动会在日志中以 WARN 级别打印随机生成的管理员密码（仅一次）。</p>
 
 <h2 id="dl-docker">Docker 与 Docker Compose</h2>
 <p>无需安装 JDK 或 Maven，直接使用仓库 <code>Dockerfile</code> 构建并启动镜像：</p>
 <div class="code-block">
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git &amp;&amp; cd jmqx
-docker build -t jmqx:1.0.0 .
+docker build -t jmqx:1.1.0 .
 docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
-  -v $(pwd)/data:/opt/jmqx/data jmqx:1.0.0</code></pre>
+  -v jmqx-data:/opt/jmqx/data jmqx:1.1.0</code></pre>
+</div>
+<div class="callout note">
+  <strong class="callout-title">镜像以非特权用户运行</strong>
+  <p>镜像内的进程属于用户 <code>jmqx</code>（uid 1000），并自带基于 <code>/healthz</code> 的 <code>HEALTHCHECK</code>。像上面这样使用<strong>命名卷</strong>会自动获得正确的属主；若绑定宿主机目录（<code>-v $(pwd)/data:/opt/jmqx/data</code>），请先执行 <code>mkdir -p data &amp;&amp; sudo chown -R 1000:1000 data</code>。</p>
 </div>
 
 <h2 id="dl-source">从源码构建（JDK 25 + Maven）</h2>
@@ -114,22 +134,23 @@ kubectl apply -f deploy/monitoring/prometheus-servicemonitor.yaml</code></pre>
   <div class="code-head"><span>bash</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code>git clone https://github.com/lcwSeven/jmqx.git
 cd jmqx
-docker build -t jmqx:1.0.0 .
+docker build -t jmqx:1.1.0 .
 
 docker run --rm --name jmqx \\
   -p 1883:1883 -p 8083:8083 -p 18081:18081 \\
-  -e JMQX_JAVA_OPTS="-Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED -Djmqx.broker.host=0.0.0.0" \\
-  -v $(pwd)/data:/opt/jmqx/data \\
-  jmqx:1.0.0</code></pre>
+  -e JMQX_JAVA_OPTS="-Xms2g -Xmx2g -XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED -Djmqx.broker.host=0.0.0.0 -Djmqx.admin.panel.host=0.0.0.0" \\
+  -v jmqx-data:/opt/jmqx/data \\
+  jmqx:1.1.0</code></pre>
 </div>
+<p>控制台默认只监听回环地址，容器内需像上面一样显式设置 <code>-Djmqx.admin.panel.host=0.0.0.0</code>（镜像的默认 <code>JMQX_JAVA_OPTS</code> 已包含；一旦自行覆盖该变量，请记得带上）。</p>
 
 <h2 id="qs-compose">方式二：Docker Compose 单机持久化部署</h2>
-<p>如需挂载外部 <code>rules.yaml</code>、持久化本地数据并启用容器健康检查，可使用如下 <code>docker-compose.yml</code>：</p>
+<p>如需挂载外部 <code>rules.yaml</code> 并持久化本地数据，可使用如下 <code>docker-compose.yml</code>（镜像自带 <code>HEALTHCHECK</code>；绑定宿主机目录前先 <code>mkdir -p data &amp;&amp; sudo chown -R 1000:1000 data</code>，镜像以 uid 1000 运行）：</p>
 <div class="code-block">
   <div class="code-head"><span>docker-compose.yml</span><button type="button" class="copy-btn" data-copy>复制</button></div>
   <pre><code>services:
   jmqx:
-    image: jmqx:1.0.0
+    image: jmqx:1.1.0
     container_name: jmqx-node-1
     restart: unless-stopped
     ports:
@@ -143,16 +164,12 @@ docker run --rm --name jmqx \\
         --add-opens=java.base/java.util=ALL-UNNAMED
         --add-opens=java.base/java.lang=ALL-UNNAMED
         -Djmqx.broker.host=0.0.0.0
+        -Djmqx.admin.panel.host=0.0.0.0
         -Djmqx.storage.durability=balanced
         -Djmqx.rules.file=/opt/jmqx/rules.yaml
     volumes:
-      - ./data:/opt/jmqx/data
-      - ./rules.yaml:/opt/jmqx/rules.yaml:ro
-    healthcheck:
-      test: ["CMD", "curl", "-sf", "http://127.0.0.1:18081/readyz"]
-      interval: 10s
-      timeout: 3s
-      retries: 3</code></pre>
+      - ./data:/opt/jmqx/data          # 需对 uid 1000 可写
+      - ./rules.yaml:/opt/jmqx/rules.yaml:ro</code></pre>
 </div>
 
 <h2 id="qs-jar">方式三：JDK 25 编译并运行 Fat JAR</h2>
@@ -203,7 +220,7 @@ curl -s http://127.0.0.1:18081/metrics | grep -E '^(jmqx_|jvm_gc_pause_seconds_m
 </div>
 <div class="callout tip">
   <strong class="callout-title">管理控制台入口</strong>
-  <p>浏览器打开 <code>http://127.0.0.1:18081/admin/</code>（默认管理员 <code>admin</code> / <code>public</code>），即可查看集群概览、在线客户端、黑名单、认证与权限、数据桥接、<strong>SQL 规则引擎</strong> 与 <strong>节点运维</strong> 页面。生产环境请立即修改默认密码。</p>
+  <p>浏览器打开 <code>http://127.0.0.1:18081/admin/</code>，即可查看集群概览、在线客户端、黑名单、认证与权限、数据桥接、<strong>SQL 规则引擎</strong> 与 <strong>节点运维</strong> 页面。管理员账号为 <code>admin</code>，密码在<strong>首次启动时随机生成</strong>并以 WARN 日志打印一次（启动命令加 <code>-Djmqx.admin.auth.password=...</code> 可自行指定，仅首次启动生效）。登录后浏览器只保存会话 token，不保存密码；生产环境请在控制台“修改密码”中换成自己的口令，并可通过 <code>jmqx.admin.panel.tls.enabled</code> 开启 HTTPS。</p>
 </div>
 `
   },

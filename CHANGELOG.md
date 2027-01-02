@@ -4,6 +4,26 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2027-01-02
+
+本版本聚焦协议一致性、可靠性与管理面安全：修复了带流量关机时的 JVM 崩溃、会话接管导致的状态互删、MQTT 5 的多处不一致，并重做了控制台登录。
+
+### 升级提示（从 1.0.0 升级前请阅读）
+
+- **控制台口令**：首次启动若未配置口令（或仍为出厂值 `public`），会生成随机口令并以 WARN 日志打印一次，之后固化到管理状态库；需要固定口令请用 `-Djmqx.admin.auth.password`（**仅首次启动生效**，已有数据目录请在控制台修改）。
+- **控制台默认只监听 `127.0.0.1`**（原为 `0.0.0.0`）。Docker 镜像与 Kubernetes 清单已显式设为 `0.0.0.0`；自行暴露到其他网卡前请先改口令并开启 `jmqx.admin.panel.tls.enabled`。
+- **控制台登录改为会话 token**：页面登录后浏览器只保存 token（不再保存口令），修改口令会使所有会话失效；脚本与节点上报仍可用 HTTP Basic。
+- **跨站请求**：非 GET 的管理 API 请求必须同源且为 JSON 请求体，表单类型的跨站提交返回 403。
+- **内部上报接口** `/api/v1/internal/*` 不再匿名可用**：需要管理员凭据或共享密钥 `jmqx.admin.panel.internalToken`（请求头 `X-Jmqx-Internal-Token`）。节点上报默认用本节点配置的管理员账号（HTTP Basic）调用；若管理端口令已在控制台修改，请同步各节点配置或改用 `internalToken`，否则上报会持续收到 401，并且失败会计入登录锁定（按来源地址）。
+- **`publish.noLocalEnabled` 默认改为 `false`**：客户端会收到自己发布的消息（MQTT 标准行为）；MQTT 5 的 No Local 订阅选项不受影响。若依赖旧的全局抑制行为请显式设为 `true`。
+- **MQTT 3.1.1 `cleanSession=0` 会话默认 7 天后过期**（`jmqx.broker.session.persistentExpirySeconds`，`0` 表示永不过期）。
+- **`$SYS/...` 不再被 `#`、`+` 匹配**；订阅 `$SYS/#` 等显式过滤器不受影响。
+- **Docker 镜像以非特权用户（uid 1000）运行**：绑定挂载的数据目录需对其可写（`chown -R 1000:1000`），Kubernetes 卷需 `fsGroup: 1000`（随附清单已设置）。
+- **Fat jar 不再包含 musl（Alpine）、ppc64le/s390x/riscv64 与 32 位平台的 RocksDB 原生库**，体积由 146 MB 降至 87 MB。
+- **根目录示例文件**：删除了 `auth-users.txt`；`acl-rules.txt` 改为无激活规则的模板（原文件末尾的 `allow * * #` 会在启用文件 ACL 时放行全部）。
+- **外部认证表中的密码**：JDBC / Redis 认证支持 `pbkdf2-sha256$迭代$盐$hex`、加盐 sha256/sha512/sha1 与 bcrypt 格式，明文仍兼容（改为常量时间比较）。
+- **集群**：Raft 快照默认关闭且被引擎拒绝（状态由日志回放重建，此前的空快照会截断日志造成元数据丢失）；`jmqx.cluster.raft.snapshotIntervalSecs` 默认 `0`。
+
 ### 安全
 
 - 控制台登录改为会话 token：`POST /api/v1/admin/login` 用用户名/口令换取随机 token（浏览器只在 sessionStorage 保存 token，不再保存口令），之后以 `Authorization: Bearer` 访问；`POST /api/v1/admin/logout` 注销；空闲超过 `jmqx.admin.panel.session.idleTimeoutSeconds`（默认 30 分钟）或自登录起超过 `absoluteTimeoutSeconds`（默认 12 小时）后失效，修改口令会使**全部** token 失效；HTTP Basic 仍可用于脚本与节点上报。

@@ -107,7 +107,7 @@ mvn -pl jmqx-bench -am exec:java \\
       <tr><td><code>jmqx.broker.bossThreads</code> / <code>workerThreads</code></td><td><code>1</code> / <code>0</code></td><td>建连与 I/O 工作线程数（<code>0</code> 表示默认 CPU×2）</td></tr>
       <tr><td><code>jmqx.broker.readerIdleSeconds</code></td><td><code>120</code></td><td>默认读空闲超时（MQTT 连接建立后按 KeepAlive×1.5 覆盖）</td></tr>
       <tr><td><code>jmqx.broker.maxQos</code></td><td><code>2</code></td><td>Broker 支持的最高 QoS（0/1/2）</td></tr>
-      <tr><td><code>jmqx.broker.publish.noLocalEnabled</code></td><td><code>true</code></td><td>是否支持 MQTT 5.0 No Local 防回投</td></tr>
+      <tr><td><code>jmqx.broker.publish.noLocalEnabled</code></td><td><code>false</code></td><td>全局回环抑制开关（非 MQTT 标准行为）；MQTT 5 的 No Local 订阅选项始终生效，不受此项影响</td></tr>
       <tr><td><code>jmqx.broker.maxSubscriptionsPerClient</code></td><td><code>1000</code></td><td>单客户端最大订阅数量</td></tr>
       <tr><td><code>jmqx.broker.maxWillPayloadBytes</code></td><td><code>1048576</code></td><td>遗嘱消息载荷最大字节数（1 MB）</td></tr>
       <tr><td><code>jmqx.broker.websocket.enabled</code> / <code>port</code> / <code>path</code></td><td><code>true</code> / <code>8083</code> / <code>/mqtt</code></td><td>WebSocket 接入开关、端口与路径</td></tr>
@@ -160,7 +160,7 @@ mvn -pl jmqx-bench -am exec:java \\
       <tr><td><code>jmqx.cluster.dispatch.async.queueCapacity</code> / <code>workerCount</code></td><td><code>100000</code> / <code>4</code></td><td>跨节点异步转发队列容量与工作线程数</td></tr>
       <tr><td><code>jmqx.cluster.raft.groupId</code> / <code>routeShards</code> / <code>sessionShards</code></td><td><code>jmqx-metadata</code> / <code>4</code> / <code>4</code></td><td>集群状态组 ID，以及用于路由和会话复制的集群状态分区数</td></tr>
       <tr><td><code>jmqx.cluster.raft.serverId</code> / <code>initialConf</code></td><td><code>127.0.0.1:17800</code></td><td>本节点集群复制通信地址与初始成员列表（不可使用 <code>0.0.0.0</code>）</td></tr>
-      <tr><td><code>jmqx.cluster.raft.electionTimeoutMs</code> / <code>snapshotIntervalSecs</code></td><td><code>1000</code> / <code>30</code></td><td>主节点选举超时（ms）与状态快照间隔（秒）</td></tr>
+      <tr><td><code>jmqx.cluster.raft.electionTimeoutMs</code> / <code>snapshotIntervalSecs</code></td><td><code>1000</code> / <code>0</code></td><td>主节点选举超时（ms）与状态快照间隔（秒；<code>0</code> 为关闭——元数据由 Raft 日志回放重建，快照会被引擎拒绝）</td></tr>
     </tbody>
   </table>
 </div>
@@ -174,8 +174,8 @@ mvn -pl jmqx-bench -am exec:java \\
       <tr><td><code>jmqx.acl.chain</code> / <code>defaultAllow</code> / <code>cacheMillis</code></td><td>空 / <code>false</code> / <code>60000</code></td><td>ACL 规则链顺序、默认兜底策略与内存 ACL 缓存有效期（ms，上限 500k 条）</td></tr>
       <tr><td><code>jmqx.bridge.enabled</code> / <code>types</code></td><td><code>false</code> / <code>kafka,rocketmq,mysql</code></td><td>传统消息桥接开关与目标类型</td></tr>
       <tr><td><code>jmqx.rules.enabled</code> / <code>jmqx.rules.file</code></td><td><code>true</code> / 空</td><td>规则引擎开关与外部声明式 YAML 规则文件路径</td></tr>
-      <tr><td><code>jmqx.admin.panel.enabled</code> / <code>port</code> / <code>basePath</code></td><td><code>true</code> / <code>18081</code> / <code>/admin</code></td><td>管理控制台、API v2 与 <code>/metrics</code> 监控端点</td></tr>
-      <tr><td><code>jmqx.admin.auth.username</code> / <code>password</code> / <code>role</code></td><td><code>admin</code> / <code>public</code> / <code>super_admin</code></td><td>默认管理员账号（生产环境务必更改密码）</td></tr>
+      <tr><td><code>jmqx.admin.panel.enabled</code> / <code>port</code> / <code>basePath</code></td><td><code>true</code> / <code>18081</code> / <code>/admin</code></td><td>管理控制台、API v2 与 <code>/metrics</code> 监控端点；默认只监听 <code>127.0.0.1</code>（<code>jmqx.admin.panel.host</code>），可用 <code>jmqx.admin.panel.tls.enabled</code> 开启 HTTPS</td></tr>
+      <tr><td><code>jmqx.admin.auth.username</code> / <code>password</code> / <code>role</code></td><td><code>admin</code> / <em>首次启动生成</em> / <code>super_admin</code></td><td>管理员账号；口令在首次启动时随机生成并打印一次，或由 <code>jmqx.admin.auth.password</code> 指定（仅首次启动生效，之后以控制台中修改的为准）</td></tr>
     </tbody>
   </table>
 </div>

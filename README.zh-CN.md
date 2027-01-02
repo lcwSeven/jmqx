@@ -7,6 +7,7 @@
 [![Website](https://img.shields.io/badge/Docs-lcwseven.github.io%2Fjmqx-00b173)](https://lcwseven.github.io/jmqx/?lang=zh-CN)
 [![Java](https://img.shields.io/badge/Java-25%20LTS-0284c7)](https://openjdk.org/)
 [![Netty](https://img.shields.io/badge/Netty-4.2.22-6d28d9)](https://netty.io/)
+[![Release](https://img.shields.io/github/v/release/lcwSeven/jmqx?label=Release)](https://github.com/lcwSeven/jmqx/releases)
 [![License](https://img.shields.io/badge/License-See%20LICENSE-475569)](LICENSE)
 
 ## 官方网站与完整文档
@@ -21,6 +22,7 @@
 - **最佳实践**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#best-practices
 - **配置参考**：https://lcwseven.github.io/jmqx/docs.html?lang=zh-CN#config
 - **架构设计文档（开发者向）**：[docs/10-architecture-design.md](docs/10-architecture-design.md)
+- **更新日志**：[CHANGELOG.md](CHANGELOG.md) — 当前版本 **v1.1.0**（协议一致性、可靠性与控制台安全加固；从 1.0.0 升级前请先看开头的升级提示）
 
 ## 核心特性
 
@@ -35,12 +37,12 @@
 ### Docker
 
 ```bash
-docker build -t jmqx:1.0.0 .
+docker build -t jmqx:1.1.0 .
 docker run --rm -p 1883:1883 -p 8083:8083 -p 18081:18081 \
-  -v $(pwd)/data:/opt/jmqx/data jmqx:1.0.0
+  -v jmqx-data:/opt/jmqx/data jmqx:1.1.0
 ```
 
-镜像以非特权用户 `jmqx`（uid 1000）运行，并自带基于管理端 `/healthz` 的 `HEALTHCHECK`。绑定挂载的数据目录必须对 uid 1000 可写（`chown -R 1000:1000 ./data`），Kubernetes 卷需设置 `fsGroup: 1000`（清单中已设置）。
+镜像以非特权用户 `jmqx`（uid 1000）运行，并自带基于管理端 `/healthz` 的 `HEALTHCHECK`。像上面这样使用命名卷会自动获得正确的属主；绑定挂载宿主机目录时需先让其对 uid 1000 可写（`mkdir -p data && sudo chown -R 1000:1000 data`），Kubernetes 卷需设置 `fsGroup: 1000`（清单中已设置）。控制台密码在首次启动时随机生成并在日志中打印一次，可用 `-Djmqx.admin.auth.password` 自行指定。
 
 ### JDK 25 Fat JAR
 

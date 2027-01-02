@@ -50,7 +50,7 @@ export const PROTOCOL_CHAPTERS = [
 <h2 id="mqtt-subopts">MQTT 5.0 Subscription Options</h2>
 <p>MQTT 5.0 clients can attach per-subscription options to control exactly how matching messages are delivered:</p>
 <ul>
-  <li><strong><code>No Local (NL=1)</code></strong>: Suppresses delivery when the publisher and subscriber use the same <code>clientId</code>, preventing feedback loops on bidirectional topics (globally controlled by <code>jmqx.broker.publish.noLocalEnabled</code>, default <code>true</code>).</li>
+  <li><strong><code>No Local (NL=1)</code></strong>: Suppresses delivery when the publisher and subscriber use the same <code>clientId</code>, preventing feedback loops on bidirectional topics. The subscription option is always honoured; the broker-wide switch <code>jmqx.broker.publish.noLocalEnabled</code> (default <code>false</code>) additionally suppresses loopback for every client — that is not MQTT behaviour, enable it only if you relied on it.</li>
   <li><strong><code>Retain As Published (RAP=1)</code></strong>: Keeps the original <code>retain</code> flag when forwarding messages. When set to <code>0</code>, normal live deliveries force <code>retain=false</code> so subscribers can distinguish live updates from stored state.</li>
   <li><strong><code>Retain Handling (RH)</code></strong>: <code>0</code> = send matching retained messages on every <code>SUBSCRIBE</code>; <code>1</code> = send only when creating a new subscription; <code>2</code> = never send retained messages.</li>
   <li><strong><code>Subscription Identifier</code></strong>: Associates a numeric ID with the subscription (persisted with the session) and returns it on matching deliveries so clients can route payloads cleanly.</li>
