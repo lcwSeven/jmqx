@@ -29,9 +29,6 @@
 - [Reproducible Benchmarks & Interop Matrix / 可复现压测报告与互通矩阵](BENCHMARKS.md)
 - [JMH Microbenchmarks & Load Generator (`jmqx-bench`)](../jmqx-bench/README.md)
 
-## Roadmaps, Milestones & Releases / 路线图与版本记录
+## Releases & Changelogs / 版本与更新日志
 
-- [Enterprise Roadmap (12-Week & v1.2.0 Actuals) / 企业级路线图](07-enterprise-roadmap.md)
-- [Performance Roadmap / 性能优化路线图](09-performance-roadmap.md)
-- [Milestone: 300k Single-Node Connections / 单节点 30 万连接里程碑](milestone-300k-single-node.md)
 - [Changelog (English, primary)](../CHANGELOG.md) · [更新日志（中文）](../CHANGELOG.zh-CN.md)

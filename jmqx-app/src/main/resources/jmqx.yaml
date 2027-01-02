@@ -30,6 +30,6 @@
 #         ipPerSecond: 20
 #         strategy: fixed_window
 #   auth:
-#     type: allow_all
+#     chain: ""
 #   acl:
-#     type: allow_all
+#     chain: ""

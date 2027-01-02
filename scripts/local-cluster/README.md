@@ -49,7 +49,6 @@
 如果本机 `mvn` 不在 `PATH`，脚本会自动尝试以下位置：
 
 - 仓库根目录 `./mvnw`
-- `/Users/liucaiwen/Documents/maven/apache-maven-3.9.9/bin/mvn`
 - `/opt/homebrew/bin/mvn`
 - `/usr/local/bin/mvn`
 
@@ -121,5 +120,5 @@ MAVEN_BIN=/absolute/path/to/mvn ./scripts/local-cluster/start-all.sh
 示例：
 
 ```bash
-CLUSTER_ROOT=/tmp/jmqx-lab MAVEN_BIN=/Users/liucaiwen/Documents/maven/apache-maven-3.9.9/bin/mvn ./scripts/local-cluster/start-all.sh
+CLUSTER_ROOT=/tmp/jmqx-lab MAVEN_BIN=/path/to/mvn ./scripts/local-cluster/start-all.sh
 ```

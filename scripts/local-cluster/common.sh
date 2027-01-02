@@ -41,7 +41,6 @@ resolve_maven_bin() {
 
     local -a candidates=(
         "$REPO_ROOT/mvnw"
-        "/Users/liucaiwen/Documents/maven/apache-maven-3.9.9/bin/mvn"
         "/opt/homebrew/bin/mvn"
         "/usr/local/bin/mvn"
     )
