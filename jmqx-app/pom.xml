@@ -115,6 +115,30 @@
                                         <exclude>META-INF/*.SF</exclude>
                                         <exclude>META-INF/*.DSA</exclude>
                                         <exclude>META-INF/*.RSA</exclude>
+                                        <!-- Native libraries for platforms the broker is not shipped on. The fat
+                                             jar is run on glibc Linux (amd64/aarch64: the Docker image) and on macOS
+                                             dev machines; the other RocksDB builds, the musl ones and the QUIC
+                                             (HTTP/3) transport that no jmqx protocol uses were ~115 MB of the jar. -->
+                                        <exclude>librocksdbjni-linux-ppc64le*.so</exclude>
+                                        <exclude>librocksdbjni-linux-s390x*.so</exclude>
+                                        <exclude>librocksdbjni-linux-riscv64.so</exclude>
+                                        <exclude>librocksdbjni-linux32*.so</exclude>
+                                        <exclude>librocksdbjni-linux64-musl.so</exclude>
+                                        <exclude>librocksdbjni-linux-aarch64-musl.so</exclude>
+                                        <exclude>META-INF/native/libnetty_quiche42_*</exclude>
+                                        <exclude>META-INF/native/netty_quiche42_*</exclude>
+                                        <exclude>org/xerial/snappy/native/Linux/s390x/*</exclude>
+                                        <exclude>org/xerial/snappy/native/Linux/ppc64le/*</exclude>
+                                        <exclude>org/xerial/snappy/native/Linux/riscv64/*</exclude>
+                                        <exclude>org/xerial/snappy/native/AIX/*</exclude>
+                                        <exclude>win/x86/*</exclude>
+                                        <exclude>linux/arm32/*</exclude>
+                                        <exclude>linux/ppc64le/*</exclude>
+                                        <exclude>linux/s390x/*</exclude>
+                                        <exclude>linux/riscv64/*</exclude>
+                                        <exclude>linux/musl/*</exclude>
+                                        <exclude>freebsd/*</exclude>
+                                        <exclude>aix/*</exclude>
                                     </excludes>
                                 </filter>
                             </filters>

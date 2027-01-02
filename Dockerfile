@@ -23,7 +23,14 @@ WORKDIR /opt/jmqx
 
 COPY --from=build /workspace/jmqx-app/target/jmqx-app.jar /opt/jmqx/jmqx-app.jar
 
-RUN mkdir -p /opt/jmqx/data
+# Runs as an unprivileged user; all listeners are above 1024. State under /opt/jmqx/data belongs to
+# that user, so volumes mounted there need a matching fsGroup (the Kubernetes manifests set one).
+RUN groupadd --system --gid 1000 jmqx \
+    && useradd --system --uid 1000 --gid jmqx --home-dir /opt/jmqx --shell /usr/sbin/nologin jmqx \
+    && mkdir -p /opt/jmqx/data \
+    && chown -R jmqx:jmqx /opt/jmqx
+
+USER jmqx
 
 # The admin console defaults to the loopback interface; inside a container it must bind all
 # interfaces for published ports to work, so that is set explicitly here. Change the default
@@ -33,5 +40,10 @@ ENV JMQX_JAVA_OPTS="-XX:+UseZGC -XX:+UseCompactObjectHeaders --add-opens=java.ba
 EXPOSE 1883 8883 8083 8084 7800 7900 17800 18081
 
 VOLUME ["/opt/jmqx/data"]
+
+# Liveness of the admin endpoint (always on, loopback inside the container): a raw HTTP/1.0 request
+# through bash's /dev/tcp, so no extra tooling is needed in the runtime image.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 CMD \
+    ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/18081 && printf 'GET /healthz HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
 
 ENTRYPOINT ["sh", "-c", "exec java $JMQX_JAVA_OPTS -jar /opt/jmqx/jmqx-app.jar"]

@@ -57,6 +57,12 @@ spec:
         prometheus.io/port: "18081"
     spec:
       terminationGracePeriodSeconds: 90
+      # The image runs as the unprivileged uid 1000 (jmqx); fsGroup makes mounted volumes writable by it.
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: jmqx
           image: jmqx:1.0.0
@@ -72,6 +78,7 @@ spec:
                 -Djmqx.cluster.raft.serverId="${POD_FQDN}:17800" \
                 -Djmqx.cluster.raft.initialConf="${INITIAL_CONF}" \
                 -Djmqx.cluster.message.advertiseEndpoint="${POD_FQDN}:7900" \
+                ${JMQX_ADMIN_PASS:+-Djmqx.admin.auth.password=${JMQX_ADMIN_PASS}} \
                 -jar /opt/jmqx/jmqx-app.jar
           env:
             - name: POD_NAME
@@ -82,6 +89,14 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            # Optional: set a fixed admin console password. Without it the first boot generates a
+            # random password and logs it once; the preStop drain below then cannot authenticate.
+            - name: JMQX_ADMIN_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: jmqx-admin-credentials
+                  key: password
+                  optional: true
             - name: JMQX_JAVA_OPTS
               value: >-
                 -Xms2g -Xmx2g
