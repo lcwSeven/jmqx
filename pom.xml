@@ -28,7 +28,7 @@
         <caffeine.version>3.2.0</caffeine.version>
         <lettuce.version>6.5.5.RELEASE</lettuce.version>
         <jackson.version>2.18.2</jackson.version>
-        <micrometer.version>1.14.5</micrometer.version>
+        <micrometer.version>1.18.1</micrometer.version>
         <okhttp.version>4.12.0</okhttp.version>
         <slf4j.version>2.0.13</slf4j.version>
         <logback.version>1.4.14</logback.version>
