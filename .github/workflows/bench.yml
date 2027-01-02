@@ -29,10 +29,12 @@ jobs:
 
       - name: Run BrokerHotPathBenchmark
         run: |
+          ./mvnw -B -pl jmqx-bench dependency:build-classpath -Dmdep.outputFile=target/bench.cp
           ITERS="${{ github.event.inputs.iterations || '2' }}"
-          ./mvnw -B -pl jmqx-bench exec:java \
-            -Dexec.mainClass=org.openjdk.jmh.Main \
-            -Dexec.args="BrokerHotPathBenchmark -f 1 -wi 1 -i ${ITERS} -r 500ms -w 500ms -rf json -rff ${{ github.workspace }}/jmh-result.json"
+          java -cp "jmqx-bench/target/classes:$(cat jmqx-bench/target/bench.cp)" \
+            org.openjdk.jmh.Main BrokerHotPathBenchmark \
+            -f 1 -wi 1 -i "${ITERS}" -r 500ms -w 500ms \
+            -rf json -rff "${{ github.workspace }}/jmh-result.json"
 
       - name: Publish summary and enforce regression floors
         run: |
@@ -56,14 +58,20 @@ jobs:
               "| :--- | ---: | ---: | :---: |",
           ]
           failed = []
+          seen = set()
           for entry in data:
               name = entry["benchmark"].split(".")[-1]
+              seen.add(name)
               score = float(entry["primaryMetric"]["score"])
               floor = floors.get(name, 0.0)
               ok = score >= floor
               if not ok:
                   failed.append(f"{name}: {score:.3f} < {floor:.3f}")
               lines.append(f"| `{name}` | {score:.3f} | >= {floor:.1f} | {'PASS' if ok else 'FAIL'} |")
+
+          missing = sorted(set(floors.keys()) - seen)
+          if missing:
+              failed.append("missing benchmarks: " + ", ".join(missing))
 
           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary_path:
